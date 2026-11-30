@@ -88,12 +88,22 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && (x?.duration ?? 0) === (y?.duration ?? 0)
         && (x?.cover ?? '') === (y?.cover ?? '')
     );
+    const sameApps = (x: StateData['knownMusicApps'], y: StateData['knownMusicApps']) => {
+        const left = x ?? [];
+        const right = y ?? [];
+        return left.length === right.length
+            && left.every((app, index) => app.package === right[index]?.package && app.label === right[index]?.label);
+    };
     return sameTrack(a.track, b.track)
         && sameTrack(a.previous, b.previous)
         && a.playing === b.playing
         && a.notificationAccess === b.notificationAccess
         && a.offset === b.offset
         && a.keepScreenOn === b.keepScreenOn
+        && a.lastMusicPackage === b.lastMusicPackage
+        && a.fixedWakeEnabled === b.fixedWakeEnabled
+        && a.fixedWakePackage === b.fixedWakePackage
+        && sameApps(a.knownMusicApps, b.knownMusicApps)
         && a.lyricRev === b.lyricRev
         && a.lyricStatus === b.lyricStatus
         && a.manual === b.manual;

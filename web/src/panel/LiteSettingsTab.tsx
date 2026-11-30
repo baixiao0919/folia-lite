@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlignJustify, Captions, Projector } from 'lucide-react';
+import { AlignJustify, Captions, Check, Projector } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -36,7 +36,7 @@ import { PlayerState } from '@/types';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
-import { setKeepScreenOn } from '../bridge';
+import { setFixedWakePlatform, setKeepScreenOn } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteSettingsTab.tsx
@@ -82,6 +82,11 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [styleParamsOpen, setStyleParamsOpen] = useState(false);
     const [backgroundParamsOpen, setBackgroundParamsOpen] = useState(false);
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
+    const knownApps = model.state.knownMusicApps ?? [];
+    const [fixedWake, setFixedWake] = useState(Boolean(model.state.fixedWakeEnabled));
+    const [fixedPackage, setFixedPackage] = useState(
+        model.state.fixedWakePackage || model.state.lastMusicPackage || '',
+    );
     const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
     const setFrameRate = useVisualizerSettingsStore(state => state.handleSetVisualizerFrameRate);
     const frameRateLimited = frameRate !== 'off';
@@ -92,6 +97,21 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     // 原生每次轮询会把它读回来；本地先翻转，开关不等 700ms。
     useEffect(() => setKeepAwake(model.state.keepScreenOn), [model.state.keepScreenOn]);
+    useEffect(() => {
+        setFixedWake(Boolean(model.state.fixedWakeEnabled));
+    }, [model.state.fixedWakeEnabled]);
+    // 新平台是轮询自动加进来的；当前选中的平台不在列表里（或还没选）时，回退到最近播放的。
+    useEffect(() => {
+        if (fixedPackage && knownApps.some(app => app.package === fixedPackage)) return;
+        const fallback = model.state.lastMusicPackage || knownApps[0]?.package || '';
+        if (fallback) setFixedPackage(fallback);
+    }, [knownApps, model.state.lastMusicPackage, fixedPackage]);
+
+    const applyFixedWake = (enabled: boolean, packageName: string) => {
+        setFixedWake(enabled);
+        setFixedPackage(packageName);
+        setFixedWakePlatform(enabled, packageName);
+    };
 
     const theme = model.theme;
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
@@ -266,6 +286,51 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         }}
                     />
                 </PanelRow>
+                <PanelRow
+                    label="固定唤醒平台"
+                    hint={fixedWake ? '只唤醒下面选中的音乐 App' : '关：沿用最近播放的平台'}
+                >
+                    <Toggle
+                        checked={fixedWake}
+                        onChange={value => {
+                            const target = fixedPackage
+                                || model.state.lastMusicPackage
+                                || knownApps[0]?.package
+                                || '';
+                            applyFixedWake(value, target);
+                        }}
+                    />
+                </PanelRow>
+                {fixedWake && (
+                    <div className="mb-1 space-y-1">
+                        {knownApps.length === 0 ? (
+                            <p className="px-1 py-2 text-[12px] leading-relaxed text-[color:var(--st-t3)]">
+                                还没有记录到播放通知。播放一次音乐后，平台会自动出现在这里。
+                            </p>
+                        ) : knownApps.map(app => (
+                            <button
+                                key={app.package}
+                                type="button"
+                                onClick={() => applyFixedWake(true, app.package)}
+                                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors ${
+                                    app.package === fixedPackage
+                                        ? 'bg-[var(--st-fill)] text-[color:var(--st-t1)]'
+                                        : 'text-[color:var(--st-t2)] hover:bg-[var(--st-fill)] hover:text-[color:var(--st-t1)]'
+                                }`}
+                            >
+                                <span className="min-w-0 flex-1 truncate text-[13px]">
+                                    {app.label || app.package}
+                                </span>
+                                {app.package === model.state.lastMusicPackage && (
+                                    <span className="shrink-0 rounded-md bg-[var(--st-fill)] px-1.5 py-0.5 text-[10px] text-[color:var(--st-t3)]">
+                                        最近
+                                    </span>
+                                )}
+                                {app.package === fixedPackage && <Check size={15} className="shrink-0" />}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <PanelRow label="限制帧率" hint="降低动画帧率，省电、降温">
                     <Toggle
                         checked={frameRateLimited}

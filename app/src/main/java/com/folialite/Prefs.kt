@@ -2,6 +2,7 @@ package com.folialite
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 
 /**
  * Lite 自己的少量偏好：面板里的歌词时间轴偏移、手动匹配的歌词来源。
@@ -33,4 +34,24 @@ object Prefs {
     var lastMusicPackage: String?
         get() = sp.getString("last_music_package", null)
         set(value) = sp.edit().putString("last_music_package", value).apply()
+
+    /** 记录过播放通知/媒体会话的 App，按最近一次出现排序。 */
+    fun knownMusicApps(): JSONArray = try {
+        JSONArray(sp.getString("known_music_apps", "[]") ?: "[]")
+    } catch (_: Exception) {
+        JSONArray()
+    }
+
+    fun saveKnownMusicApps(apps: JSONArray) {
+        sp.edit().putString("known_music_apps", apps.toString()).apply()
+    }
+
+    /** 固定唤醒：只拉这个平台；关掉就沿用最近播放。 */
+    var fixedWakeEnabled: Boolean
+        get() = sp.getBoolean("fixed_wake_enabled", false)
+        set(value) = sp.edit().putBoolean("fixed_wake_enabled", value).apply()
+
+    var fixedWakePackage: String?
+        get() = sp.getString("fixed_wake_package", null)
+        set(value) = sp.edit().putString("fixed_wake_package", value).apply()
 }

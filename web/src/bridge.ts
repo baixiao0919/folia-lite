@@ -7,6 +7,8 @@ export type TrackData = {
     cover?: string;
 };
 
+export type KnownMusicApp = { package: string; label: string };
+
 export type StateData = {
     track: TrackData | null;
     previous: TrackData | null;
@@ -15,6 +17,10 @@ export type StateData = {
     notificationAccess: boolean;
     offset: number;
     keepScreenOn: boolean;
+    knownMusicApps?: KnownMusicApp[];
+    lastMusicPackage?: string;
+    fixedWakeEnabled?: boolean;
+    fixedWakePackage?: string;
     version: string;
     lyricRev: number;
     lyricStatus: string;
@@ -39,6 +45,7 @@ type NativeBridge = {
     control?: (action: string, position: number) => void;
     setPref?: (key: string, value: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
+    setFixedWake?: (enabled: boolean, packageName: string) => void;
     copyText?: (text: string) => void;
     resumeSystemPlayback?: () => boolean;
     setHudMode?: (enabled: boolean) => void;
@@ -85,6 +92,10 @@ const demoState: StateData = {
     notificationAccess: false,
     offset: 0,
     keepScreenOn: false,
+    knownMusicApps: [],
+    lastMusicPackage: '',
+    fixedWakeEnabled: false,
+    fixedWakePackage: '',
     version: '1.0.2',
     lyricRev: 1,
     lyricStatus: '演示歌词',
@@ -134,6 +145,11 @@ export function setPref(key: string, value: string | number | boolean) {
 
 export function setKeepScreenOn(enabled: boolean) {
     if (bridge?.setKeepScreenOn) bridge.setKeepScreenOn(enabled);
+}
+
+/** 固定唤醒：开启后只拉这个平台；空 package 让原生沿用最近播放。 */
+export function setFixedWakePlatform(enabled: boolean, packageName: string) {
+    if (bridge?.setFixedWake) bridge.setFixedWake(enabled, packageName);
 }
 
 export function copyText(text: string) {

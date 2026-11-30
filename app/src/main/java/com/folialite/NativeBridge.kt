@@ -45,6 +45,15 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setFixedWake(enabled: Boolean, packageName: String) {
+        Prefs.fixedWakeEnabled = enabled
+        if (enabled) {
+            val pkg = packageName.ifBlank { Prefs.lastMusicPackage.orEmpty() }
+            if (pkg.isNotBlank()) Prefs.fixedWakePackage = pkg
+        }
+    }
+
+    @JavascriptInterface
     fun copyText(text: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText("Folia-Lite", text))

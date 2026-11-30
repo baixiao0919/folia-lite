@@ -18,7 +18,10 @@ import android.util.Base64
 import android.util.LruCache
 import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
+import com.folialite.Prefs
 import com.folialite.media.MediaNotificationListener.Companion.component
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -115,36 +118,51 @@ object MediaRepo {
         } catch (_: Exception) {
             emptyList()
         }
-        val target = active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
-            ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_BUFFERING }
-            ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: active.firstOrNull()
+        val fixed = Prefs.fixedWakeEnabled
+        val preferred = (if (fixed) Prefs.fixedWakePackage else null)
+            ?.takeIf { it.isNotBlank() }
+            ?: Prefs.lastMusicPackage?.takeIf { it.isNotBlank() }
+        val target = if (fixed && preferred != null) {
+            active.firstOrNull { it.packageName == preferred && isPlayable(it) }
+        } else {
+            active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+                ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_BUFFERING }
+                ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+                ?: active.firstOrNull()
+        }
         if (target != null) {
             runCatching { target.transportControls.play() }
             main.postDelayed({ pollOnce() }, 150)
             return true
         }
 
-        // 没有活动会话：先发系统媒体键；再把上一次放歌的 App 拉到前台，
+        // 没有活动会话：先发系统媒体键；再把目标 App 拉到前台，
         // 让它的播放服务/界面自己恢复（Android 不允许直接启动后台 Service）。
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         runCatching {
             audio?.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
             audio?.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
         }
-        val launched = launchLastMusicApp()
+        val launched = launchMusicApp(preferred)
         main.postDelayed({
-            playActiveSession()
+            playActiveSession(if (fixed) preferred else null)
             pollOnce()
         }, if (launched) 1400 else 800)
         return true
     }
 
-    /** 把上一次放歌的 App 从桌面入口拉起来；没有记录 / 没有启动入口就返回 false。 */
-    private fun launchLastMusicApp(): Boolean {
+    private fun isPlayable(controller: MediaController): Boolean {
+        val state = controller.playbackState?.state ?: return false
+        return state == PlaybackState.STATE_PAUSED ||
+            state == PlaybackState.STATE_BUFFERING ||
+            state == PlaybackState.STATE_PLAYING
+    }
+
+    /** 把目标（或上一次）放歌的 App 从桌面入口拉起来；没有记录 / 没有启动入口就返回 false。 */
+    private fun launchMusicApp(packageName: String?): Boolean {
         val ctx = context ?: return false
-        val pkg = com.folialite.Prefs.lastMusicPackage ?: return false
-        if (pkg.isBlank() || pkg == ctx.packageName) return false
+        val pkg = (packageName ?: Prefs.lastMusicPackage)?.takeIf { it.isNotBlank() } ?: return false
+        if (pkg == ctx.packageName) return false
         val intent = runCatching { ctx.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
@@ -153,17 +171,49 @@ object MediaRepo {
         }.getOrDefault(false)
     }
 
-    private fun playActiveSession(): Boolean {
+    private fun playActiveSession(packageName: String? = null): Boolean {
         val ctx = context ?: return false
         val manager = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return false
         val active = runCatching { manager.getActiveSessions(component(ctx)) }.getOrDefault(emptyList())
-        val target = active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
-            ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_BUFFERING }
-            ?: active.firstOrNull()
+        val pool = if (packageName.isNullOrBlank()) active else active.filter { it.packageName == packageName }
+        val target = pool.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+            ?: pool.firstOrNull { it.playbackState?.state == PlaybackState.STATE_BUFFERING }
+            ?: pool.firstOrNull()
         if (target == null) return false
         runCatching { target.transportControls.play() }
         return true
     }
+
+    /** 记录发过播放通知 / 媒体会话的 App，新的排最前；供设置里的固定唤醒列表用。 */
+    fun rememberMusicApp(ctx: Context, packageName: String) {
+        if (packageName.isBlank() || packageName == ctx.packageName) return
+        synchronized(appRegistryLock) {
+            val apps = Prefs.knownMusicApps()
+            val first = apps.optJSONObject(0)
+            val label = runCatching {
+                val pm = ctx.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+            }.getOrDefault(packageName)
+            if (first != null && first.optString("package") == packageName &&
+                first.optString("label") == label
+            ) return
+            val entries = ArrayList<Pair<String, String>>()
+            for (index in 0 until apps.length()) {
+                val item = apps.optJSONObject(index) ?: continue
+                val pkg = item.optString("package")
+                if (pkg.isBlank() || pkg == packageName) continue
+                entries.add(pkg to item.optString("label", pkg))
+            }
+            entries.add(0, packageName to label)
+            val updated = JSONArray()
+            for ((pkg, name) in entries.take(20)) {
+                updated.put(JSONObject().put("package", pkg).put("label", name))
+            }
+            Prefs.saveKnownMusicApps(updated)
+        }
+    }
+
+    private val appRegistryLock = Any()
 
     private fun notifyListeners() {
         main.post { listeners.forEach { it() } }
@@ -219,7 +269,8 @@ object MediaRepo {
             return
         }
         stickyPackage = chosen.packageName
-        com.folialite.Prefs.lastMusicPackage = chosen.packageName
+        Prefs.lastMusicPackage = chosen.packageName
+        rememberMusicApp(ctx, chosen.packageName)
 
         val meta = chosen.metadata
         val state = chosen.playbackState
