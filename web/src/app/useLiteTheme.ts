@@ -22,6 +22,7 @@ import {
     type ThemeGenerationSource,
 } from '@/services/themePreferences';
 import { useThemeQuickEditorStore } from '@/stores/useThemeQuickEditorStore';
+import { setStatusMessage } from '@/stores/useStatusMessageStore';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import type { DualTheme, SongResult, Theme, ThemeMode } from '@/types';
@@ -158,10 +159,12 @@ export function useLiteTheme(song: SongResult | null, coverUrl: string | null, l
         const source = (text ?? lyricsText).trim().slice(0, 6000);
         if (!source) {
             setAiError('当前没有歌词，无法生成主题');
+            setStatusMessage({ type: 'error', text: '当前没有歌词，无法生成主题' });
             return false;
         }
         setGenerating(true);
         setAiError('');
+        setStatusMessage({ type: 'info', text: '主题构想中…' });
         try {
             const prompt = `${THEME_GENERATION_PROMPT_PREFIX}\n\n${buildThemeSourcePrompt(source, false, song?.title)}`;
             const raw = await generateAiThemeNative(prompt);
@@ -169,10 +172,17 @@ export function useLiteTheme(song: SongResult | null, coverUrl: string | null, l
             if (!parsed.light || !parsed.dark) {
                 throw new Error('AI 返回的不是双主题 JSON');
             }
-            persist(sanitizeDualTheme(parsed as DualTheme), 'ai', songKey ? String(songKey) : null);
+            const applied = sanitizeDualTheme(parsed as DualTheme);
+            persist(applied, 'ai', songKey ? String(songKey) : null);
+            setStatusMessage({
+                type: 'success',
+                text: `已应用主题：${applied.dark.name || applied.light.name || 'AI 主题'}`,
+            });
             return true;
         } catch (error) {
-            setAiError(error instanceof Error ? error.message : 'AI 请求失败');
+            const message = error instanceof Error ? error.message : 'AI 请求失败';
+            setAiError(message);
+            setStatusMessage({ type: 'error', text: '主题生成失败。' });
             return false;
         } finally {
             setGenerating(false);
