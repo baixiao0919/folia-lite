@@ -192,7 +192,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const rawSettings = settings as unknown as {
         handleImportCustomCappellaAvatar: (files: File[]) => Promise<{ ok: boolean; error?: string }>;
         handleClearCustomCappellaAvatar: () => Promise<void>;
-        handleSetCappellaTuning: (patch: { avatarSource?: 'cover' | 'builtin' | 'color' | 'custom' }) => void;
+        handleImportCustomCappellaEmojiPack: (files: File[]) => Promise<{ ok: boolean; error?: string }>;
+        handleClearCustomCappellaEmojiPack: () => Promise<void>;
+        handleSetCappellaTuning: (patch: {
+            avatarSource?: 'cover' | 'builtin' | 'color' | 'custom';
+            emojiPackSource?: 'builtin' | 'custom';
+        }) => void;
     };
     // 原版「更多设置」里上传完要手动切到自定义；这里上传成功就直接切过去，避免看起来没变化。
     const settingsWithAvatarApply = {
@@ -221,6 +226,30 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             await rawSettings.handleClearCustomCappellaAvatar();
             useVisualizerAssetStore.getState().setCappellaCustomAvatarImages([]);
             rawSettings.handleSetCappellaTuning({ avatarSource: 'builtin' });
+        },
+        handleImportCustomCappellaEmojiPack: async (files: File[]) => {
+            const result = await rawSettings.handleImportCustomCappellaEmojiPack(files);
+            if (result.ok) {
+                const pack = useVisualizerAssetStore.getState().storedCappellaEmojiPack;
+                const images = pack.length
+                    ? pack.flatMap(image => {
+                        const url = createSafeObjectUrl(image.blob);
+                        return url ? [{ id: image.id, name: image.name, url }] : [];
+                    })
+                    : files.flatMap((file, index) => {
+                        const url = createSafeObjectUrl(file);
+                        return url ? [{ id: `local-emoji-${Date.now()}-${index}`, name: file.name, url }] : [];
+                    });
+                useVisualizerAssetStore.getState().setCappellaCustomEmojiImages(images);
+                useVisualizerAssetStore.getState().setIsLoadingCappellaCustomEmojiPack(false);
+                rawSettings.handleSetCappellaTuning({ emojiPackSource: 'custom' });
+            }
+            return result;
+        },
+        handleClearCustomCappellaEmojiPack: async () => {
+            await rawSettings.handleClearCustomCappellaEmojiPack();
+            useVisualizerAssetStore.getState().setCappellaCustomEmojiImages([]);
+            rawSettings.handleSetCappellaTuning({ emojiPackSource: 'builtin' });
         },
     } as VisualizerTuningSettings;
     const onTuningChange = (patch: object) => {

@@ -51,6 +51,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
     // 原版的视觉设置：和设置窗口/播放面板是同一份 store。
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
     const cappellaCustomAvatarImages = useVisualizerAssetStore(state => state.cappellaCustomAvatarImages);
+    const cappellaCustomEmojiImages = useVisualizerAssetStore(state => state.cappellaCustomEmojiImages);
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     // 字幕（底部字幕的行、透明度、背景、字号）也存在原版的排版设置里。
@@ -184,6 +185,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
                         theme={model.theme}
                         isDaylight={false}
                         cappellaCustomAvatarImages={cappellaCustomAvatarImages}
+                        cappellaCustomEmojiImages={cappellaCustomEmojiImages}
                         audioPower={audioPower}
                         audioBands={audioBands}
                         songTitle={model.song?.name}

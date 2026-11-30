@@ -28,6 +28,7 @@ export default function LiteOverlayApp() {
 
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
     const cappellaCustomAvatarImages = useVisualizerAssetStore(state => state.cappellaCustomAvatarImages);
+    const cappellaCustomEmojiImages = useVisualizerAssetStore(state => state.cappellaCustomEmojiImages);
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     const typography = useTypographySettingsStore(useShallow(state => ({
@@ -125,6 +126,7 @@ export default function LiteOverlayApp() {
                     theme={model.theme}
                     isDaylight={false}
                     cappellaCustomAvatarImages={cappellaCustomAvatarImages}
+                    cappellaCustomEmojiImages={cappellaCustomEmojiImages}
                     audioPower={audioPower}
                     audioBands={audioBands}
                     songTitle={model.song?.name}
