@@ -105,10 +105,10 @@ body {
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;
 }
-.lite-player.system-bars-visible button[aria-label='返回主页'] {
+.lite-player.system-bars-visible button.absolute[aria-label='返回主页'] {
     top: calc(1.5rem + var(--lite-system-bar-top)) !important;
 }
-.lite-player.system-bars-visible button[aria-label='HUD 投影'] {
+.lite-player.system-bars-visible button.absolute[aria-label='HUD 投影'] {
     top: calc(1rem + var(--lite-system-bar-top)) !important;
 }
 
