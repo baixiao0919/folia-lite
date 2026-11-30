@@ -108,6 +108,19 @@ class NativeBridge(private val activity: MainActivity) {
     fun themeCache(): String = Prefs.activeThemeJson.orEmpty()
 
     @JavascriptInterface
+    fun pickCappellaImages(kind: String, callbackId: String) {
+        activity.pickCappellaImages(kind, callbackId)
+    }
+
+    @JavascriptInterface
+    fun cappellaAssets(kind: String): String = CappellaStore.list(activity, kind).toString()
+
+    @JavascriptInterface
+    fun clearCappellaAssets(kind: String) {
+        CappellaStore.clear(activity, kind)
+    }
+
+    @JavascriptInterface
     fun clearLyricCache() {
         LyricRepo.clearCache()
     }

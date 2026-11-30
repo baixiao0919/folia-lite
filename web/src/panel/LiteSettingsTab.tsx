@@ -38,8 +38,9 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
 import LiteFontSettings from './LiteFontSettings';
+import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteSettingsTab.tsx
@@ -355,7 +356,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         <AlignJustify size={14} />
                         {t('ui.moreSettings')}
                     </div>
-                    {styleEntry.renderSettingsPanel(styleParamsProps)}
+                    {visualizerMode === 'cappella' && hasNativeCappellaAssets()
+                        ? <LiteCappellaAssets />
+                        : styleEntry.renderSettingsPanel(styleParamsProps)}
                 </div>
             )}
 

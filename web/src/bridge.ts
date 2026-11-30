@@ -70,6 +70,9 @@ type NativeBridge = {
     aiGenerate?: (prompt: string, callbackId: string) => void;
     setThemeCache?: (json: string) => void;
     themeCache?: () => string;
+    pickCappellaImages?: (kind: string, callbackId: string) => void;
+    cappellaAssets?: (kind: string) => string;
+    clearCappellaAssets?: (kind: string) => void;
     setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
     setOverlayOpacity?: (opacity: number) => void;
     clearLyricCache?: () => void;
@@ -265,6 +268,75 @@ export function writeNativeThemeCache(json: string) {
     } catch (_) {
         // ignore
     }
+}
+
+export type CappellaAsset = { name: string; path: string };
+
+const cappellaCallbacks = new Map<string, (items: CappellaAsset[]) => void>();
+let cappellaCallbackSeq = 1;
+let cappellaHookInstalled = false;
+
+export function hasNativeCappellaAssets(): boolean {
+    return typeof bridge?.cappellaAssets === 'function';
+}
+
+export function cappellaAssetUrl(path: string): string {
+    const encoded = path.split('/').map(encodeURIComponent).join('/');
+    return `${window.location.origin}/user/${encoded}`;
+}
+
+export function cappellaAssets(kind: 'avatars' | 'emoji'): CappellaAsset[] | null {
+    try {
+        const raw = bridge?.cappellaAssets?.(kind);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as CappellaAsset[];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+        return null;
+    }
+}
+
+export function clearCappellaAssets(kind: 'avatars' | 'emoji') {
+    try {
+        bridge?.clearCappellaAssets?.(kind);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function pickCappellaImages(kind: 'avatars' | 'emoji'): Promise<CappellaAsset[]> {
+    return new Promise((resolve, reject) => {
+        if (!bridge?.pickCappellaImages) {
+            reject(new Error('当前环境不支持原生图片选择'));
+            return;
+        }
+        if (!cappellaHookInstalled) {
+            cappellaHookInstalled = true;
+            (window as unknown as {
+                __foliaCappellaPicked?: (id: string, raw: string) => void;
+            }).__foliaCappellaPicked = (id, raw) => {
+                const callback = cappellaCallbacks.get(id);
+                if (!callback) return;
+                cappellaCallbacks.delete(id);
+                try {
+                    const parsed = JSON.parse(raw) as CappellaAsset[];
+                    callback(Array.isArray(parsed) ? parsed : []);
+                } catch {
+                    callback([]);
+                }
+            };
+        }
+        const id = `lite-cappella-${Date.now()}-${cappellaCallbackSeq++}`;
+        const timer = window.setTimeout(() => {
+            cappellaCallbacks.delete(id);
+            reject(new Error('选择图片超时'));
+        }, 120_000);
+        cappellaCallbacks.set(id, items => {
+            window.clearTimeout(timer);
+            resolve(items);
+        });
+        bridge.pickCappellaImages(kind, id);
+    });
 }
 
 type AiResultPayload = { ok: boolean; content?: string; error?: string; cached?: boolean };

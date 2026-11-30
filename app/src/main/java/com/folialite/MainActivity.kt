@@ -11,6 +11,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,13 +19,32 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.folialite.overlay.OverlayService
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCappellaKind: String? = null
+    private var pendingCappellaCallback: String? = null
+    private val cappellaPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        val kind = pendingCappellaKind
+        val callbackId = pendingCappellaCallback
+        pendingCappellaKind = null
+        pendingCappellaCallback = null
+        if (kind == null || callbackId == null) return@registerForActivityResult
+        val json = CappellaStore.importUris(this, kind, uris.orEmpty())
+        evaluateJs(
+            "window.__foliaCappellaPicked && window.__foliaCappellaPicked(" +
+                "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json.toString())})",
+        )
+    }
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler(
+                "/user/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, CappellaStore.root(this)),
+            )
             .build()
     }
 
@@ -94,6 +114,23 @@ class MainActivity : AppCompatActivity() {
     fun evaluateJs(script: String) {
         if (::web.isInitialized) {
             runOnUiThread { web.evaluateJavascript(script, null) }
+        }
+    }
+
+    /** Native image picker; files are copied into filesDir/cappella and served via /user/. */
+    fun pickCappellaImages(kind: String, callbackId: String) {
+        if (pendingCappellaCallback != null) return
+        pendingCappellaKind = kind
+        pendingCappellaCallback = callbackId
+        runOnUiThread {
+            runCatching { cappellaPicker.launch("image/*") }.onFailure {
+                pendingCappellaKind = null
+                pendingCappellaCallback = null
+                evaluateJs(
+                    "window.__foliaCappellaPicked && window.__foliaCappellaPicked(" +
+                        "${JSONObject.quote(callbackId)}, \"[]\")",
+                )
+            }
         }
     }
 

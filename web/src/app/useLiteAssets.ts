@@ -7,6 +7,11 @@ import { restoreUploadedLyricsFont } from '@/services/customLyricsFont';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
+import {
+    cappellaAssetUrl,
+    cappellaAssets as nativeCappellaAssets,
+    hasNativeCappellaAssets,
+} from '../bridge';
 
 // src/app/useLiteAssets.ts
 // Lite 没有原版 App 的 useAppPreferences，上传的莫奈背景 / 莫奈肖像默认会一直停在「加载中」，
@@ -32,6 +37,25 @@ export function useLiteAssets() {
         let cancelled = false;
 
         const load = async () => {
+            if (hasNativeCappellaAssets()) {
+                const avatars = nativeCappellaAssets('avatars');
+                if (!cancelled && avatars) {
+                    getState().setCappellaCustomAvatarImages(
+                        avatars.map(item => ({ id: item.path, name: item.name, url: cappellaAssetUrl(item.path) })),
+                    );
+                }
+                const emojis = nativeCappellaAssets('emoji');
+                if (!cancelled && emojis) {
+                    getState().setCappellaCustomEmojiImages(
+                        emojis.map(item => ({ id: item.path, name: item.name, url: cappellaAssetUrl(item.path) })),
+                    );
+                }
+                if (!cancelled) {
+                    getState().setIsLoadingCappellaCustomAvatarPack(false);
+                    getState().setIsLoadingCappellaCustomEmojiPack(false);
+                }
+            }
+
             try {
                 const background = await getMonetBackgroundImage();
                 if (!cancelled) getState().setStoredMonetBackgroundImage(background);
@@ -50,22 +74,24 @@ export function useLiteAssets() {
                 if (!cancelled) getState().setIsLoadingMonetPortraitImage(false);
             }
 
-            try {
-                const avatars = await getCustomCappellaAvatar();
-                if (!cancelled) getState().setStoredCappellaAvatarPack(avatars);
-            } catch (_) {
-                // 没有自定义头像时仍然显示内置来源。
-            } finally {
-                if (!cancelled) getState().setIsLoadingCappellaCustomAvatarPack(false);
-            }
+            if (!hasNativeCappellaAssets()) {
+                try {
+                    const avatars = await getCustomCappellaAvatar();
+                    if (!cancelled) getState().setStoredCappellaAvatarPack(avatars);
+                } catch (_) {
+                    // 没有自定义头像时仍然显示内置来源。
+                } finally {
+                    if (!cancelled) getState().setIsLoadingCappellaCustomAvatarPack(false);
+                }
 
-            try {
-                const emojis = await getCustomCappellaEmojiPack();
-                if (!cancelled) getState().setStoredCappellaEmojiPack(emojis);
-            } catch (_) {
-                // 没有自定义表情包时仍然显示内置来源。
-            } finally {
-                if (!cancelled) getState().setIsLoadingCappellaCustomEmojiPack(false);
+                try {
+                    const emojis = await getCustomCappellaEmojiPack();
+                    if (!cancelled) getState().setStoredCappellaEmojiPack(emojis);
+                } catch (_) {
+                    // 没有自定义表情包时仍然显示内置来源。
+                } finally {
+                    if (!cancelled) getState().setIsLoadingCappellaCustomEmojiPack(false);
+                }
             }
         };
 
@@ -94,6 +120,7 @@ export function useLiteAssets() {
     }, [storedMonetBackground]);
 
     useEffect(() => {
+        if (hasNativeCappellaAssets()) return undefined;
         const images = storedCappellaAvatarPack.flatMap(image => {
             const url = createSafeObjectUrl(image.blob);
             return url ? [{ id: image.id, name: image.name, url }] : [];
@@ -105,6 +132,7 @@ export function useLiteAssets() {
     }, [storedCappellaAvatarPack]);
 
     useEffect(() => {
+        if (hasNativeCappellaAssets()) return undefined;
         const images = storedCappellaEmojiPack.flatMap(image => {
             const url = createSafeObjectUrl(image.blob);
             return url ? [{ id: image.id, name: image.name, url }] : [];

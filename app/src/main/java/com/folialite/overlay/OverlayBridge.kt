@@ -32,6 +32,10 @@ class OverlayBridge(private val context: Context) {
     fun themeCache(): String = Prefs.activeThemeJson.orEmpty()
 
     @JavascriptInterface
+    fun cappellaAssets(kind: String): String =
+        com.folialite.CappellaStore.list(context, kind).toString()
+
+    @JavascriptInterface
     fun setThemeCache(json: String) {
         Prefs.activeThemeJson = json
     }

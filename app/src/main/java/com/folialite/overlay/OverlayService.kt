@@ -225,6 +225,13 @@ class OverlayService : Service() {
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler(
+                "/user/",
+                WebViewAssetLoader.InternalStoragePathHandler(
+                    this,
+                    com.folialite.CappellaStore.root(this),
+                ),
+            )
             .build()
     }
 
