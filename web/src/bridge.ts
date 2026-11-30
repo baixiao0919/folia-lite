@@ -367,7 +367,7 @@ function installAiResultHook() {
  * Native AI request. The JS promise is de-duplicated per prompt, and the Kotlin side also
  * de-duplicates in-flight/completed requests, so player + overlay never post the same prompt twice.
  */
-export function generateAiThemeNative(prompt: string): Promise<string> {
+export function generateAiThemeNative(prompt: string, timeoutMs = 600_000): Promise<string> {
     const existing = aiRequests.get(prompt);
     if (existing) return existing;
     const promise = new Promise<string>((resolve, reject) => {
@@ -379,8 +379,8 @@ export function generateAiThemeNative(prompt: string): Promise<string> {
         const id = `lite-ai-${Date.now()}-${aiCallbackSeq++}`;
         const timer = window.setTimeout(() => {
             aiCallbacks.delete(id);
-            reject(new Error('AI 请求超时'));
-        }, 120_000);
+            reject(new Error('AI 生成超时（歌曲剩余不足 10 秒）'));
+        }, Math.max(5_000, timeoutMs));
         aiCallbacks.set(id, payload => {
             window.clearTimeout(timer);
             if (payload.ok && payload.content) resolve(payload.content);

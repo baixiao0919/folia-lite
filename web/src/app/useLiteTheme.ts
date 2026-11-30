@@ -75,7 +75,13 @@ export type LiteThemeController = ReturnType<typeof useLiteTheme>;
  * Lite 的主题控制器：AI/custom 主题应用、按歌曲缓存、以及给悬浮窗用的同步缓存。
  * 没有主题时不引入半套颜色，而是继续使用最后一次缓存的主题/default，保证主界面和悬浮窗完全一致。
  */
-export function useLiteTheme(song: SongResult | null, coverUrl: string | null, lyricsText = '') {
+export function useLiteTheme(
+    song: SongResult | null,
+    coverUrl: string | null,
+    lyricsText = '',
+    positionMs = 0,
+    durationMs = 0,
+) {
     const initial = useMemo(readActiveTheme, []);
     const [dualTheme, setDualTheme] = useState<DualTheme | null>(initial?.dual ?? null);
     const [mode, setMode] = useState<ThemeMode>(initial?.mode ?? 'default');
@@ -166,8 +172,16 @@ export function useLiteTheme(song: SongResult | null, coverUrl: string | null, l
         setAiError('');
         setStatusMessage({ type: 'info', text: '主题构想中…' });
         try {
+            const remainingMs = Math.max(0, durationMs - positionMs);
+            if (durationMs > 0 && remainingMs <= 10_000) {
+                throw new Error('这首歌只剩不到 10 秒，已停止生成');
+            }
+            // 允许等到歌曲只剩 10 秒；没有时长信息时给一个较长的固定上限。
+            const timeoutMs = durationMs > 0
+                ? Math.max(10_000, remainingMs - 10_000)
+                : 600_000;
             const prompt = `${THEME_GENERATION_PROMPT_PREFIX}\n\n${buildThemeSourcePrompt(source, false, song?.title)}`;
-            const raw = await generateAiThemeNative(prompt);
+            const raw = await generateAiThemeNative(prompt, timeoutMs);
             const parsed = parseAiThemeJsonInput(raw);
             if (!parsed.light || !parsed.dark) {
                 throw new Error('AI 返回的不是双主题 JSON');
@@ -187,7 +201,7 @@ export function useLiteTheme(song: SongResult | null, coverUrl: string | null, l
         } finally {
             setGenerating(false);
         }
-    }, [lyricsText, persist, song?.title, songKey]);
+    }, [durationMs, lyricsText, persist, positionMs, song?.title, songKey]);
 
     // 自动生成：当前歌曲没有缓存时才请求；主界面和悬浮窗的请求由原生按 prompt 去重。
     useEffect(() => {

@@ -92,8 +92,8 @@ object AiClient {
     private fun request(prompt: String): Result {
         val conn = (URL(endpoint()).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 90_000
+            connectTimeout = 30_000
+            readTimeout = 600_000
             doInput = true
             doOutput = true
             setRequestProperty("Content-Type", "application/json")

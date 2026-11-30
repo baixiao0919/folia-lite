@@ -237,7 +237,13 @@ export function useLiteModel(): LiteModel {
         () => lines.map(line => line.fullText).filter(Boolean).join('\n'),
         [lines],
     );
-    const themeController = useLiteTheme(song, state.track?.cover ?? null, themeLyricsText);
+    const themeController = useLiteTheme(
+        song,
+        state.track?.cover ?? null,
+        themeLyricsText,
+        state.positionMs,
+        song?.durationMs ?? 0,
+    );
 
     return {
         state,
