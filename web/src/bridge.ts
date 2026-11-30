@@ -62,6 +62,7 @@ type NativeBridge = {
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
+    reloadOverlay?: () => void;
     setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
     setOverlayOpacity?: (opacity: number) => void;
     clearLyricCache?: () => void;
@@ -127,7 +128,7 @@ const demoState: StateData = {
     overlayRunning: false,
     overlayPermission: false,
     overlayUsageAccess: false,
-    version: '1.0.5',
+    version: '1.0.6',
     lyricRev: 1,
     lyricStatus: '演示歌词',
     manual: false,
@@ -196,6 +197,15 @@ export function checkForUpdate(force = false): boolean {
 export function ignoreUpdate(version: string) {
     try {
         bridge?.ignoreUpdate?.(version);
+    } catch (_) {
+        // ignore
+    }
+}
+
+/** 让悬浮窗重新加载自己的设置/舞台（主界面改歌词效果参数后调用）。 */
+export function reloadOverlay() {
+    try {
+        bridge?.reloadOverlay?.();
     } catch (_) {
         // ignore
     }

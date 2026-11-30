@@ -64,6 +64,11 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun reloadOverlay() {
+        if (Prefs.overlayEnabled) OverlayService.reload(activity)
+    }
+
+    @JavascriptInterface
     fun clearLyricCache() {
         LyricRepo.clearCache()
     }

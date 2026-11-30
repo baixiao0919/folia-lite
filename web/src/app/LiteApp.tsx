@@ -4,7 +4,11 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, ignoreUpdate } from '../bridge';
+import { control, checkForUpdate, ignoreUpdate, reloadOverlay } from '../bridge';
+import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
+import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
+import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
 import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
@@ -54,6 +58,26 @@ export default function LiteApp() {
         setUpdateDialog(null);
         model.refresh();
     };
+
+    // 主界面改歌词样式/参数后，悬浮窗 WebView 重新加载一次，保证新效果和参数生效。
+    useEffect(() => {
+        let timer: number | undefined;
+        const trigger = () => {
+            if (!model.state.overlayEnabled) return;
+            if (timer !== undefined) window.clearTimeout(timer);
+            timer = window.setTimeout(() => reloadOverlay(), 350);
+        };
+        const unsubscribe = [
+            useVisualizerSettingsStore.subscribe(trigger),
+            useTypographySettingsStore.subscribe(trigger),
+            useVisualizerAssetStore.subscribe(trigger),
+            useThemeSettingsStore.subscribe(trigger),
+        ];
+        return () => {
+            if (timer !== undefined) window.clearTimeout(timer);
+            unsubscribe.forEach(fn => fn());
+        };
+    }, [model.state.overlayEnabled]);
 
     // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
     useLiteAssets();
