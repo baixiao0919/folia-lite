@@ -114,6 +114,14 @@ class MainActivity : AppCompatActivity() {
         if (::web.isInitialized) {
             web.requestLayout()
         }
+        // 改系统栏布局会让部分 ROM 清掉窗口标志，重挂一次常亮。
+        applyKeepScreenOn()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 从文件选择器/设置页回来时窗口标志可能被系统清掉，重新按当前开关挂上。
+        if (hasFocus) applyKeepScreenOn()
     }
 
     override fun onPause() {
