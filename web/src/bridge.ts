@@ -136,7 +136,7 @@ const demoState: StateData = {
     overlayRunning: false,
     overlayPermission: false,
     overlayUsageAccess: false,
-    version: '1.0.7',
+    version: '1.0.6',
     lyricRev: 1,
     lyricStatus: '演示歌词',
     manual: false,
