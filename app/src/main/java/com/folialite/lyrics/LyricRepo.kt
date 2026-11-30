@@ -39,6 +39,10 @@ object LyricRepo {
 
     private val candidateCache = HashMap<String, LyricCandidate>()
     private val cacheLock = Any()
+    // 会话里推来的三种来源是最高可信：匹配完成后才到的推送也要顶掉在线结果。
+    private val pushedSources = setOf("LyricInfo", "SuperLyric", "Lyricon")
+    private var sessionAttemptAt = 0L
+    private var sessionUpgradeInFlight = false
 
     fun start(context: Context) {
         appContext = context.applicationContext
@@ -50,7 +54,13 @@ object LyricRepo {
                 if (doc != null) clear("等待播放")
             } else {
                 currentTrack = track
-                if (track.key != matchedKey) matchAuto(track)
+                if (track.key != matchedKey) {
+                    sessionAttemptAt = 0L
+                    sessionUpgradeInFlight = false
+                    matchAuto(track)
+                } else {
+                    upgradeToPushed(track)
+                }
             }
         }
         trackListener = listener
@@ -162,6 +172,38 @@ object LyricRepo {
         }
     }
 
+    /**
+     * 同一首歌里，在线歌词已经出来之后才收到推送（LyricInfo / SuperLyric / Lyricon）：
+     * 推送是最高可信，换成推送的那份。手动匹配过的歌保持用户选择；已经是推送源就不重复取。
+     * 每 1.5 秒最多试一次，推送源还没到就什么都不做。
+     */
+    private fun upgradeToPushed(track: Track) {
+        val ctx = appContext ?: return
+        if (manual || isPushedSource(doc?.source) || sessionUpgradeInFlight) return
+        val candidates = runCatching { SessionSource().candidates() }.getOrDefault(emptyList())
+        if (candidates.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - sessionAttemptAt < 1500) return
+        sessionAttemptAt = now
+        sessionUpgradeInFlight = true
+        pool.execute {
+            try {
+                for (candidate in candidates) {
+                    val result = SessionSource().fetch(candidate) ?: continue
+                    if (result.lines.isEmpty()) continue
+                    if (manual || isPushedSource(doc?.source)) return@execute
+                    setDoc(ctx, result, track.key, false)
+                    return@execute
+                }
+            } finally {
+                sessionUpgradeInFlight = false
+            }
+        }
+    }
+
+    private fun isPushedSource(source: String?): Boolean =
+        source != null && pushedSources.any { source.contains(it, ignoreCase = true) }
+
     private fun candidateScore(candidate: LyricCandidate, track: Track): Int {
         val title = normalize(candidate.title)
         val needle = normalize(track.title)
@@ -194,6 +236,9 @@ object LyricRepo {
     }.getOrNull()
 
     private fun setDoc(ctx: Context, result: LyricDoc, trackKey: String, manualMatch: Boolean) {
+        // 手动匹配是用户明确选的，不让自动结果覆盖；推送来的最高可信，也不让在线的晚到结果盖掉。
+        if (!manualMatch && manual) return
+        if (!manualMatch && isPushedSource(doc?.source)) return
         doc = result
         manual = manualMatch
         matching = false
