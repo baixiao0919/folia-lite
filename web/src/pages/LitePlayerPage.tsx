@@ -9,7 +9,7 @@ import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunin
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { Timer } from 'lucide-react';
+import { Timer, Projector } from 'lucide-react';
 import type { Line } from '@/types';
 import { control, setHudMode } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
@@ -207,6 +207,16 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
                 </PlayerBottomBarLayoutContext.Provider>
             </div>
 
+            {!uiHidden && !hudActive && (
+                <button
+                    type="button"
+                    aria-label="HUD 投影"
+                    onClick={() => setHudActive(true)}
+                    className="absolute right-4 top-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
+                >
+                    <Projector size={18} />
+                </button>
+            )}
             {!uiHidden && !hudActive && floating && <FloatingPlayerControls {...floating} />}
             {!uiHidden && !hudActive && sleepLabel && (
                 <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+88px)] right-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/70 backdrop-blur-md">

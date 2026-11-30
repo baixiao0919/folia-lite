@@ -63,7 +63,7 @@ export default function LiteAboutTab({ version }: Props) {
             <div className="px-1 pb-2 pt-3 text-center text-[11px] leading-5 text-[color:var(--st-t3)]">
                 界面组件来自 Folia 原版
                 <br />
-                by maimai
+                by maimai · 开源协议 AGPL-3.0
             </div>
         </div>
     );
