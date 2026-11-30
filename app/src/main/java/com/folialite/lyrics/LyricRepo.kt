@@ -203,14 +203,21 @@ object LyricRepo {
         .replace(Regex("[（(\\[].*?[)）\\]]"), "")
         .replace(Regex("[\\s·・\\-—_/]"), "")
 
-    private fun fetchCandidate(ctx: Context, candidate: LyricCandidate): LyricDoc? = runCatching {
-        when {
-            candidate.id.startsWith("netease:") -> NeteaseSource().fetch(candidate)
-            candidate.id.startsWith("qq:") -> QqSource().fetch(candidate)
-            candidate.id.startsWith("kugou:") -> KugouSource().fetch(candidate)
-            else -> null
-        }
-    }.getOrNull()
+    private fun fetchCandidate(ctx: Context, candidate: LyricCandidate): LyricDoc? {
+        val primary = runCatching {
+            when {
+                candidate.id.startsWith("netease:") -> NeteaseSource().fetch(candidate)
+                candidate.id.startsWith("qq:") -> QqSource().fetch(candidate)
+                candidate.id.startsWith("kugou:") -> KugouSource().fetch(candidate)
+                else -> null
+            }
+        }.getOrNull()
+        if (primary?.wordLevel == true) return primary
+        // 平台只给逐行时，用 AMLL DB 的 TTML 补一份逐字；没有就用平台自己的。
+        val amll = runCatching { AmllSource.fetch(candidate) }.getOrNull()
+        if (amll?.wordLevel == true) return amll
+        return primary ?: amll
+    }
 
     private fun setDoc(
         ctx: Context,

@@ -130,7 +130,7 @@ class QqSource : OnlineLyricSource {
                     artist = artist,
                     album = song.optJSONObject("album")?.optString("name").orEmpty(),
                     durationMs = song.optLong("interval").times(1000),
-                    extra = mid,
+                    extra = "$mid|${song.optString("id")}",
                 ),
             )
         }
@@ -156,7 +156,7 @@ class QqSource : OnlineLyricSource {
                     title = song.optString("name"),
                     artist = song.optString("singer"),
                     durationMs = 0,
-                    extra = mid,
+                    extra = "$mid|${song.optString("id")}",
                 ),
             )
         }
@@ -164,7 +164,7 @@ class QqSource : OnlineLyricSource {
     }
 
     override fun fetch(candidate: LyricCandidate): LyricDoc? {
-        val mid = candidate.extra.ifBlank { candidate.id.substringAfter(':') }
+        val mid = candidate.extra.substringBefore('|').ifBlank { candidate.id.substringAfter(':') }
         val url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$mid&format=json&nobase64=1&g_tk=5381"
         val text = Http.get(
             url,
@@ -253,6 +253,33 @@ class KugouSource : OnlineLyricSource {
         }.getOrNull() ?: return null
         val lines = LyricParser.parseLrc(lrcText)
         return lines.takeIf { it.isNotEmpty() }?.let { LyricDoc(label, candidate.title, candidate.artist, it) }
+    }
+}
+
+/**
+ * AMLL TTML DB 不是搜索源，而是给网易云 / QQ 候选补一份逐字歌词的兜底：
+ * 平台自己只有 LRC 时，用它按平台 id 取 TTML（带 <span> 逐字时间）。
+ */
+object AmllSource {
+    fun fetch(candidate: LyricCandidate): LyricDoc? {
+        val idPart = candidate.extra.substringBefore('|')
+        val numericPart = candidate.extra.substringAfter('|', "")
+        val query = when {
+            candidate.id.startsWith("netease:") -> "ncmMusicId=${enc(candidate.id.substringAfter(':'))}"
+            candidate.id.startsWith("qq:") -> {
+                val qqId = numericPart.ifBlank { idPart }
+                "qqMusicId=${enc(qqId)}"
+            }
+            else -> return null
+        }
+        val text = Http.get("https://api.amll.dev/v1/lyrics/get?$query") ?: return null
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        if (json.optInt("status") != 200) return null
+        val lyrics = json.optJSONObject("data")?.optString("lyrics").orEmpty()
+        if (!lyrics.contains("<tt")) return null
+        val lines = LyricParser.parseTtml(lyrics)
+        if (lines.isEmpty()) return null
+        return LyricDoc("AMLL DB", candidate.title, candidate.artist, lines)
     }
 }
 
