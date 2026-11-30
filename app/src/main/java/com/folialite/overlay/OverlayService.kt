@@ -92,7 +92,16 @@ class OverlayService : Service() {
         super.onDestroy()
     }
 
-    private val trackListener = { updateVisibility() }
+    private val trackListener: () -> Unit = {
+        handler.post {
+            updateVisibility()
+            webView?.evaluateJavascript(
+                "window.__foliaOverlayRefresh && window.__foliaOverlayRefresh()",
+                null,
+            )
+        }
+        Unit
+    }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -187,7 +196,7 @@ class OverlayService : Service() {
 
     private fun baseShouldShow(): Boolean {
         if (!Prefs.overlayEnabled || !Settings.canDrawOverlays(this) || appForeground) return false
-        if (MediaRepo.current == null) return false
+        if (!MediaRepo.playing || MediaRepo.current == null) return false
         if (!Prefs.overlayAllApps) {
             if (!ForegroundApps.hasUsageAccess(this)) return false
             val pkg = ForegroundApps.currentPackage(this) ?: return false
@@ -224,12 +233,11 @@ class OverlayService : Service() {
         val target = if (show) Prefs.overlayOpacity else 0f
         if (show) {
             view.visibility = View.VISIBLE
-            runCatching { view.onResume() }
         }
         animator = ValueAnimator.ofFloat(view.alpha, target).apply {
             duration = 300L
             addUpdateListener { view.alpha = it.animatedValue as Float }
-            doOnEnd { if (!visible) { view.visibility = View.INVISIBLE; runCatching { view.onPause() } } }
+            doOnEnd { if (!visible) { view.visibility = View.INVISIBLE } }
             start()
         }
     }

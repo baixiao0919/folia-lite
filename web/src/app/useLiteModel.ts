@@ -120,6 +120,8 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.overlayRunning === b.overlayRunning
         && a.overlayPermission === b.overlayPermission
         && a.overlayUsageAccess === b.overlayUsageAccess
+        && a.cacheSize === b.cacheSize
+        && a.cacheCount === b.cacheCount
         && sameApps(a.knownMusicApps, b.knownMusicApps)
         && a.lyricRev === b.lyricRev
         && a.lyricStatus === b.lyricStatus

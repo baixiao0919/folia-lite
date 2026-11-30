@@ -102,6 +102,18 @@ body {
 .lite-overlay-stage * {
     box-shadow: none !important;
 }
+/* 舞台内部还有一层渐变/暗角（比如仍在用的 radial-gradient 蒙层），保留文字但去掉背景图。 */
+.lite-overlay-stage [class*='radial-gradient'],
+.lite-overlay-stage [class*='linear-gradient'],
+.lite-overlay-stage [style*='radial-gradient'],
+.lite-overlay-stage [style*='linear-gradient'] {
+    background-image: none !important;
+}
+/* 有些舞台模式会自己画一层全屏底色/蒙层（不是背景注册表那一层），全屏定位的元素直接透明。 */
+.lite-overlay-stage [class*='absolute'][class*='inset-0'],
+.lite-overlay-stage [class*='absolute'][class*='inset-0'][style*='background'] {
+    background: transparent !important;
+}
 
 
 /* 匹配窗口右栏只留歌词预览：大封面、歌名/歌手/专辑不再占地方，预览铺满整栏。 */

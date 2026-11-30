@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlignJustify, Captions, Check, Projector } from 'lucide-react';
+import { AlignJustify, Captions, Check, Projector, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -37,7 +37,7 @@ import { PlayerState } from '@/types';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
-import { openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity } from '../bridge';
+import { clearLyricCache, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteSettingsTab.tsx
@@ -122,6 +122,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setOverlayOpacityState(opacity);
         // 缺悬浮窗权限时原生会自己打开授权页，这里不再重复拉一次。
         setOverlay(enabled, allApps, opacity);
+    };
+
+    const formatCacheSize = (bytes: number) => {
+        if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+        if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+        return `${bytes} B`;
     };
     // 新平台是轮询自动加进来的；当前选中的平台不在列表里（或还没选）时，回退到最近播放的。
     useEffect(() => {
@@ -460,6 +466,14 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         />
                     </PanelRow>
                 )}
+                <PanelRow
+                    label="歌词缓存"
+                    hint={`${formatCacheSize(model.state.cacheSize ?? 0)} · ${model.state.cacheCount ?? 0} 首`}
+                >
+                    <PanelIconButton label="清除歌词缓存" onClick={clearLyricCache}>
+                        <Trash2 size={15} />
+                    </PanelIconButton>
+                </PanelRow>
                 <PanelRow label="歌词字号">
                     <div className="w-[150px]">
                         <Slider

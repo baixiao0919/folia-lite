@@ -50,6 +50,8 @@ object StateJson {
             put("lyricRev", LyricRepo.revision)
             put("lyricStatus", LyricRepo.status)
             put("manual", LyricRepo.manual)
+            put("cacheSize", LyricRepo.cacheSizeBytes())
+            put("cacheCount", LyricRepo.cacheFileCount())
         }.toString()
     }
 }

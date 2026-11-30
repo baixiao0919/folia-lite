@@ -56,7 +56,9 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
-    fun checkUpdate(force: Boolean): Boolean = UpdateChecker.check(force)
+    fun clearLyricCache() {
+        LyricRepo.clearCache()
+    }
 
     @JavascriptInterface
     fun setOverlay(enabled: Boolean, allApps: Boolean, opacity: Float): Boolean {

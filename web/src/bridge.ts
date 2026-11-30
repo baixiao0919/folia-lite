@@ -32,6 +32,8 @@ export type StateData = {
     overlayRunning?: boolean;
     overlayPermission?: boolean;
     overlayUsageAccess?: boolean;
+    cacheSize?: number;
+    cacheCount?: number;
     version: string;
     lyricRev: number;
     lyricStatus: string;
@@ -60,6 +62,7 @@ type NativeBridge = {
     checkUpdate?: (force: boolean) => boolean;
     setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
     setOverlayOpacity?: (opacity: number) => void;
+    clearLyricCache?: () => void;
     copyText?: (text: string) => void;
     resumeSystemPlayback?: () => boolean;
     setHudMode?: (enabled: boolean) => void;
@@ -198,6 +201,15 @@ export function setOverlay(enabled: boolean, allApps: boolean, opacity: number):
 export function setOverlayOpacity(opacity: number) {
     try {
         bridge?.setOverlayOpacity?.(opacity);
+    } catch (_) {
+        // ignore
+    }
+}
+
+/** 清除磁盘上的歌词缓存；手动匹配写进去的那份也一起清。 */
+export function clearLyricCache() {
+    try {
+        bridge?.clearLyricCache?.();
     } catch (_) {
         // ignore
     }

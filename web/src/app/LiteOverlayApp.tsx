@@ -56,17 +56,30 @@ export default function LiteOverlayApp() {
         '--text-on-accent': resolveTextOnAccent(model.theme.accentColor, model.theme.backgroundColor, model.theme.primaryColor),
     }) as CSSProperties, [model.theme]);
 
+    // 原生换歌/歌词更新时会调这个，避免悬浮窗只靠 700ms 轮询（WebView 在后台可能被节流）。
+    useEffect(() => {
+        (window as unknown as { __foliaOverlayRefresh?: () => void }).__foliaOverlayRefresh = model.refresh;
+        return () => {
+            delete (window as unknown as { __foliaOverlayRefresh?: () => void }).__foliaOverlayRefresh;
+        };
+    }, [model.refresh]);
+
     // WebView 默认白底；舞台页必须整页透明，否则悬浮窗会发灰。
+    // 注意 lite.css 还给 #root 铺了 #09090b，光改 body 不够，整块会变成灰色遮罩。
     useEffect(() => {
         const html = document.documentElement;
         const body = document.body;
+        const root = document.getElementById('root');
         const prevHtml = html.style.background;
         const prevBody = body.style.background;
+        const prevRoot = root?.style.background ?? '';
         html.style.background = 'transparent';
         body.style.background = 'transparent';
+        if (root) root.style.background = 'transparent';
         return () => {
             html.style.background = prevHtml;
             body.style.background = prevBody;
+            if (root) root.style.background = prevRoot;
         };
     }, []);
 

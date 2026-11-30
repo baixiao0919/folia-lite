@@ -101,8 +101,14 @@ object LyricRepo {
                 if (result != null) {
                     setDoc(ctx, result, track.key, true)
                 } else {
-                    clearManual(ctx)
-                    autoSearch(track)
+                    // 离线时手动匹配的候选抓不到：先用手动匹配写过的那份磁盘缓存。
+                    val cached = readCache(ctx, track.key)
+                    if (cached != null) {
+                        setDoc(ctx, cached, track.key, true)
+                    } else {
+                        clearManual(ctx)
+                        autoSearch(track)
+                    }
                 }
             }
             return
@@ -141,6 +147,12 @@ object LyricRepo {
             }
             tasks.forEach { it.join(20000) }
             if (results.isEmpty()) {
+                // 离线时在线搜索全失败：磁盘里哪怕只有逐行缓存也要用，不能直接当没找到。
+                val cached = fallback
+                if (cached != null) {
+                    setDoc(ctx, cached, track.key, false)
+                    return@execute
+                }
                 status = "未找到歌词"
                 matching = false
                 revision++
@@ -326,13 +338,35 @@ object LyricRepo {
     fun clearManual(context: Context) {
         val ctx = context.applicationContext
         val track = MediaRepo.current
-        if (track != null) removeManual(track.key)
+        if (track != null) {
+            removeManual(track.key)
+            // 手动匹配的歌词已经写进磁盘缓存；清掉手动选择时也把那份缓存删掉，
+            // 否则 autoSearch 读缓存又把刚清掉的手动结果装回来。
+            runCatching { cacheFile(track.key).delete() }
+        }
         doc = null
         manual = false
         matchedKey = ""
         revision++
         notifyListeners()
         if (track != null) matchAuto(track)
+    }
+
+    fun cacheSizeBytes(): Long = runCatching {
+        cacheDir().listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    }.getOrDefault(0L)
+
+    fun cacheFileCount(): Int = runCatching {
+        cacheDir().listFiles()?.count { it.isFile } ?: 0
+    }.getOrDefault(0)
+
+    fun clearCache() {
+        runCatching { cacheDir().listFiles()?.forEach { it.delete() } }
+    }
+
+    private fun cacheDir(): File {
+        val ctx = appContext ?: return File("")
+        return File(ctx.filesDir, "lyrics").apply { mkdirs() }
     }
 
     private fun manualStore(): JSONObject {
@@ -484,6 +518,8 @@ object LyricRepo {
             put("rev", revision)
             put("source", status)
             put("manual", manual)
+            put("cacheSize", cacheSizeBytes())
+            put("cacheCount", cacheFileCount())
             put("matching", matching)
             put("offset", Prefs.lyricOffsetMs)
             put("wordLevel", currentDoc?.wordLevel ?: false)
