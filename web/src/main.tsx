@@ -1,0 +1,35 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import zhCN from '@/i18n/locales/zh-CN';
+import './tw.css';
+import '@/components/modal/settings/kit/kit.css';
+import './lite.css';
+import LiteApp from './app/LiteApp';
+
+// src/main.tsx
+// Folia-Lite 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），
+// 这里只装语言、全局样式和外壳；数据由 app/useLiteModel 从原生桥读。
+
+// Lite 自己注册的歌词来源名（原生六源）：原版匹配窗口的来源页签从这里取名字。
+const translation = {
+    ...zhCN,
+    liteLyrics: {
+        all: '全部',
+        netease: '网易云音乐',
+        qq: 'QQ 音乐',
+        kugou: '酷狗音乐',
+    },
+};
+
+i18n.use(initReactI18next).init({
+    lng: 'zh-CN',
+    fallbackLng: 'zh-CN',
+    resources: { 'zh-CN': { translation } },
+    interpolation: { escapeValue: false },
+    returnNull: false,
+});
+
+const root = createRoot(document.getElementById('root')!);
+root.render(<LiteApp />);

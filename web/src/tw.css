@@ -1,0 +1,5 @@
+/* Lite 的样式入口：复用 Folia 全局样式，并把扫描范围指回原版 src。
+   Vite 的 root 是 web/src，Tailwind 默认只会扫这一层，原版组件的工具类会全部丢失。 */
+@import '../../../folia-major/src/index.css';
+@source '../../../folia-major/src';
+@source './';

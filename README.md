@@ -1,0 +1,55 @@
+# Folia-Lite
+
+Folia-Lite 是 Folia 的安卓精简版：原生 Kotlin 负责读取系统正在播放的音乐（通知 / MediaSession）、歌词匹配与播放控制，界面是一个 WebView，里面跑的是 **Folia 原版的界面组件**（电台墙、播放页、播放胶囊、面板、歌词匹配窗口、字幕调节、歌词动画选择器），不是另画一套。
+
+## 功能
+
+- **电台墙**：只有正在播放的那一张卡；卡片控制条里的上一首 / 下一首直接切原生的播放队列。
+- **播放页**：整页原版可视化歌词；点屏幕任意位置收起全部 UI，再点一下放回。
+- **底部胶囊**：上一首 / 下一首两个槽位；上方快捷行是字幕调节和歌词动画（原来命令面板的位置）。
+- **面板**（封面 / 控制 / 歌词）：
+  - 控制：原版歌词样式选择器（带会动的缩略图）、动画参数、背景与背景参数、歌词字号、保持屏幕常亮。
+  - 歌词：当前歌词来源、时间轴偏移、手动匹配（打开原版歌词匹配窗口，搜索网易云 / QQ / 酷狗；LyricInfo / SuperLyric / Lyricon 由播放器推送，不参与搜索）。
+- **权限**：没有通知使用权时显示全屏网页提示，未授权不能进入主界面；授权后返回自动进入。
+- **无悬浮窗**：精简版不包含悬浮窗、不申请悬浮窗 / 使用情况 / 前台服务权限。
+
+## 目录
+
+```
+app/                原生 Kotlin（通知监听、MediaSession、歌词六源、WebView 桥）
+  src/main/java/com/folialite/
+  src/main/res/     图标与主题
+web/                WebView 前端（Vite，直接引用 ../folia-major 的源码组件）
+  src/app/           桥数据 → 原版 store、整页外壳、权限门
+  src/pages/         电台墙 / 播放页
+  src/panel/         面板、歌词匹配、字幕、歌词动画
+  src/lite.css       只放「删掉用不到的按钮」等定向规则
+```
+
+## 构建
+
+前端组件直接来自 [`folia-major`](https://github.com/furry-maimai-fork/folia-major)，本仓库不复制它们的源码。请把 `folia-major` 检出到与本仓库**同级**的目录（即 `../folia-major`），并保持它只读、不要修改。
+
+```bash
+# 1. 前端：src 里的 @ 别名指向 ../folia-major/src
+cd web
+npm install          # vite / @vitejs/plugin-react
+npm run build        # 输出到 ../app/src/main/assets/webui
+
+# 2. 原生
+# local.properties（不要提交）：
+#   sdk.dir=D:/Android/sdk
+#   folia.storeFile=D:/path/to/your-release.jks
+#   folia.storePassword=...
+#   folia.keyAlias=...
+#   folia.keyPassword=...
+./gradlew :app:assembleRelease
+```
+
+`local.properties` 里没有 `folia.*` 时，release 不签名；debug 会退回默认 debug 签名。签名文件、口令和构建产物都不会进仓库。
+
+## 说明
+
+- `app/src/main/assets/webui` 是前端构建产物，已在 `.gitignore` 里；克隆后先跑 `npm run build`。
+- 需要 Android SDK（compileSdk 36）与 JDK 17。
+- 原版 Folia 的仓库与版权归其作者；本仓库只做 Lite 的壳与原生桥。

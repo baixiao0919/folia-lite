@@ -1,0 +1,259 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AlignJustify } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
+import { PanelRow } from '@/components/panelTab/shell/PanelRow';
+import ModeStepperRow from '@/components/panelTab/controls/ModeStepperRow';
+import type { VisualizerSettingsPanelProps } from '@/components/visualizer/definition';
+import type { VisualizerBackgroundActions } from '@/components/visualizer/backgrounds/definition';
+import {
+    VISUALIZER_BACKGROUND_REGISTRY,
+    getVisualizerBackgroundModeLabel,
+    getVisualizerBackgroundRegistryEntry,
+} from '@/components/visualizer/backgrounds/registry';
+import { BackgroundModeGlyph } from '@/components/visualizer/modeGlyphs';
+import BackgroundPicture from '@/components/visualizer/preview/BackgroundPicture';
+import { LyricPreviewProvider } from '@/components/visualizer/preview/LyricPreviewContext';
+import { usePreviewClock } from '@/components/visualizer/preview/usePreviewClock';
+import { VISUALIZER_REGISTRY, getVisualizerModeLabel, getVisualizerRegistryEntry } from '@/components/visualizer/registry';
+import { drawLyricStyleChoice, drawLyricStyleChoiceGlyph } from '@/components/visualizer/random/lyricStyleChoices';
+import { backgroundTuningActions, getVisualizerTuning } from '@/components/visualizer/tuningRegistry';
+import type { VisualizerTuningSettings } from '@/components/visualizer/tuningDefinition';
+import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
+import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunings';
+import { useVisualizerModeStepper } from '@/hooks/useVisualizerModeStepper';
+import { selectDisplayPlayerState, usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
+import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
+import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
+import { resolveVisualizerBackgroundMode } from '@/stores/visualizerSettingsPersistence';
+import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { PlayerState } from '@/types';
+import { Slider } from '@/components/modal/settings/kit/Slider';
+import { Toggle } from '@/components/modal/settings/kit/Toggle';
+import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
+import { setKeepScreenOn } from '../bridge';
+import type { LiteModel } from '../app/useLiteModel';
+
+// src/panel/LiteControlsTab.tsx
+// 面板的「控制」页：歌词样式、动画参数、背景与背景参数，全部用原版的行和原版的样式/背景设置面板；
+// 只额外保留 Lite 自己的字号/翻译/罗马音（存在原生里）。悬浮窗和用不到的按钮都不在这里。
+
+type Props = {
+    model: LiteModel;
+};
+
+const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundActions => {
+    const settings = useVisualizerSettingsStore.getState() as Record<string, any>;
+    return {
+        onModeChange: settings.handleSetVisualizerBackgroundMode,
+        common: {
+            onCoverColorChange: useThemeSettingsStore.getState().handleToggleCoverColorBg,
+            onOpacityChange: settings.handleSetBackgroundOpacity,
+            onDisableVignetteChange: settings.handleToggleDisableVisualizerVignette,
+            onDisableGeometricChange: settings.handleToggleDisableVisualizerGeometricBackground,
+        },
+        customImage: {
+            onUpload: settings.handleUploadMonetBackgroundImage,
+            onClear: settings.handleClearMonetBackgroundImage,
+            isLoading: isLoadingImage,
+        },
+        url: {
+            onAdd: settings.handleAddUrlBackgroundItem,
+            onUpdate: settings.handleUpdateUrlBackgroundItem,
+            onDelete: settings.handleDeleteUrlBackgroundItem,
+            onSelect: settings.handleSetUrlBackgroundSelectedId,
+        },
+        ...backgroundTuningActions(settings),
+    } as VisualizerBackgroundActions;
+};
+
+export default function LiteControlsTab({ model }: Props) {
+    const { t } = useTranslation();
+    const translate = (key: string) => t(key) as string;
+    const [stylePickerOpen, setStylePickerOpen] = useState(false);
+    const [backgroundPickerOpen, setBackgroundPickerOpen] = useState(false);
+    const [styleParamsOpen, setStyleParamsOpen] = useState(false);
+    const [backgroundParamsOpen, setBackgroundParamsOpen] = useState(false);
+    const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
+
+    // 原生每次轮询会把它读回来；本地先翻转，开关不等 700ms。
+    useEffect(() => setKeepAwake(model.state.keepScreenOn), [model.state.keepScreenOn]);
+
+    const theme = model.theme;
+    const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const visualizerTunings = useVisualizerTunings();
+    const backgroundConfig = useVisualizerBackgroundConfig();
+    const isLoadingMonetBackground = useVisualizerAssetStore(state => state.isLoadingMonetBackgroundImage);
+    const lyricsFontScale = useTypographySettingsStore(state => state.lyricsFontScale);
+    const isPlaying = usePlaybackStore(state => selectDisplayPlayerState(state) === PlayerState.PLAYING);
+    const backgroundMode = useVisualizerSettingsStore(state => state.visualizerBackgroundMode);
+    const resolvedBackgroundMode = resolveVisualizerBackgroundMode(backgroundMode, visualizerMode);
+
+    const styleEntry = getVisualizerRegistryEntry(visualizerMode);
+    const styleOptions = useMemo(
+        () => VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
+        [t],
+    );
+    const styleModes = useMemo(() => VISUALIZER_REGISTRY.map(entry => entry.mode), []);
+    const stepStyle = useVisualizerModeStepper(styleModes);
+
+    const backgroundOptions = useMemo(
+        () => VISUALIZER_BACKGROUND_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerBackgroundModeLabel(entry.mode, translate) })),
+        [t],
+    );
+    const stepBackground = (direction: -1 | 1) => {
+        const modes = VISUALIZER_BACKGROUND_REGISTRY.map(entry => entry.mode);
+        if (modes.length < 2) return;
+        const index = modes.indexOf(resolvedBackgroundMode);
+        const next = modes[(index + direction + modes.length) % modes.length];
+        useVisualizerSettingsStore.getState().handleSetVisualizerBackgroundMode(next);
+    };
+
+    const previewClock = usePreviewClock({ mode: visualizerMode, paused: !(stylePickerOpen || backgroundPickerOpen) });
+    const pictureLook = useMemo(() => ({ visualizerTunings, lyricsFontScale }), [visualizerTunings, lyricsFontScale]);
+    const picturesOpen = stylePickerOpen || backgroundPickerOpen;
+    const making = panelMakesImages({ playing: isPlaying, pickerOpen: picturesOpen });
+
+    const styleTuning = getVisualizerTuning(visualizerMode);
+    const tuning = styleTuning ? styleTuning.read(visualizerTunings) : undefined;
+    const settings = useVisualizerSettingsStore.getState() as unknown as VisualizerTuningSettings;
+    const onTuningChange = (patch: object) => {
+        if (!styleTuning) return;
+        const save = (useVisualizerSettingsStore.getState() as unknown as Record<string, unknown>)[styleTuning.settingsSetterKey];
+        if (typeof save === 'function') save(patch);
+    };
+
+    const backgroundActions = buildBackgroundActions(isLoadingMonetBackground);
+    const backgroundEntry = getVisualizerBackgroundRegistryEntry(resolvedBackgroundMode);
+    const backgroundQuickControls = backgroundEntry.renderQuickControls?.({
+        config: backgroundConfig,
+        actions: backgroundActions,
+        t: translate,
+        isDaylight: false,
+        theme,
+    });
+    const styleQuickControls = styleEntry.renderQuickControls?.({
+        t: translate,
+        isDaylight: false,
+        theme,
+        tuning,
+        onTuningChange,
+        settings,
+    });
+
+    const styleParamsProps: VisualizerSettingsPanelProps | null = {
+        t: translate,
+        isDaylight: false,
+        theme,
+        controlCardBg: 'var(--st-fill)',
+        rangeInputClass: '',
+        tuning,
+        onTuningChange,
+        settings,
+    };
+
+    const changeStyle = (next: VisualizerMode) => {
+        useVisualizerSettingsStore.getState().handleSetVisualizerMode(next);
+    };
+
+    const changeBackground = (next: VisualizerBackgroundMode) => {
+        useVisualizerSettingsStore.getState().handleSetVisualizerBackgroundMode(next);
+    };
+
+    return (
+        <div>
+            <LyricPreviewProvider
+                clock={previewClock}
+                theme={theme}
+                isDaylight={false}
+                look={pictureLook}
+                background={backgroundConfig}
+                making={making}
+            >
+                <div data-ponder="lyric-style">
+                    <ModeStepperRow<VisualizerMode>
+                        value={visualizerMode}
+                        options={styleOptions}
+                        onSelect={changeStyle}
+                        onStep={stepStyle}
+                        renderGlyph={drawLyricStyleChoiceGlyph}
+                        renderPicture={drawLyricStyleChoice}
+                        caption={t('ui.animationMode')}
+                        moreLabel={t('ui.moreSettings')}
+                        onOpenMore={() => setStyleParamsOpen(open => !open)}
+                        open={stylePickerOpen}
+                        onOpenChange={setStylePickerOpen}
+                        params={styleQuickControls}
+                    />
+                    <ModeStepperRow<VisualizerBackgroundMode>
+                        value={resolvedBackgroundMode}
+                        options={backgroundOptions}
+                        onSelect={changeBackground}
+                        onStep={stepBackground}
+                        renderGlyph={mode => <BackgroundModeGlyph mode={mode} size={18} />}
+                        renderPicture={(mode, state) => <BackgroundPicture mode={mode} {...state} />}
+                        caption={t('options.visualizerBackgroundMode')}
+                        moreLabel={t('ui.moreSettings')}
+                        onOpenMore={() => setBackgroundParamsOpen(open => !open)}
+                        open={backgroundPickerOpen}
+                        onOpenChange={setBackgroundPickerOpen}
+                        params={backgroundQuickControls}
+                    />
+                </div>
+            </LyricPreviewProvider>
+
+            {styleParamsOpen && styleEntry.renderSettingsPanel && (
+                <div className="st-card mt-2 px-3 pb-2">
+                    <div className="flex items-center gap-2 py-2 text-[13px] text-[color:var(--st-t2)]">
+                        <AlignJustify size={14} />
+                        {t('ui.moreSettings')}
+                    </div>
+                    {styleEntry.renderSettingsPanel(styleParamsProps)}
+                </div>
+            )}
+
+            {backgroundParamsOpen && backgroundEntry.renderSettingsPanel && (
+                <div className="st-card mt-2 px-3 pb-2">
+                    <div className="flex items-center gap-2 py-2 text-[13px] text-[color:var(--st-t2)]">
+                        <AlignJustify size={14} />
+                        {getVisualizerBackgroundModeLabel(resolvedBackgroundMode, translate)}
+                    </div>
+                    {backgroundEntry.renderSettingsPanel({
+                        config: backgroundConfig,
+                        actions: backgroundActions,
+                        t: translate,
+                        isDaylight: false,
+                        theme,
+                        controlCardBg: 'var(--st-fill)',
+                        rangeInputClass: '',
+                    })}
+                </div>
+            )}
+
+            <div className="mt-1 border-t border-[var(--st-line)] pt-1">
+                <PanelRow label="保持屏幕常亮" hint="播放时不让屏幕自动熄灭">
+                    <Toggle
+                        checked={keepAwake}
+                        onChange={value => {
+                            setKeepAwake(value);
+                            setKeepScreenOn(value);
+                        }}
+                    />
+                </PanelRow>
+                <PanelRow label="歌词字号">
+                    <div className="w-[150px]">
+                        <Slider
+                            value={lyricsFontScale}
+                            min={0.72}
+                            max={1.65}
+                            step={0.01}
+                            onChange={value => useTypographySettingsStore.getState().handleSetLyricsFontScale(value)}
+                            format={value => `${Math.round(value * 100)}%`}
+                        />
+                    </div>
+                </PanelRow>
+            </div>
+        </div>
+    );
+}

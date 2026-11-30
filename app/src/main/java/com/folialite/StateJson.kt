@@ -1,0 +1,37 @@
+package com.folialite
+
+import android.content.Context
+import com.folialite.lyrics.LyricRepo
+import com.folialite.media.MediaRepo
+import com.folialite.media.Track
+import org.json.JSONObject
+
+/** 主界面拉取的一份状态 JSON（原生不往页面塞）。 */
+object StateJson {
+    fun track(track: Track?): Any = if (track == null) JSONObject.NULL else JSONObject().apply {
+        put("key", track.key)
+        put("title", track.title)
+        put("artist", track.displayArtist)
+        put("album", track.album)
+        put("duration", track.durationMs)
+        track.coverUrl?.let { put("cover", it) }
+    }
+
+    fun build(context: Context): String {
+        val current = MediaRepo.current
+        return JSONObject().apply {
+            put("track", track(current))
+            put("previous", track(MediaRepo.previous))
+            put("playing", MediaRepo.playing)
+            put("position", MediaRepo.positionMs)
+            // 直接查系统开关：页面第一帧、从授权页回来都用这个值，不等轮询。
+            put("notificationAccess", MediaRepo.hasNotificationAccess(context))
+            put("offset", Prefs.lyricOffsetMs)
+            put("keepScreenOn", Prefs.keepScreenOn)
+            put("version", "1.0.0")
+            put("lyricRev", LyricRepo.revision)
+            put("lyricStatus", LyricRepo.status)
+            put("manual", LyricRepo.manual)
+        }.toString()
+    }
+}

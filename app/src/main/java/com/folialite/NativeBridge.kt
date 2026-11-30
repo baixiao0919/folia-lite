@@ -1,0 +1,102 @@
+package com.folialite
+
+import android.content.Intent
+import android.net.Uri
+import android.webkit.JavascriptInterface
+import com.folialite.lyrics.LyricRepo
+import com.folialite.media.MediaRepo
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * 主界面的桥：页面需要什么就调什么，原生不主动往页面塞数据。
+ * 手动搜索是「发起 + 轮询」，避免在桥线程上阻塞。
+ */
+class NativeBridge(private val activity: MainActivity) {
+    private val tokenSeq = AtomicInteger(1)
+    private val searchResults = ConcurrentHashMap<Int, String>()
+
+    @JavascriptInterface
+    fun state(): String = StateJson.build(activity)
+
+    @JavascriptInterface
+    fun lyric(): String = LyricRepo.docJson()
+
+    @JavascriptInterface
+    fun control(action: String, position: Long) {
+        MediaRepo.control(action, position)
+    }
+
+    @JavascriptInterface
+    fun setPref(key: String, value: String) {
+        when (key) {
+            "offset" -> Prefs.lyricOffsetMs = value.toIntOrNull() ?: Prefs.lyricOffsetMs
+        }
+    }
+
+    @JavascriptInterface
+    fun setKeepScreenOn(enabled: Boolean) {
+        activity.setKeepScreenOn(enabled)
+    }
+
+    @JavascriptInterface
+    fun openPermission(kind: String) {
+        if (kind == "notification") activity.openNotificationAccess()
+    }
+
+    @JavascriptInterface
+    fun startSearch(query: String): Int {
+        val token = tokenSeq.getAndIncrement()
+        searchResults[token] = "{\"done\":false,\"items\":[]}"
+        Thread {
+            val candidates = LyricRepo.search(activity, query)
+            val array = JSONArray()
+            candidates.forEach { candidate ->
+                array.put(
+                    JSONObject().apply {
+                        put("id", candidate.id)
+                        put("source", candidate.source)
+                        put("title", candidate.title)
+                        put("artist", candidate.artist)
+                        put("album", candidate.album)
+                        put("duration", candidate.durationMs)
+                        put("wordLevel", candidate.wordLevel)
+                    },
+                )
+            }
+            searchResults[token] = JSONObject().apply {
+                put("done", true)
+                put("items", array)
+            }.toString()
+        }.start()
+        return token
+    }
+
+    @JavascriptInterface
+    fun pollSearch(token: Int): String = searchResults[token] ?: "{\"done\":true,\"items\":[]}"
+
+    @JavascriptInterface
+    fun applyLyric(id: String) {
+        LyricRepo.applyCandidate(activity, id)
+    }
+
+    @JavascriptInterface
+    fun clearMatch() {
+        LyricRepo.clearManual(activity)
+    }
+
+    @JavascriptInterface
+    fun openUrl(url: String) {
+        runCatching {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    /** 墙面的「返回」：Lite 的墙就是首页，再返回就是退到后台（不杀应用，通知监听留在系统里）。 */
+    @JavascriptInterface
+    fun exitApp() {
+        activity.runOnUiThread { activity.moveTaskToBack(true) }
+    }
+}

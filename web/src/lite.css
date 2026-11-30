@@ -1,0 +1,105 @@
+/* Lite 只负责窗口底色：界面全部是 folia-major 原版组件自己的样式。
+   这里只保留几条「删掉用不到的按钮」的定向规则，不再覆盖任何外观。 */
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #09090b;
+}
+
+body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 电台墙：只有正在播放的这一张卡，卡片上只留上一首 / 下一首两格。 */
+.lite-wall .lattice-quick {
+    display: none !important;
+}
+.lite-wall .lattice-chrome-actions button:not(:first-child):not(:last-child) {
+    display: none !important;
+}
+/* 墙面上浮出的胶囊：快捷行是播放页的字幕/歌词动画，墙面上不显示；槽位只留上一首/下一首。 */
+.lite-wall [data-testid='capsule-quick-actions'] {
+    display: none !important;
+}
+.lite-wall [data-ponder-slot]:not([data-ponder-slot='prev']):not([data-ponder-slot='next']) {
+    display: none !important;
+}
+/* 右下角的墙面工具按钮：里面的项目都要资料库/播放引擎，Lite 用不到；定位按钮留着。 */
+.lite-wall .lattice-tools > div.relative.w-12.h-12 {
+    display: none !important;
+}
+
+/* 面板：喜欢按钮在 Lite 里没有后端，删掉；标题那一行还是原版。 */
+.lite-panel header button[aria-label] {
+    display: none !important;
+}
+
+/* 播放控制条上方快捷行最右那颗「命令面板」按钮：Lite 没有命令面板，删掉（连同它前面的分隔线）。 */
+[data-capsule-action='open-command-palette'] {
+    display: none !important;
+}
+[data-testid='capsule-quick-actions'] [role='group'] > span[aria-hidden='true'] {
+    display: none !important;
+}
+/* 快捷行现在只放字幕和歌词动画（命令按钮原来的位置）：上一首/下一首已经在下方的槽位里，
+   快捷行不再重复；两个按钮靠右，占住原来命令按钮的位置。 */
+.lite-player [data-testid='capsule-quick-actions'] [role='group'] > div {
+    justify-content: flex-end !important;
+    gap: 2px !important;
+}
+.lite-player [data-testid='capsule-quick-actions'] [data-capsule-action='prev'],
+.lite-player [data-testid='capsule-quick-actions'] [data-capsule-action='next'] {
+    display: none !important;
+}
+
+/* 原版歌词匹配窗口：右侧的歌词预览要用原版的在线音源，Lite 没接，隐藏掉，左边结果列表占满。 */
+.lite-lyric-match div.flex-1.flex.min-h-0.overflow-hidden > div:nth-child(2) {
+    display: none !important;
+}
+.lite-lyric-match div.flex-1.flex.min-h-0.overflow-hidden > div:first-child {
+    width: 100% !important;
+    border-right: 0 !important;
+}
+/* 手机宽度下原版窗口的七行来源页签会竖排：改成一行横滑，搜索按钮也不许折字。 */
+.lite-lyric-match .flex.border-b.gap-4 {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 12px;
+    scrollbar-width: none;
+}
+.lite-lyric-match .flex.border-b.gap-4::-webkit-scrollbar {
+    display: none;
+}
+.lite-lyric-match .flex.border-b.gap-4 > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+.lite-lyric-match form.flex.gap-3 > button[type='submit'] {
+    flex: 0 0 auto;
+    min-width: 64px;
+    white-space: nowrap;
+}
+.lite-lyric-match .p-4 {
+    padding: 12px;
+}
+
+/* 字幕调节底部那条「更多设置」要打开原版设置窗口，Lite 没有，删掉。 */
+.lite-subtitle-settings .mt-2.flex.justify-end {
+    display: none !important;
+}
+
+/* 横屏手机：原版按高度算出的卡只有 220px，歌词区（上下各留 104/96）被压成 0。
+   把卡放大到接近竖屏的比例，并用 negative margin 把它拉回原来的中心。 */
+@media (orientation: landscape) and (max-height: 560px) {
+    .lite-wall .lattice-radio-card {
+        width: min(82vh, 46vw) !important;
+        height: min(82vh, 46vw) !important;
+        margin-left: calc((min(82vh, 46vw) - 56vh) / -2) !important;
+        margin-top: calc((min(82vh, 46vw) - 56vh) / -2) !important;
+    }
+}
+

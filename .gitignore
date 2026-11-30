@@ -1,0 +1,21 @@
+# Android / Kotlin
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+/app/build/
+/app/src/main/assets/webui/
+*.apk
+*.jks
+*.keystore
+
+# Web
+node_modules/
+web/node_modules/
+web/dist/

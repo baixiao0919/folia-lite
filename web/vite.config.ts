@@ -1,0 +1,61 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const folia = path.resolve(__dirname, '../../folia-major');
+
+/**
+ * Folia-Lite 的 WebView 前端：界面完全复用原版 Folia 的组件（电台墙、播放页、播放胶囊、面板），
+ * 数据来自原生 Kotlin 桥。原版仓库保持只读，不改动任何文件；这里只补原版构建时用到的东西
+ * （@ 别名、音源共用包、繁体语言虚拟模块）。
+ */
+export default defineConfig({
+    root: path.resolve(__dirname, 'src'),
+    base: './',
+    plugins: [
+        react(),
+        {
+            name: 'folia-lite-locale',
+            resolveId(id: string) {
+                if (id === 'virtual:folia-locale-zh-TW') return '\0folia-lite-locale';
+                return null;
+            },
+            load(id: string) {
+                if (id === '\0folia-lite-locale') return 'export default {};';
+                return null;
+            },
+        },
+    ],
+    resolve: {
+        alias: {
+            '@': path.join(folia, 'src'),
+            '@folia/folium-source-kit': path.join(folia, 'packages/folium-source-kit/src/index.ts'),
+        },
+    },
+    css: {
+        postcss: path.join(folia, 'postcss.config.js'),
+    },
+    server: {
+        // 原子保存会在文件旁建临时目录；监听它会让 dev 服务器的 watcher 直接崩掉。
+        watch: { ignored: ['**/*.tmpdir/**'] },
+    },
+    define: {
+        __APP_VERSION__: JSON.stringify('1.0.0'),
+        __BUILD_COMMIT__: JSON.stringify('lite'),
+        __BUILD_REPO__: JSON.stringify('folia-lite'),
+        __BUILD_KIND__: JSON.stringify('lite'),
+        __COMMIT_HASH__: JSON.stringify('lite'),
+        __GIT_BRANCH__: JSON.stringify('lite'),
+        __APP_VERSION_LABEL__: JSON.stringify('1.0.0'),
+        __BUILD_HOST__: JSON.stringify(''),
+    },
+    build: {
+        outDir: path.resolve(__dirname, '../app/src/main/assets/webui'),
+        emptyOutDir: true,
+        target: 'es2020',
+        cssCodeSplit: false,
+        chunkSizeWarningLimit: 8192,
+    },
+});

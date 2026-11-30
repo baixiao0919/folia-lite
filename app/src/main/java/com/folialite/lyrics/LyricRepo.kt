@@ -1,0 +1,427 @@
+package com.folialite.lyrics
+
+import android.content.Context
+import com.folialite.Prefs
+import com.folialite.media.MediaRepo
+import com.folialite.media.Track
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+/**
+ * 歌词匹配中枢：换歌触发自动匹配（会话内三种格式优先，其次在线平台），
+ * 手动匹配的结果按歌曲记住；解析与缓存都在原生侧。
+ */
+object LyricRepo {
+    private val pool = Executors.newFixedThreadPool(3)
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    private var appContext: Context? = null
+    private var trackListener: (() -> Unit)? = null
+
+    @Volatile var doc: LyricDoc? = null
+        private set
+    @Volatile var revision: Int = 0
+        private set
+    @Volatile var status: String = "等待播放"
+        private set
+    @Volatile var manual: Boolean = false
+        private set
+    @Volatile var matchedKey: String = ""
+        private set
+    @Volatile var matching: Boolean = false
+        private set
+    @Volatile var currentTrack: Track? = null
+        private set
+
+    private val candidateCache = HashMap<String, LyricCandidate>()
+    private val cacheLock = Any()
+
+    fun start(context: Context) {
+        appContext = context.applicationContext
+        if (trackListener != null) return
+        val listener = {
+            val track = MediaRepo.current
+            if (track == null) {
+                currentTrack = null
+                if (doc != null) clear("等待播放")
+            } else {
+                currentTrack = track
+                if (track.key != matchedKey) matchAuto(track)
+            }
+        }
+        trackListener = listener
+        MediaRepo.addListener(listener)
+    }
+
+    fun addListener(listener: () -> Unit) {
+        listeners.add(listener)
+        listener()
+    }
+
+    fun removeListener(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
+
+    private fun notifyListeners() {
+        listeners.forEach { runCatching { it() } }
+    }
+
+    private fun clear(reason: String) {
+        doc = null
+        manual = false
+        status = reason
+        matchedKey = ""
+        revision++
+        notifyListeners()
+    }
+
+    private fun matchAuto(track: Track) {
+        val ctx = appContext ?: return
+        matchedKey = track.key
+        val saved = manualFor(track.key)
+        if (saved != null) {
+            manual = true
+            status = "匹配中…"
+            notifyListeners()
+            pool.execute {
+                val candidate = saved
+                val result = fetchCandidate(ctx, candidate)
+                if (result != null) {
+                    setDoc(ctx, result, track.key, true)
+                } else {
+                    clearManual(ctx)
+                    autoSearch(track)
+                }
+            }
+            return
+        }
+        autoSearch(track)
+    }
+
+    private fun autoSearch(track: Track) {
+        val ctx = appContext ?: return
+        manual = false
+        matching = true
+        status = "匹配中…"
+        doc = null
+        revision++
+        notifyListeners()
+        pool.execute {
+            // 1. 会话里已经有歌词（LyricInfo / SuperLyric / Lyricon）就直接用
+            val session = SessionSource().candidates()
+            for (candidate in session) {
+                val result = SessionSource().fetch(candidate)
+                if (result != null) {
+                    setDoc(ctx, result, track.key, false)
+                    return@execute
+                }
+            }
+            // 2. 本地缓存
+            readCache(ctx, track.key)?.let {
+                setDoc(ctx, it, track.key, false)
+                return@execute
+            }
+            // 3. 在线平台：用时长的先试，三个平台并发搜索再按相似度取
+            val query = "${track.title} ${track.artist}".trim()
+            val results = ArrayList<LyricCandidate>()
+            val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource()).map { source ->
+                Thread {
+                    runCatching {
+                        val found = source.search(query, track.durationMs)
+                        synchronized(results) { results.addAll(found) }
+                    }
+                }.also { it.start() }
+            }
+            tasks.forEach { it.join(20000) }
+            if (results.isEmpty()) {
+                status = "未找到歌词"
+                matching = false
+                revision++
+                notifyListeners()
+                return@execute
+            }
+            val ranked = results
+                .filter { it.title.isNotBlank() }
+                .sortedBy { candidateScore(it, track) }
+                .take(8)
+            for (candidate in ranked) {
+                val result = fetchCandidate(ctx, candidate)
+                if (result != null && result.lines.size >= 2) {
+                    setDoc(ctx, result, track.key, false)
+                    return@execute
+                }
+            }
+            status = "未找到歌词"
+            matching = false
+            revision++
+            notifyListeners()
+        }
+    }
+
+    private fun candidateScore(candidate: LyricCandidate, track: Track): Int {
+        val title = normalize(candidate.title)
+        val needle = normalize(track.title)
+        var score = when {
+            title == needle -> 0
+            title.contains(needle) || needle.contains(title) -> 40
+            else -> 120
+        }
+        val artist = normalize(candidate.artist)
+        val artistNeedle = normalize(track.artist)
+        if (artistNeedle.isNotBlank() && artist.contains(artistNeedle)) score -= 20
+        if (track.durationMs > 0 && candidate.durationMs > 0) {
+            score += (abs(track.durationMs - candidate.durationMs) / 1000).toInt().coerceAtMost(120)
+        }
+        return score
+    }
+
+    private fun normalize(value: String) = value.lowercase()
+        .replace(Regex("[（(\\[].*?[)）\\]]"), "")
+        .replace(Regex("[\\s·・\\-—_/]"), "")
+
+    private fun fetchCandidate(ctx: Context, candidate: LyricCandidate): LyricDoc? = runCatching {
+        when {
+            candidate.id.startsWith("netease:") -> NeteaseSource().fetch(candidate)
+            candidate.id.startsWith("qq:") -> QqSource().fetch(candidate)
+            candidate.id.startsWith("kugou:") -> KugouSource().fetch(candidate)
+            candidate.id.startsWith("session:") -> SessionSource().fetch(candidate)
+            else -> null
+        }
+    }.getOrNull()
+
+    private fun setDoc(ctx: Context, result: LyricDoc, trackKey: String, manualMatch: Boolean) {
+        doc = result
+        manual = manualMatch
+        matching = false
+        status = buildString {
+            append(result.source)
+            if (result.wordLevel) append(" · 逐字")
+        }
+        revision++
+        writeCache(ctx, trackKey, result)
+        notifyListeners()
+    }
+
+    // ---------- 手动匹配 ----------
+
+    fun search(context: Context, query: String): List<LyricCandidate> {
+        val ctx = context.applicationContext
+        val results = ArrayList<LyricCandidate>()
+        val duration = MediaRepo.current?.durationMs ?: 0
+        val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource()).map { source ->
+            Thread {
+                runCatching {
+                    val found = source.search(query.ifBlank {
+                        val track = MediaRepo.current
+                        if (track == null) "" else "${track.title} ${track.artist}"
+                    }, duration)
+                    synchronized(results) { results.addAll(found) }
+                }
+            }.also { it.start() }
+        }
+        tasks.forEach { it.join(15000) }
+        synchronized(candidateCache) {
+            results.forEach { candidateCache[it.id] = it }
+        }
+        return results
+    }
+
+    fun applyCandidate(context: Context, candidateId: String): Boolean {
+        val ctx = context.applicationContext
+        val candidate = synchronized(candidateCache) { candidateCache[candidateId] } ?: return false
+        val track = MediaRepo.current ?: return false
+        manual = true
+        matching = true
+        status = "匹配中…"
+        notifyListeners()
+        pool.execute {
+            val result = fetchCandidate(ctx, candidate)
+            if (result == null) {
+                status = "该来源没有歌词"
+                matching = false
+                revision++
+                notifyListeners()
+                return@execute
+            }
+            saveManual(track.key, candidate)
+            matchedKey = track.key
+            setDoc(ctx, result, track.key, true)
+        }
+        return true
+    }
+
+    fun clearManual(context: Context) {
+        val ctx = context.applicationContext
+        val track = MediaRepo.current
+        if (track != null) removeManual(track.key)
+        doc = null
+        manual = false
+        matchedKey = ""
+        revision++
+        notifyListeners()
+        if (track != null) matchAuto(track)
+    }
+
+    private fun manualStore(): JSONObject {
+        val raw = Prefs.manualMatch ?: return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+    }
+
+    private fun saveManual(trackKey: String, candidate: LyricCandidate) {
+        val store = manualStore()
+        store.put(
+            trackKey,
+            JSONObject().apply {
+                put("id", candidate.id)
+                put("source", candidate.source)
+                put("title", candidate.title)
+                put("artist", candidate.artist)
+                put("album", candidate.album)
+                put("durationMs", candidate.durationMs)
+                put("extra", candidate.extra)
+            },
+        )
+        Prefs.manualMatch = store.toString()
+    }
+
+    private fun removeManual(trackKey: String) {
+        val store = manualStore()
+        store.remove(trackKey)
+        Prefs.manualMatch = store.toString()
+    }
+
+    private fun manualFor(trackKey: String): LyricCandidate? {
+        val entry = manualStore().optJSONObject(trackKey) ?: return null
+        return LyricCandidate(
+            id = entry.optString("id"),
+            source = entry.optString("source"),
+            title = entry.optString("title"),
+            artist = entry.optString("artist"),
+            album = entry.optString("album"),
+            durationMs = entry.optLong("durationMs"),
+            extra = entry.optString("extra"),
+        )
+    }
+
+    // ---------- 缓存 ----------
+
+    private fun cacheFile(trackKey: String): File {
+        val dir = File(appContext!!.filesDir, "lyrics").apply { mkdirs() }
+        val digest = MessageDigest.getInstance("MD5").digest(trackKey.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return File(dir, "$digest.json")
+    }
+
+    private fun writeCache(ctx: Context, trackKey: String, result: LyricDoc) {
+        runCatching {
+            val json = JSONObject().apply {
+                put("source", result.source)
+                put("title", result.title)
+                put("artist", result.artist)
+                put("lines", linesToJson(result.lines))
+            }
+            cacheFile(trackKey).writeText(json.toString())
+        }
+    }
+
+    private fun readCache(ctx: Context, trackKey: String): LyricDoc? = runCatching {
+        val file = cacheFile(trackKey)
+        if (!file.exists()) return null
+        val json = JSONObject(file.readText())
+        LyricDoc(
+            json.optString("source"),
+            json.optString("title"),
+            json.optString("artist"),
+            linesFromJson(json.optJSONArray("lines")),
+        )
+    }.getOrNull()
+
+    // ---------- 序列化 ----------
+
+    fun linesToJson(lines: List<LyricLine>): JSONArray {
+        val array = JSONArray()
+        lines.forEach { line ->
+            array.put(
+                JSONObject().apply {
+                    put("s", line.startMs)
+                    put("e", line.endMs)
+                    put("t", line.text)
+                    line.translation?.let { put("tr", it) }
+                    line.romanization?.let { put("ro", it) }
+                    if (line.words.size > 1) {
+                        put(
+                            "w",
+                            JSONArray().apply {
+                                line.words.forEach { word ->
+                                    put(
+                                        JSONObject().apply {
+                                            put("t", word.text)
+                                            put("s", word.startMs)
+                                            put("e", word.endMs)
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
+                },
+            )
+        }
+        return array
+    }
+
+    private fun linesFromJson(array: JSONArray?): List<LyricLine> {
+        if (array == null) return emptyList()
+        val lines = ArrayList<LyricLine>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val wordsArray = item.optJSONArray("w")
+            val words = ArrayList<LyricWord>()
+            if (wordsArray != null) {
+                for (wordIndex in 0 until wordsArray.length()) {
+                    val word = wordsArray.optJSONObject(wordIndex) ?: continue
+                    words.add(
+                        LyricWord(
+                            word.optString("t"),
+                            word.optLong("s"),
+                            word.optLong("e"),
+                        ),
+                    )
+                }
+            }
+            lines.add(
+                LyricLine(
+                    text = item.optString("t"),
+                    startMs = item.optLong("s"),
+                    endMs = item.optLong("e"),
+                    translation = item.optString("tr").takeIf { it.isNotBlank() },
+                    romanization = item.optString("ro").takeIf { it.isNotBlank() },
+                    words = words,
+                ),
+            )
+        }
+        return lines
+    }
+
+    fun docJson(): String {
+        val currentDoc = doc
+        return JSONObject().apply {
+            put("rev", revision)
+            put("source", status)
+            put("manual", manual)
+            put("matching", matching)
+            put("offset", Prefs.lyricOffsetMs)
+            put("wordLevel", currentDoc?.wordLevel ?: false)
+            put("lines", if (currentDoc == null) JSONArray() else linesToJson(currentDoc.lines))
+        }.toString()
+    }
+
+    fun hasLyricAt(positionMs: Long): Boolean {
+        val currentDoc = doc ?: return false
+        return currentDoc.lines.isNotEmpty() && positionMs <= currentDoc.endMs + 5000
+    }
+}

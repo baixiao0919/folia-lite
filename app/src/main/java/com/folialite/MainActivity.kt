@@ -1,0 +1,121 @@
+package com.folialite
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewClientCompat
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var web: WebView
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        web = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.allowContentAccess = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.textZoom = 100
+            settings.loadWithOverviewMode = false
+            settings.useWideViewPort = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClientCompat() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                ): android.webkit.WebResourceResponse? =
+                    assetLoader.shouldInterceptRequest(request.url)
+                        ?: super.shouldInterceptRequest(view, request)
+            }
+            addJavascriptInterface(NativeBridge(this@MainActivity), "FoliaNative")
+            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=wall")
+        }
+        setContentView(web)
+        applyKeepScreenOn()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyKeepScreenOn()
+        if (::web.isInitialized) {
+            web.onResume()
+            web.resumeTimers()
+            web.evaluateJavascript("window.__foliaResume && window.__foliaResume()", null)
+        }
+    }
+
+    override fun onPause() {
+        if (::web.isInitialized) {
+            web.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::web.isInitialized) {
+            web.destroy()
+        }
+        super.onDestroy()
+    }
+
+    /** 系统返回：播放页压过历史记录就回电台墙；已经在墙上就退到后台。 */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::web.isInitialized && web.canGoBack()) {
+            web.goBack()
+        } else {
+            moveTaskToBack(true)
+        }
+    }
+
+    fun openNotificationAccess() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    /** 面板里的「保持屏幕常亮」：记下来并立刻改窗口标志，下次启动继续生效。 */
+    fun setKeepScreenOn(enabled: Boolean) {
+        Prefs.keepScreenOn = enabled
+        applyKeepScreenOn()
+    }
+
+    private fun applyKeepScreenOn() {
+        if (Prefs.keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+}

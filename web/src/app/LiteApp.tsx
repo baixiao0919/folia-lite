@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
+import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
+import { useLiteModel } from './useLiteModel';
+import { useFoliaSync } from './useFoliaSync';
+import LitePermissionGate from './LitePermissionGate';
+import LiteWallPage from '../pages/LiteWallPage';
+import LitePlayerPage from '../pages/LitePlayerPage';
+
+// src/app/LiteApp.tsx
+// 精简版的整页外壳：只有原版的两页——电台墙（lattice）和播放页（player）。
+// 页面里的东西全部来自 folia-major，这里只负责：轮询原生桥、把视图写回原版 store、在墙上打开播放页。
+
+type Page = 'wall' | 'player';
+
+const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall';
+
+const readPageFromUrl = (): Page => (
+    new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall'
+);
+
+export default function LiteApp() {
+    const model = useLiteModel();
+    const [page, setPage] = useState<Page>(START_PAGE);
+
+    // 底部胶囊/面板按窗口宽度在紧凑档和桌面档之间切，原版靠这个 hook 写进 store。
+    useBottomLayoutTracking();
+    // 原版组件读自己的 store：这里把桥的数据同步进去，并把当前视图写对。
+    useFoliaSync(model, page === 'player' ? 'player' : 'lattice');
+
+    // 进播放页压一条历史记录，播放页的返回和 Android 返回键都能回到电台墙。
+    const navigate = (next: Page, replace = false) => {
+        setPage(next);
+        const query = new URLSearchParams(window.location.search);
+        query.set('page', next === 'player' ? 'stage' : 'wall');
+        const url = `${window.location.pathname}?${query.toString()}`;
+        if (replace) window.history.replaceState({ foliaPage: next }, '', url);
+        else window.history.pushState({ foliaPage: next }, '', url);
+    };
+
+    const backToWall = () => {
+        const state = window.history.state as { foliaPage?: Page } | null;
+        if (state?.foliaPage === 'player') window.history.back();
+        else navigate('wall', true);
+    };
+
+    useEffect(() => {
+        const onPop = () => setPage(readPageFromUrl());
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
+
+    // 原生 onResume 会调它：从系统授权页回来时立刻重读状态，不等下一次 700ms 轮询。
+    useEffect(() => {
+        const refresh = () => model.refresh();
+        (window as unknown as { __foliaResume?: () => void }).__foliaResume = refresh;
+        return () => {
+            delete (window as unknown as { __foliaResume?: () => void }).__foliaResume;
+        };
+    }, [model.refresh]);
+
+    const themeStyle = useMemo<CSSProperties>(() => ({
+        '--bg-color': model.theme.backgroundColor,
+        '--text-primary': model.theme.primaryColor,
+        '--text-secondary': model.theme.secondaryColor,
+        '--text-accent': model.theme.accentColor,
+        '--text-on-accent': resolveTextOnAccent(model.theme.accentColor, model.theme.backgroundColor, model.theme.primaryColor),
+    }) as CSSProperties, [model.theme]);
+
+    // 胶囊槽位不再支持长按/右键换按钮：在根节点截住 pointerdown 和 contextmenu，
+    // 原版槽位按钮收不到按下就不会起 500ms 的长按计时器；click 是另一个事件，仍然照常切歌。
+    const blockSlotLongPress = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.('[data-ponder-slot]')) {
+            event.stopPropagation();
+        }
+    };
+    const blockSlotContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.('[data-ponder-slot]')) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
+    return (
+        <div
+            className="fixed inset-0 overflow-hidden font-sans"
+            style={{
+                ...themeStyle,
+                backgroundColor: 'var(--bg-color)',
+                color: 'var(--text-primary)',
+            }}
+            onPointerDownCapture={blockSlotLongPress}
+            onContextMenuCapture={blockSlotContextMenu}
+        >
+            {!model.state.notificationAccess ? (
+                <LitePermissionGate theme={model.theme} onRecheck={model.refresh} />
+            ) : page === 'wall' ? (
+                <LiteWallPage model={model} onOpenPlayer={() => navigate('player')} />
+            ) : (
+                <LitePlayerPage model={model} onBackToWall={backToWall} />
+            )}
+        </div>
+    );
+}

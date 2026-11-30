@@ -1,0 +1,344 @@
+package com.folialite.media
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Base64
+import android.util.LruCache
+import androidx.core.app.NotificationManagerCompat
+import com.folialite.media.MediaNotificationListener.Companion.component
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArraySet
+
+/**
+ * 当前播放的唯一事实来源：用通知使用权读 MediaSession，进度来自 PlaybackState。
+ * 这里不做任何歌词匹配，只对外广播「换歌 / 播放状态变化」。
+ */
+object MediaRepo {
+    private val main = Handler(Looper.getMainLooper())
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    private val coverCache = LruCache<String, String>(8)
+
+    @Volatile var current: Track? = null
+        private set
+    @Volatile var previous: Track? = null
+        private set
+    @Volatile var playing: Boolean = false
+        private set
+    @Volatile var positionMs: Long = 0L
+        private set
+    @Volatile var durationMs: Long = 0L
+        private set
+    @Volatile var notificationAccess: Boolean = false
+        private set
+    @Volatile var lastExtras: Bundle? = null
+        private set
+
+    /** SuperLyric / Lyricon 通过广播送来的歌词原文（谁最后送来算谁的）。 */
+    @Volatile var bridgeLyric: Pair<String, String>? = null
+        private set
+
+    private var context: Context? = null
+    private var controller: MediaController? = null
+    private var started = false
+    private var stickyPackage: String? = null
+    private var lastSessionQuery = 0L
+    private var lastTrackKey = ""
+    private var receiver: BroadcastReceiver? = null
+
+    fun addListener(listener: () -> Unit) {
+        listeners.add(listener)
+        listener()
+    }
+
+    fun removeListener(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
+
+    fun start(ctx: Context) {
+        val app = ctx.applicationContext
+        context = app
+        if (!started) {
+            started = true
+            registerBridgeReceiver(app)
+            main.post(poll)
+        }
+        // 立刻抓一次，别让首屏空着
+        main.post { pollOnce() }
+    }
+
+    fun stop() {
+        started = false
+        main.removeCallbacks(poll)
+        controller = null
+    }
+
+    fun onNotificationAccessChanged(granted: Boolean) {
+        notificationAccess = granted
+        notifyListeners()
+        if (granted) refreshNow()
+    }
+
+    /**
+     * 同步读系统里的通知使用权，给 state() 用：不用等下一次 getActiveSessions 轮询，
+     * 首屏和从系统设置回来时不会先闪一下未授权提示。
+     */
+    fun hasNotificationAccess(ctx: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+    fun refreshNow() {
+        lastSessionQuery = 0
+        main.post { pollOnce() }
+    }
+
+    private fun notifyListeners() {
+        main.post { listeners.forEach { it() } }
+    }
+
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!started) return
+            pollOnce()
+            main.postDelayed(this, 500)
+        }
+    }
+
+    private fun pollOnce() {
+        val ctx = context ?: return
+        val manager = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            ?: return
+        if (manager == null) return
+        val comp = component(ctx)
+        val active = try {
+            notificationAccess = true
+            manager.getActiveSessions(comp)
+        } catch (_: SecurityException) {
+            notificationAccess = false
+            null
+        } catch (_: Exception) {
+            null
+        }
+
+        if (active == null) {
+            if (current != null) {
+                current = null
+                playing = false
+                positionMs = 0
+                notifyListeners()
+            } else {
+                notifyListeners()
+            }
+            return
+        }
+
+        val chosen = choose(active)
+        controller = chosen
+        if (chosen == null) {
+            if (current != null) {
+                current = null
+                playing = false
+                positionMs = 0
+                notifyListeners()
+            }
+            return
+        }
+        stickyPackage = chosen.packageName
+
+        val meta = chosen.metadata
+        val state = chosen.playbackState
+        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: ""
+        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+            ?: ""
+        val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
+        lastExtras = meta?.description?.extras
+
+        if (title.isBlank()) {
+            if (current != null) {
+                current = null
+                notifyListeners()
+            }
+            return
+        }
+
+        val key = "${chosen.packageName}|$title|$artist|$album"
+        if (key != lastTrackKey) {
+            val old = current
+            if (old != null && old.key != key) previous = old
+            lastTrackKey = key
+            coverCache.get(key)
+            current = Track(
+                key = key,
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = duration,
+                coverUrl = coverFor(key, meta),
+                packageName = chosen.packageName,
+            )
+            durationMs = duration
+            bridgeLyric = null
+            notifyListeners()
+        } else {
+            // 封面经常比歌名晚到（通知先发元数据，图过一会儿才补）：同一首歌里只要还没有封面，
+            // 每次轮询都重试一次，拿到了就换上；拿到了就不再查。
+            val track = current
+            if (track != null) {
+                val lateCover = if (track.coverUrl == null) coverFor(key, meta) else null
+                current = track.copy(
+                    durationMs = if (duration > 0) duration else track.durationMs,
+                    coverUrl = lateCover ?: track.coverUrl,
+                )
+            }
+            durationMs = duration
+        }
+
+        playing = state?.state == PlaybackState.STATE_PLAYING ||
+            state?.state == PlaybackState.STATE_BUFFERING
+        positionMs = resolvePosition(state, duration)
+        notifyListeners()
+    }
+
+    private fun resolvePosition(state: PlaybackState?, duration: Long): Long {
+        if (state == null) return 0
+        var pos = state.position
+        if (state.state == PlaybackState.STATE_PLAYING) {
+            val elapsed = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+            pos += (elapsed * state.playbackSpeed.toDouble()).toLong()
+        }
+        if (duration > 0) pos = pos.coerceIn(0, duration)
+        return pos.coerceAtLeast(0)
+    }
+
+    private fun choose(active: List<MediaController>): MediaController? {
+        if (active.isEmpty()) return null
+        val sticky = active.firstOrNull { it.packageName == stickyPackage }
+        val playing = active.filter {
+            it.playbackState?.state == PlaybackState.STATE_PLAYING
+        }
+        if (playing.isNotEmpty()) {
+            return playing.firstOrNull { it.packageName == stickyPackage } ?: playing.first()
+        }
+        val paused = active.filter {
+            val s = it.playbackState?.state
+            s == PlaybackState.STATE_PAUSED || s == PlaybackState.STATE_BUFFERING
+        }
+        if (paused.isNotEmpty()) {
+            return paused.firstOrNull { it.packageName == stickyPackage } ?: paused.first()
+        }
+        return sticky ?: active.first()
+    }
+
+    private fun coverFor(key: String, meta: MediaMetadata?): String? {
+        coverCache.get(key)?.let { return it }
+        val bitmap = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: return null
+        val scaled = scale(bitmap, 360)
+        val bytes = ByteArrayOutputStream().also {
+            scaled.compress(Bitmap.CompressFormat.JPEG, 82, it)
+        }.toByteArray()
+        val url = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        coverCache.put(key, url)
+        return url
+    }
+
+    private fun scale(bitmap: Bitmap, max: Int): Bitmap {
+        val side = maxOf(bitmap.width, bitmap.height)
+        if (side <= max) return bitmap
+        val ratio = max.toFloat() / side
+        return Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * ratio).toInt().coerceAtLeast(1),
+            (bitmap.height * ratio).toInt().coerceAtLeast(1),
+            true,
+        )
+    }
+
+    fun control(action: String, seekMs: Long = -1) {
+        val c = controller ?: return
+        try {
+            when (action) {
+                "prev" -> c.transportControls.skipToPrevious()
+                "next" -> c.transportControls.skipToNext()
+                "toggle" -> if (playing) c.transportControls.pause() else c.transportControls.play()
+                "play" -> c.transportControls.play()
+                "pause" -> c.transportControls.pause()
+                "seek" -> if (seekMs >= 0) c.transportControls.seekTo(seekMs)
+            }
+        } catch (_: Exception) {
+        }
+        main.postDelayed({ pollOnce() }, 120)
+    }
+
+    private fun registerBridgeReceiver(ctx: Context) {
+        if (receiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val extras = intent?.extras ?: return
+                val text = sequenceOf(
+                    "lyric", "lyrics", "lyricJson", "data", "content",
+                ).mapNotNull { extras.getString(it) }.firstOrNull { it.isNotBlank() } ?: return
+                val source = when {
+                    intent.action?.contains("lyricon", true) == true -> "Lyricon"
+                    else -> "SuperLyric"
+                }
+                bridgeLyric = source to text
+                notifyListeners()
+            }
+        }
+        receiver = r
+        val filter = IntentFilter().apply {
+            addAction("com.hchen.superlyricapi.LYRIC")
+            addAction("com.hchen.superlyricapi.action.LYRIC")
+            addAction("com.hchen.superlyric.LYRIC")
+            addAction("com.tomakino.lyricon.LYRIC")
+            addAction("lyricon.action.LYRIC")
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(r, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                ctx.registerReceiver(r, filter)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 手动界面里的另外三种来源只能拿到当前会话的数据，能列出什么就列什么。 */
+    fun sessionLyricSources(): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        val extras = lastExtras
+        if (extras != null) {
+            for (key in extras.keySet()) {
+                if (!key.contains("lyric", true)) continue
+                val value = extras.get(key)?.toString() ?: continue
+                if (value.isBlank()) continue
+                val label = when {
+                    key.contains("super", true) -> "SuperLyric"
+                    key.contains("lyricon", true) -> "Lyricon"
+                    else -> "LyricInfo"
+                }
+                out.add(label to value)
+            }
+        }
+        bridgeLyric?.let { out.add(it) }
+        return out.distinctBy { it.first }
+    }
+}

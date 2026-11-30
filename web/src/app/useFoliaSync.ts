@@ -1,0 +1,65 @@
+import { useEffect } from 'react';
+import { useAppViewStore, type AppView } from '@/stores/useAppViewStore';
+import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
+import { usePlayingSongLocatorStore } from '@/stores/usePlayingSongLocatorStore';
+import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
+import type { LiteModel } from './useLiteModel';
+
+// src/app/useFoliaSync.ts
+// folia-major 的组件有一半状态是从它自己的全局 store 读的（墙面定位按钮、队列页的当前行、
+// 播放条、面板的贴靠）。Lite 不跑原版播放引擎，就把桥的数据写进这些 store，让原版组件
+// 看到的世界和它在原版里看到的一样；视图（墙面/播放页）也写进去，Lattice 的点击守卫靠它。
+
+export function useFoliaSync(model: LiteModel, view: AppView): void {
+    // 图省事的地方：Lite 只有两页，播放页就是原版的 player，墙面就是原版的 lattice。
+    useEffect(() => {
+        useAppViewStore.getState().setView(view);
+    }, [view]);
+
+    // 墙面形态固定是电台墙：Lite 的墙就是正在播放的那一张卡。
+    useEffect(() => {
+        const lattice = useLatticeSettingsStore.getState();
+        if (lattice.latticeWallForm !== 'radio') {
+            lattice.handleSetLatticeWallForm('radio');
+        }
+    }, []);
+
+    // 胶囊右侧两格固定上一首/下一首；字幕和歌词动画放进胶囊上方的快捷行（原来命令面板的位置）。
+    useEffect(() => {
+        usePlayerChromeSettingsStore.setState({
+            playerControlSlotPrimary: 'prev',
+            playerControlSlotSecondary: 'next',
+            playerCapsuleIsland: ['subtitles', 'lyric-style'],
+        });
+    }, []);
+
+    // 原版组件读到的「正在播放」。
+    useEffect(() => {
+        const playback = usePlaybackStore.getState();
+        playback.setCurrentSong(model.song);
+        playback.setPlayQueue(model.queue);
+        playback.setPlayerState(model.playerState);
+        playback.setDuration(model.duration);
+        playback.setLyricsState(model.lyrics);
+        playback.setCachedCoverUrl(model.coverUrl);
+        playback.setLyricTimelineOffsetMs(model.state.offset);
+        playback.setIsFmMode(false);
+        playback.setActivePlaybackContext('main');
+    }, [
+        model.song,
+        model.queue,
+        model.playerState,
+        model.duration,
+        model.lyrics,
+        model.coverUrl,
+        model.state.offset,
+    ]);
+
+    // 定位按钮问的是「正在播放的那首在不在墙上」；Lite 没有资料库集合，清掉上次的提问。
+    useEffect(() => {
+        const locator = usePlayingSongLocatorStore.getState();
+        if (locator.request) locator.setRequest(null);
+        if (locator.source) locator.setSource(null);
+    }, [view]);
+}

@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMotionValue, type MotionValue } from 'framer-motion';
+import { PlayerState, type Line, type LyricData, type SongResult, type Theme } from '@/types';
+import { DEFAULT_THEME } from '@/services/baseThemes';
+import { findLatestActiveLineIndex } from '@/utils/appPlaybackHelpers';
+import {
+    readLyric,
+    readState,
+    type LineData,
+    type LyricData as NativeLyricData,
+    type StateData,
+    type TrackData,
+} from '../bridge';
+
+// src/app/useLiteModel.ts
+// 页面需要的全部数据：原生桥的轮询结果，翻译成 folia-major 的 SongResult / LyricData / 秒制时钟，
+// 让原版组件（Lattice、FloatingPlayerControls、PanelShell 系）不需要知道数据来自 Android 通知。
+
+export type LiteModel = {
+    /** 最近一次轮询到的原生状态。 */
+    state: StateData;
+    /** 最近一次轮询到的原生歌词。 */
+    nativeLyric: NativeLyricData;
+    /** 当前歌曲，folia-major 的形状。 */
+    song: SongResult | null;
+    /** 墙上只有正在播放的这一首；上一首/下一首用控制条切。 */
+    queue: SongResult[];
+    lyrics: LyricData | null;
+    lines: Line[];
+    currentLineIndex: number;
+    playerState: PlayerState;
+    /** 媒体时间（秒），进度条与卡片时间用。 */
+    currentTime: MotionValue<number>;
+    /** 歌词时间（媒体时间 + 手动偏移），歌词与可视化用。 */
+    lyricTime: MotionValue<number>;
+    duration: number;
+    theme: Theme;
+    coverUrl: string | null;
+    title: string;
+    artist: string;
+    /** 立刻重读一次原生状态（授权页回来时不用等下一次轮询）。 */
+    refresh: () => void;
+};
+
+/** 原生的一首歌 → folia-major 的 SongResult。sourceRef 给它一个稳定身份（队列、歌词、卡片都靠它）。 */
+export function toSong(track: TrackData | null | undefined): SongResult | null {
+    if (!track || !track.key) return null;
+    return {
+        id: track.key,
+        name: track.title || '未知歌曲',
+        artists: [{ id: '0', name: track.artist || '未知艺术家' }],
+        album: { id: '0', name: track.album || '', coverUrl: track.cover },
+        durationMs: track.duration || 0,
+        sourceRef: { kind: 'local', mediaId: track.key },
+        queueId: track.key,
+    } as unknown as SongResult;
+}
+
+/** 原生的行（毫秒、可选逐词）→ folia-major 的 LyricData（秒、每行必有 words）。 */
+export function toFoliaLyric(native: NativeLyricData | null, title: string, artist: string): LyricData | null {
+    if (!native?.lines?.length) return null;
+    return {
+        title,
+        artist,
+        isWordByWord: native.lines.some(line => (line.w?.length ?? 0) > 1),
+        lines: native.lines.map((line: LineData, index: number): Line => ({
+            id: String(index),
+            startTime: line.s / 1000,
+            endTime: line.e / 1000,
+            fullText: line.t,
+            translation: line.tr,
+            romanization: line.ro,
+            words: line.w?.length
+                ? line.w.map(word => ({ text: word.t, startTime: word.s / 1000, endTime: word.e / 1000 }))
+                : [{ text: line.t, startTime: line.s / 1000, endTime: line.e / 1000 }],
+        })),
+    };
+}
+
+/** 除了播放位置以外，会让界面重画的那几项。位置每 700ms 都在变，但它只喂时钟，不进 React。 */
+const sameState = (a: StateData, b: StateData): boolean => {
+    if (a === b) return true;
+    const sameTrack = (x: TrackData | null, y: TrackData | null) => (
+        (x?.key ?? '') === (y?.key ?? '')
+        && (x?.title ?? '') === (y?.title ?? '')
+        && (x?.artist ?? '') === (y?.artist ?? '')
+        && (x?.album ?? '') === (y?.album ?? '')
+        && (x?.duration ?? 0) === (y?.duration ?? 0)
+        && (x?.cover ?? '') === (y?.cover ?? '')
+    );
+    return sameTrack(a.track, b.track)
+        && sameTrack(a.previous, b.previous)
+        && a.playing === b.playing
+        && a.notificationAccess === b.notificationAccess
+        && a.offset === b.offset
+        && a.keepScreenOn === b.keepScreenOn
+        && a.lyricRev === b.lyricRev
+        && a.lyricStatus === b.lyricStatus
+        && a.manual === b.manual;
+};
+
+/** 轮询桥、跑时钟、算当前行。一首歌换掉时把时钟归零。 */
+export function useLiteModel(): LiteModel {
+    const [state, setState] = useState<StateData>(readState);
+    const [nativeLyric, setNativeLyric] = useState<NativeLyricData>(readLyric);
+    const [currentLineIndex, setCurrentLineIndex] = useState(-1);
+    const currentTime = useMotionValue(0);
+    const lyricTime = useMotionValue(0);
+    // 原生只报「此刻的位置」，两次轮询之间用 performance.now() 补出来。
+    const anchor = useRef({ positionMs: 0, at: performance.now(), playing: false, key: '' });
+    const offsetRef = useRef(0);
+    const linesRef = useRef<Line[]>([]);
+    const lyricRef = useRef(nativeLyric);
+
+    const song = useMemo(() => toSong(state.track), [state.track?.key, state.track?.title, state.track?.artist, state.track?.album, state.track?.duration, state.track?.cover]);
+    const queue = useMemo<SongResult[]>(() => (song ? [song] : []), [song]);
+    const lines = useMemo(() => toFoliaLyric(nativeLyric, song?.name ?? '', song?.artists?.[0]?.name ?? '')?.lines ?? [], [nativeLyric.rev, song?.name]);
+    const lyrics = useMemo<LyricData | null>(() => (lines.length ? toFoliaLyric(nativeLyric, song?.name ?? '', song?.artists?.[0]?.name ?? '') : null), [lines, nativeLyric.rev, song?.name]);
+    const playerState = state.track
+        ? state.playing ? PlayerState.PLAYING : PlayerState.PAUSED
+        : PlayerState.IDLE;
+    const duration = song ? song.durationMs / 1000 : 0;
+
+    linesRef.current = lines;
+    offsetRef.current = state.offset;
+
+    const pollState = useCallback(() => {
+        const next = readState();
+        const now = performance.now();
+        const key = next.track?.key ?? '';
+        const positionSec = next.position / 1000;
+        const previous = anchor.current;
+        if (key !== previous.key) {
+            anchor.current = { positionMs: next.position, at: now, playing: next.playing, key };
+            setCurrentLineIndex(-1);
+        } else if (!next.playing) {
+            anchor.current = { positionMs: next.position, at: now, playing: false, key };
+        } else {
+            const expected = previous.positionMs / 1000 + (now - previous.at) / 1000;
+            if (Math.abs(positionSec - expected) > 1.2) {
+                // 外面拖了进度、切了播放位置：跟上它。
+                anchor.current = { positionMs: next.position, at: now, playing: true, key };
+            } else {
+                anchor.current = { ...previous, playing: true };
+            }
+        }
+        setState(previousState => (sameState(previousState, next) ? previousState : next));
+        // 歌词文档可能很大：只有原生说它有新版本时才重新取、重新解析。
+        if (next.lyricRev !== lyricRef.current.rev) {
+            const nextLyric = readLyric();
+            lyricRef.current = nextLyric;
+            setNativeLyric(nextLyric);
+        }
+    }, []);
+
+    useEffect(() => {
+        pollState();
+        const timer = setInterval(pollState, 700);
+        return () => clearInterval(timer);
+    }, [pollState]);
+
+    useEffect(() => {
+        let frame = 0;
+        const tick = () => {
+            const current = anchor.current;
+            const media = Math.max(0, current.positionMs / 1000 + (current.playing ? (performance.now() - current.at) / 1000 : 0));
+            currentTime.set(media);
+            const lyricSeconds = media + offsetRef.current / 1000;
+            lyricTime.set(lyricSeconds);
+            const currentLines = linesRef.current;
+            if (currentLines.length) {
+                const next = findLatestActiveLineIndex(currentLines, lyricSeconds);
+                setCurrentLineIndex(previous => (previous === next ? previous : next));
+            }
+            frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(frame);
+    }, [currentTime, lyricTime]);
+
+    return {
+        state,
+        nativeLyric,
+        song,
+        queue,
+        lyrics,
+        lines,
+        currentLineIndex,
+        playerState,
+        currentTime,
+        lyricTime,
+        duration,
+        theme: DEFAULT_THEME,
+        coverUrl: state.track?.cover ?? null,
+        title: state.track?.title ?? '',
+        artist: state.track?.artist ?? '',
+        refresh: pollState,
+    };
+}

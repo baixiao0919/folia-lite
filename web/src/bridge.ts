@@ -1,0 +1,196 @@
+export type TrackData = {
+    key: string;
+    title: string;
+    artist: string;
+    album: string;
+    duration: number;
+    cover?: string;
+};
+
+export type StateData = {
+    track: TrackData | null;
+    previous: TrackData | null;
+    playing: boolean;
+    position: number;
+    notificationAccess: boolean;
+    offset: number;
+    keepScreenOn: boolean;
+    version: string;
+    lyricRev: number;
+    lyricStatus: string;
+    manual: boolean;
+};
+
+export type WordData = { t: string; s: number; e: number };
+export type LineData = { s: number; e: number; t: string; tr?: string; ro?: string; w?: WordData[] };
+export type LyricData = {
+    rev: number;
+    source: string;
+    manual: boolean;
+    matching: boolean;
+    offset: number;
+    wordLevel: boolean;
+    lines: LineData[];
+};
+
+type NativeBridge = {
+    state?: () => string;
+    lyric?: () => string;
+    control?: (action: string, position: number) => void;
+    setPref?: (key: string, value: string) => void;
+    setKeepScreenOn?: (enabled: boolean) => void;
+    openPermission?: (kind: string) => void;
+    startSearch?: (query: string) => number;
+    pollSearch?: (token: number) => string;
+    applyLyric?: (id: string) => void;
+    clearMatch?: () => void;
+    openUrl?: (url: string) => void;
+    exitApp?: () => void;
+};
+
+const bridge = (window as any).FoliaNative as NativeBridge | undefined;
+
+export const hasNative = !!bridge?.state;
+
+const demoLines: LineData[] = [
+    { s: 0, e: 4200, t: '夜色漫过城市的天台', tr: 'Night spills over the rooftops' },
+    { s: 4200, e: 8600, t: '风把旧磁带吹得很响' },
+    { s: 8600, e: 13200, t: '我们还在等同一首歌' },
+    { s: 13200, e: 17800, t: '等它把这一刻留住' },
+    { s: 17800, e: 22000, t: 'Folia — 让歌词重新长出光' },
+];
+
+const demoState: StateData = {
+    track: {
+        key: 'demo',
+        title: '霓虹电台',
+        artist: 'Folia-Lite 演示',
+        album: 'Lite Sessions',
+        duration: 220000,
+    },
+    previous: {
+        key: 'demo-prev',
+        title: '晚风与旧信',
+        artist: 'Folia-Lite 演示',
+        album: 'Lite Sessions',
+        duration: 200000,
+    },
+    playing: true,
+    position: 0,
+    notificationAccess: false,
+    offset: 0,
+    keepScreenOn: false,
+    version: '1.0.0',
+    lyricRev: 1,
+    lyricStatus: '演示歌词',
+    manual: false,
+};
+
+let demoTick = 0;
+
+export function readState(): StateData {
+    if (!bridge?.state) {
+        demoTick += 1;
+        return { ...demoState, position: (demoTick * 700) % 22000 };
+    }
+    try {
+        return JSON.parse(bridge.state()) as StateData;
+    } catch (_) {
+        return { ...demoState, notificationAccess: true };
+    }
+}
+
+export function readLyric(): LyricData {
+    if (!bridge?.lyric) {
+        return {
+            rev: 1,
+            source: '演示',
+            manual: false,
+            matching: false,
+            offset: 0,
+            wordLevel: false,
+            lines: demoLines,
+        };
+    }
+    try {
+        return JSON.parse(bridge.lyric()) as LyricData;
+    } catch (_) {
+        return { rev: 0, source: '', manual: false, matching: false, offset: 0, wordLevel: false, lines: [] };
+    }
+}
+
+export function control(action: string, positionMs = -1) {
+    if (bridge?.control) bridge.control(action, positionMs);
+}
+
+export function setPref(key: string, value: string | number | boolean) {
+    if (bridge?.setPref) bridge.setPref(key, String(value));
+}
+
+export function setKeepScreenOn(enabled: boolean) {
+    if (bridge?.setKeepScreenOn) bridge.setKeepScreenOn(enabled);
+}
+
+export function openPermission(kind: 'notification') {
+    if (bridge?.openPermission) bridge.openPermission(kind);
+}
+
+export function openUrl(url: string) {
+    if (bridge?.openUrl) bridge.openUrl(url);
+    else window.open(url, '_blank');
+}
+
+/** 墙面的返回：Lite 的墙面就是首页，再返回就是退出应用（Android 上退到后台）。 */
+export function exitApp() {
+    if (bridge?.exitApp) bridge.exitApp();
+}
+
+export function startSearch(query: string): number {
+    return bridge?.startSearch ? bridge.startSearch(query) : -1;
+}
+
+export type SearchItem = {
+    id: string;
+    source: string;
+    title: string;
+    artist: string;
+    album: string;
+    duration: number;
+    wordLevel: boolean;
+};
+
+export function pollSearch(token: number): { done: boolean; items: SearchItem[] } {
+    if (!bridge?.pollSearch || token < 0) {
+        return {
+            done: true,
+            items: demoLines.slice(0, 3).map((line, index) => ({
+                id: 'demo:' + index,
+                source: ['LyricInfo', 'SuperLyric', 'Lyricon'][index] ?? '演示',
+                title: demoState.track!.title,
+                artist: demoState.track!.artist,
+                album: demoState.track!.album,
+                duration: demoState.track!.duration,
+                wordLevel: false,
+            })),
+        };
+    }
+    try {
+        return JSON.parse(bridge.pollSearch(token));
+    } catch (_) {
+        return { done: true, items: [] };
+    }
+}
+
+export function applyLyric(id: string) {
+    bridge?.applyLyric?.(id);
+}
+
+export function clearMatch() {
+    bridge?.clearMatch?.();
+}
+
+/** 原生只提供「当前状态」，一切数据由页面自己定时来拉。 */
+export function startBridgePolling() {
+    if (bridge?.state) return;
+    // 浏览器里预览用：原生不在时没有任何副作用。
+}
