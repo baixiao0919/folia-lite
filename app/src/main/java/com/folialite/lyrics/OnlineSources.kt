@@ -57,7 +57,12 @@ class NeteaseSource : OnlineLyricSource {
         val trans = json.optJSONObject("tlyric")?.optString("lyric").orEmpty()
         val roman = json.optJSONObject("romalrc")?.optString("lyric").orEmpty()
         var lines = emptyList<LyricLine>()
-        if (klyric.isNotBlank()) lines = LyricParser.parseLrc(klyric)
+        // klyric 有时是 KRC 风格的 [start,duration]<offset,duration,0> 逐字格式，不只 LRC。
+        val krcLines = if (klyric.contains('<')) CipherLyric.parseKrcText(klyric) else null
+        if (krcLines != null && krcLines.any { it.words.size > 1 }) {
+            lines = mergeSides(krcLines, trans, roman)
+        }
+        if (lines.isEmpty() && klyric.isNotBlank()) lines = LyricParser.parseLrc(klyric)
         if (lines.none { it.words.size > 1 } && lrc.isNotBlank()) {
             lines = LyricParser.parseLrc(lrc, trans, roman)
         } else if (lines.isNotEmpty()) {

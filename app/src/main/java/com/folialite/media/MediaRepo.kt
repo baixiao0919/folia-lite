@@ -163,6 +163,7 @@ object MediaRepo {
         if (active == null) {
             if (current != null) {
                 current = null
+                lastTrackKey = ""
                 playing = false
                 positionMs = 0
                 notifyListeners()
@@ -177,6 +178,7 @@ object MediaRepo {
         if (chosen == null) {
             if (current != null) {
                 current = null
+                lastTrackKey = ""
                 playing = false
                 positionMs = 0
                 notifyListeners()
@@ -201,13 +203,16 @@ object MediaRepo {
         if (title.isBlank()) {
             if (current != null) {
                 current = null
+                lastTrackKey = ""
                 notifyListeners()
             }
             return
         }
 
         val key = "${chosen.packageName}|$title|$artist|$album"
-        if (key != lastTrackKey) {
+        // 同一首歌从暂停/无会话状态恢复时 current 是空的，但 lastTrackKey 可能还留着上一轮的 key：
+        // 只比 key 会把它当成「同一首」而不重建 current，界面就一直显示没有播放。
+        if (key != lastTrackKey || current == null) {
             val old = current
             if (old != null && old.key != key) previous = old
             lastTrackKey = key

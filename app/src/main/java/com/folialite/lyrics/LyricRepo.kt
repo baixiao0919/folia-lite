@@ -164,13 +164,20 @@ object LyricRepo {
                 notifyListeners()
                 return@execute
             }
-            val ranked = results
-                .filter { it.title.isNotBlank() }
-                .sortedWith(
-                    compareByDescending<LyricCandidate> { it.wordLevel }
-                        .thenBy { candidateScore(it, track) },
-                )
-                .take(8)
+            // 每个来源各取最像的两首：原版是按来源顺序找逐字歌词，不能只按全局分数截前 8，
+            // 否则酷狗的 KRC 逐字结果可能因为分数靠后根本没机会被取到。
+            val sourceOrder = listOf("网易云音乐", "QQ 音乐", "酷狗音乐")
+            val grouped = results.filter { it.title.isNotBlank() }.groupBy { it.source }
+            val orderedSources = sourceOrder.filter { grouped.containsKey(it) } +
+                grouped.keys.filter { it !in sourceOrder }
+            val ranked = orderedSources.flatMap { source ->
+                (grouped[source] ?: emptyList())
+                    .sortedWith(
+                        compareByDescending<LyricCandidate> { it.wordLevel }
+                            .thenBy { candidateScore(it, track) },
+                    )
+                    .take(2)
+            }
             for (candidate in ranked) {
                 val result = fetchCandidate(ctx, candidate)
                 if (result == null || result.lines.size < 2) continue

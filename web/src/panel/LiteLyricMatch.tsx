@@ -126,6 +126,13 @@ export default function LiteLyricMatch({ model, onClose }: Props) {
         [items, source],
     );
 
+    // 搜索结果出来后自动选中第一条，右侧的逐字/翻译徽标和歌词预览立刻能看到。
+    useEffect(() => {
+        if (!selectedResult && results.length > 0) {
+            setSelectedResult(results[0]);
+        }
+    }, [results, selectedResult]);
+
     const search = useMemo<LyricMatchSearch>(() => ({
         songInfo,
         source,

@@ -30,9 +30,20 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const [noTarget, setNoTarget] = useState(false);
     const hasSongRef = useRef(Boolean(model.song));
     hasSongRef.current = Boolean(model.song);
+    const pollTimerRef = useRef<number | null>(null);
+
+    const stopPolling = () => {
+        if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+    };
+
+    useEffect(() => stopPolling, []);
 
     useEffect(() => {
         if (model.song) {
+            stopPolling();
             setResuming(false);
             setNoTarget(false);
         }
@@ -48,13 +59,21 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
             return;
         }
         setResuming(true);
-        // 给系统 / 音乐 App 一点时间把 MediaSession 报上来；没等到就提示没有可恢复的。
-        window.setTimeout(() => {
-            if (!hasSongRef.current) {
-                setResuming(false);
-                setNoTarget(true);
+        // 音乐 App 被拉起来后，MediaSession / 通知要过一会儿才出现；这里主动轮询状态，
+        // 不等下一次 700ms 的全局轮询，也不在 2.8 秒就急着判失败。
+        stopPolling();
+        let attempts = 0;
+        pollTimerRef.current = window.setInterval(() => {
+            attempts += 1;
+            model.refresh();
+            if (hasSongRef.current || attempts >= 12) {
+                stopPolling();
+                if (!hasSongRef.current) {
+                    setResuming(false);
+                    setNoTarget(true);
+                }
             }
-        }, 2800);
+        }, 450);
     };
 
     // 列表循环只为了把 prev/next 在单曲队列里点亮：按下去仍然走原生的上一首/下一首。
