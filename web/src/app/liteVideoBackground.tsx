@@ -7,12 +7,19 @@ import { appendVisualizerBackgroundEntry } from '@/components/visualizer/backgro
 import { defineVisualizerBackground } from '@/components/visualizer/backgrounds/definition';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import {
-    ensureVideoLayerFileRestored,
     useVideoLayerSettingsStore,
 } from '@/stores/useVideoLayerSettingsStore';
+import {
+    clearNativeVideo,
+    nativeVideoAsset,
+    pickNativeVideo,
+    videoAssetUrl,
+} from '../bridge';
 
 export const LITE_VIDEO_BACKGROUND_MODE = 'mod:lite:video';
 const VIDEO_BACKGROUND_SELECTED_KEY = 'lite_video_background_selected';
+const VIDEO_PRIVATE_FILE_KEY = 'lite_video_private_file';
+const MAX_VIDEO_LABEL = '200 MB';
 
 function VideoBackgroundSettings() {
     const video = useVideoLayerSettingsStore(useShallow(state => ({
@@ -20,30 +27,54 @@ function VideoBackgroundSettings() {
         url: state.videoLayerUrl,
         opacity: state.videoLayerOpacity,
         fit: state.videoLayerFit,
-        localFileName: state.localFileName,
-        localFileStatus: state.localFileStatus,
         setEnabled: state.setVideoLayerEnabled,
         setUrl: state.setVideoLayerUrl,
         setOpacity: state.setVideoLayerOpacity,
         setFit: state.setVideoLayerFit,
-        pickLocalFile: state.pickLocalFile,
-        clearLocalFile: state.clearLocalFile,
-        regrantLocalFile: state.regrantLocalFile,
     })));
     const [urlDraft, setUrlDraft] = useState(video.url);
     const [busy, setBusy] = useState(false);
+    const [privateName, setPrivateName] = useState(() => {
+        if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) !== '1') return '';
+        return nativeVideoAsset()?.name ?? '';
+    });
+    const [message, setMessage] = useState('');
 
     useEffect(() => {
-        ensureVideoLayerFileRestored();
-    }, []);
+        // 旧的原版文件层不再使用；私有视频在 useLiteVideoBackground 里恢复。
+        const asset = localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) === '1' ? nativeVideoAsset() : null;
+        if (asset?.path && !video.url) {
+            video.setUrl(videoAssetUrl(asset.path));
+            setPrivateName(asset.name ?? '');
+        }
+    }, [video.url]);
 
     const pick = async () => {
         setBusy(true);
+        setMessage('');
         try {
-            await video.pickLocalFile();
+            const asset = await pickNativeVideo();
+            if (!asset?.path) throw new Error('没有选择视频');
+            video.setUrl(videoAssetUrl(asset.path));
+            video.setEnabled(true);
+            localStorage.setItem(VIDEO_PRIVATE_FILE_KEY, '1');
+            setPrivateName(asset.name ?? '');
+            setUrlDraft(videoAssetUrl(asset.path));
+            setMessage('视频已保存到应用私有目录');
+        } catch (error) {
+            setMessage(error instanceof Error ? error.message : '视频导入失败');
         } finally {
             setBusy(false);
         }
+    };
+
+    const clearPrivate = () => {
+        clearNativeVideo();
+        localStorage.removeItem(VIDEO_PRIVATE_FILE_KEY);
+        setPrivateName('');
+        video.setUrl('');
+        setUrlDraft('');
+        setMessage('已清除本地视频');
     };
 
     return (
@@ -62,7 +93,14 @@ function VideoBackgroundSettings() {
                     value={urlDraft}
                     placeholder="https://example.com/loop.mp4"
                     onChange={event => setUrlDraft(event.target.value)}
-                    onBlur={() => video.setUrl(urlDraft)}
+                    onBlur={() => {
+                        video.setUrl(urlDraft);
+                        // 手填 URL 视为外部视频，不再自动恢复私有文件。
+                        if (urlDraft.trim() && !urlDraft.startsWith(`${window.location.origin}/video/`)) {
+                            localStorage.removeItem(VIDEO_PRIVATE_FILE_KEY);
+                            setPrivateName('');
+                        }
+                    }}
                     className="h-9 w-full rounded-lg border border-[var(--st-line)] bg-[var(--st-fill)] px-2.5 text-[11px] text-[color:var(--st-t1)] outline-none"
                 />
             </div>
@@ -75,24 +113,20 @@ function VideoBackgroundSettings() {
                 >
                     {busy ? '导入中…' : '选择本地视频'}
                 </button>
-                {video.localFileName && (
+                {privateName && (
                     <>
-                        <span className="min-w-0 flex-1 truncate text-[10px] text-[color:var(--st-t2)]">{video.localFileName}</span>
+                        <span className="min-w-0 flex-1 truncate text-[10px] text-[color:var(--st-t2)]">{privateName}</span>
                         <button
                             type="button"
-                            onClick={() => void video.clearLocalFile()}
+                            onClick={clearPrivate}
                             className="h-8 rounded-lg px-2 text-[11px] text-[color:var(--st-t2)]"
                         >
                             清除
                         </button>
                     </>
                 )}
-                {video.localFileStatus === 'needs-permission' && (
-                    <button type="button" onClick={() => void video.regrantLocalFile()} className="h-8 rounded-lg px-2 text-[11px] text-[color:var(--st-t2)]">
-                        重新授权
-                    </button>
-                )}
             </div>
+            {message && <div className="text-[10px] text-[color:var(--st-t2)]">{message}</div>}
             <div className="flex items-center justify-between gap-3">
                 <span className="text-[11px] text-[color:var(--st-t2)]">透明度</span>
                 <div className="w-[150px]">
@@ -108,7 +142,7 @@ function VideoBackgroundSettings() {
                 />
             </div>
             <div className="text-[10px] leading-4 text-[color:var(--st-t3)]">
-                本地视频在 Android 上仅本次运行有效；需要持久播放请使用视频 URL。
+                本地视频会复制到应用私有目录，最大 {MAX_VIDEO_LABEL}，重启和悬浮窗都可用。
             </div>
         </div>
     );
@@ -132,6 +166,14 @@ appendVisualizerBackgroundEntry(defineVisualizerBackground({
 /** Keeps Folia's video layer and this background mode in sync, and restores the choice after restart. */
 export function useLiteVideoBackground() {
     useEffect(() => {
+        if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) === '1') {
+            const asset = nativeVideoAsset();
+            if (asset?.path) {
+                useVideoLayerSettingsStore.getState().setVideoLayerUrl(videoAssetUrl(asset.path));
+            } else {
+                localStorage.removeItem(VIDEO_PRIVATE_FILE_KEY);
+            }
+        }
         if (localStorage.getItem(VIDEO_BACKGROUND_SELECTED_KEY) === 'true') {
             useVisualizerSettingsStore.getState().handleSetVisualizerBackgroundMode(LITE_VIDEO_BACKGROUND_MODE);
         }

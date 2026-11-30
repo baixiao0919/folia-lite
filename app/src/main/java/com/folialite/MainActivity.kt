@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCappellaKind: String? = null
     private var pendingCappellaCallback: String? = null
+    private var pendingVideoCallback: String? = null
     private val cappellaPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val kind = pendingCappellaKind
         val callbackId = pendingCappellaCallback
@@ -38,12 +39,30 @@ class MainActivity : AppCompatActivity() {
                 "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json.toString())})",
         )
     }
+    private val videoPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val callbackId = pendingVideoCallback
+        pendingVideoCallback = null
+        if (callbackId == null) return@registerForActivityResult
+        val json = if (uri == null) {
+            JSONObject().put("ok", false).put("error", "未选择视频").toString()
+        } else {
+            VideoStore.importUri(this, uri).toString()
+        }
+        evaluateJs(
+            "window.__foliaVideoPicked && window.__foliaVideoPicked(" +
+                "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json)})",
+        )
+    }
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler(
                 "/user/",
                 WebViewAssetLoader.InternalStoragePathHandler(this, CappellaStore.root(this)),
+            )
+            .addPathHandler(
+                "/video/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, VideoStore.root(this)),
             )
             .build()
     }
@@ -129,6 +148,20 @@ class MainActivity : AppCompatActivity() {
                 evaluateJs(
                     "window.__foliaCappellaPicked && window.__foliaCappellaPicked(" +
                         "${JSONObject.quote(callbackId)}, \"[]\")",
+                )
+            }
+        }
+    }
+
+    fun pickVideo(callbackId: String) {
+        if (pendingVideoCallback != null) return
+        pendingVideoCallback = callbackId
+        runOnUiThread {
+            runCatching { videoPicker.launch("video/*") }.onFailure {
+                pendingVideoCallback = null
+                evaluateJs(
+                    "window.__foliaVideoPicked && window.__foliaVideoPicked(" +
+                        "${JSONObject.quote(callbackId)}, ${JSONObject.quote(JSONObject().put("ok", false).put("error", "无法打开视频选择器").toString())})",
                 )
             }
         }

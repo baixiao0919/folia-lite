@@ -73,6 +73,9 @@ type NativeBridge = {
     pickCappellaImages?: (kind: string, callbackId: string) => void;
     cappellaAssets?: (kind: string) => string;
     clearCappellaAssets?: (kind: string) => void;
+    pickVideo?: (callbackId: string) => void;
+    videoAsset?: () => string;
+    clearVideoAsset?: () => void;
     setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
     setOverlayOpacity?: (opacity: number) => void;
     clearLyricCache?: () => void;
@@ -139,7 +142,7 @@ const demoState: StateData = {
     overlayRunning: false,
     overlayPermission: false,
     overlayUsageAccess: false,
-    version: '1.0.6',
+    version: '1.0.7',
     lyricRev: 1,
     lyricStatus: '演示歌词',
     manual: false,
@@ -304,8 +307,7 @@ export function clearCappellaAssets(kind: 'avatars' | 'emoji') {
     }
 }
 
-export function pickCappellaImages(kind: 'avatars' | 'emoji'): Promise<CappellaAsset[]> {
-    return new Promise((resolve, reject) => {
+export function pickCappellaImages(kind: 'avatars' | 'emoji'): Promise<CappellaAsset[]> {    return new Promise((resolve, reject) => {
         if (!bridge?.pickCappellaImages) {
             reject(new Error('当前环境不支持原生图片选择'));
             return;
@@ -518,3 +520,64 @@ export function startBridgePolling() {
     if (bridge?.state) return;
     // 浏览器里预览用：原生不在时没有任何副作用。
 }
+
+export type NativeVideoAsset = { name?: string; path?: string; size?: number; ok?: boolean; error?: string };
+
+let videoCallback: ((asset: NativeVideoAsset) => void) | null = null;
+let videoCallbackId = '';
+let videoHookInstalled = false;
+
+export function nativeVideoAsset(): NativeVideoAsset | null {
+    try {
+        const raw = bridge?.videoAsset?.();
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as NativeVideoAsset;
+        return parsed.path ? parsed : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function videoAssetUrl(path: string): string {
+    return `${window.location.origin}/video/${encodeURIComponent(path)}`;
+}
+
+export function clearNativeVideo() {
+    try {
+        bridge?.clearVideoAsset?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function pickNativeVideo(): Promise<NativeVideoAsset | null> {
+    return new Promise((resolve, reject) => {
+        if (!bridge?.pickVideo) {
+            reject(new Error('当前环境不支持原生视频选择'));
+            return;
+        }
+        if (!videoHookInstalled) {
+            videoHookInstalled = true;
+            (window as unknown as {
+                __foliaVideoPicked?: (id: string, raw: string) => void;
+            }).__foliaVideoPicked = (id, raw) => {
+                if (id !== videoCallbackId || !videoCallback) return;
+                const callback = videoCallback;
+                videoCallback = null;
+                videoCallbackId = '';
+                try {
+                    callback(JSON.parse(raw) as NativeVideoAsset);
+                } catch {
+                    callback({ ok: false, error: '视频返回格式错误' });
+                }
+            };
+        }
+        videoCallbackId = `lite-video-${Date.now()}`;
+        videoCallback = asset => {
+            if (asset.ok && asset.path) resolve(asset);
+            else reject(new Error(asset.error || '未选择视频'));
+        };
+        bridge.pickVideo(videoCallbackId);
+    });
+}
+

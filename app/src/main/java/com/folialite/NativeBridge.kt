@@ -121,6 +121,19 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun pickVideo(callbackId: String) {
+        activity.pickVideo(callbackId)
+    }
+
+    @JavascriptInterface
+    fun videoAsset(): String = VideoStore.currentJson(activity)
+
+    @JavascriptInterface
+    fun clearVideoAsset() {
+        VideoStore.clear(activity)
+    }
+
+    @JavascriptInterface
     fun clearLyricCache() {
         LyricRepo.clearCache()
     }

@@ -36,6 +36,9 @@ class OverlayBridge(private val context: Context) {
         com.folialite.CappellaStore.list(context, kind).toString()
 
     @JavascriptInterface
+    fun videoAsset(): String = com.folialite.VideoStore.currentJson(context)
+
+    @JavascriptInterface
     fun setThemeCache(json: String) {
         Prefs.activeThemeJson = json
     }

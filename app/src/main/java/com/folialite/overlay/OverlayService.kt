@@ -232,6 +232,13 @@ class OverlayService : Service() {
                     com.folialite.CappellaStore.root(this),
                 ),
             )
+            .addPathHandler(
+                "/video/",
+                WebViewAssetLoader.InternalStoragePathHandler(
+                    this,
+                    com.folialite.VideoStore.root(this),
+                ),
+            )
             .build()
     }
 
