@@ -18,4 +18,10 @@ class OverlayBridge(private val context: Context) {
     fun control(action: String, position: Long) {
         MediaRepo.control(action, position)
     }
+
+    /** 舞台页面首帧已经画好，原生这时才淡入，避免先闪一下空舞台。 */
+    @JavascriptInterface
+    fun notifyOverlayReady() {
+        OverlayService.markContentReady()
+    }
 }

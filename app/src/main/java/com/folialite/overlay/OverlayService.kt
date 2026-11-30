@@ -41,6 +41,9 @@ class OverlayService : Service() {
     private var visible = false
     private var hideAt = 0L
     private var appForeground = false
+    private var pageLoaded = false
+    private var contentReady = false
+    private var lastLyricRev = -1
     private val tick = object : Runnable {
         override fun run() {
             updateVisibility()
@@ -57,7 +60,6 @@ class OverlayService : Service() {
         createChannel()
         startForegroundCompat()
         createWebView()
-        MediaRepo.addListener(trackListener)
         LyricRepo.addListener(trackListener)
         handler.post(tick)
     }
@@ -68,6 +70,9 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_RELOAD) {
+            pageLoaded = false
+            contentReady = false
+            setVisible(false)
             webView?.reload()
         }
         updateVisibility()
@@ -78,7 +83,6 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        MediaRepo.removeListener(trackListener)
         LyricRepo.removeListener(trackListener)
         animator?.cancel()
         webView?.let {
@@ -94,11 +98,15 @@ class OverlayService : Service() {
 
     private val trackListener: () -> Unit = {
         handler.post {
+            val rev = LyricRepo.revision
+            if (rev != lastLyricRev) {
+                lastLyricRev = rev
+                webView?.evaluateJavascript(
+                    "window.__foliaOverlayRefresh && window.__foliaOverlayRefresh()",
+                    null,
+                )
+            }
             updateVisibility()
-            webView?.evaluateJavascript(
-                "window.__foliaOverlayRefresh && window.__foliaOverlayRefresh()",
-                null,
-            )
         }
         Unit
     }
@@ -161,6 +169,12 @@ class OverlayService : Service() {
                 ): android.webkit.WebResourceResponse? =
                     assetLoader.shouldInterceptRequest(request.url)
                         ?: super.shouldInterceptRequest(view, request)
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    pageLoaded = true
+                    updateVisibility()
+                }
             }
             addJavascriptInterface(OverlayBridge(this@OverlayService), "FoliaNative")
             alpha = 0f
@@ -205,6 +219,7 @@ class OverlayService : Service() {
 
     private fun baseShouldShow(): Boolean {
         if (!Prefs.overlayEnabled || !Settings.canDrawOverlays(this) || appForeground) return false
+        if (!pageLoaded || !contentReady) return false
         if (!MediaRepo.playing || MediaRepo.current == null) return false
         if (!Prefs.overlayAllApps) {
             if (!ForegroundApps.hasUsageAccess(this)) return false
@@ -294,6 +309,15 @@ class OverlayService : Service() {
         fun refreshOpacity() {
             instance?.let {
                 if (it.visible) it.webView?.alpha = Prefs.overlayOpacity
+            }
+        }
+
+        fun markContentReady() {
+            instance?.let { service ->
+                service.handler.post {
+                    service.contentReady = true
+                    service.updateVisibility()
+                }
             }
         }
     }

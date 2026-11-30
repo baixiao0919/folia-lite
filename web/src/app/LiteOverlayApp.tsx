@@ -64,6 +64,28 @@ export default function LiteOverlayApp() {
         };
     }, [model.refresh]);
 
+    // 歌词舞台首帧画好后再通知原生淡入；否则会先闪一下空舞台，更新歌词时也会闪。
+    const hasLyrics = model.lines.length > 0;
+    useEffect(() => {
+        if (!hasLyrics) return undefined;
+        let raf1 = 0;
+        let raf2 = 0;
+        let timer = 0;
+        raf1 = window.requestAnimationFrame(() => {
+            raf2 = window.requestAnimationFrame(() => {
+                timer = window.setTimeout(() => {
+                    (window as unknown as { FoliaNative?: { notifyOverlayReady?: () => void } })
+                        .FoliaNative?.notifyOverlayReady?.();
+                }, 120);
+            });
+        });
+        return () => {
+            window.cancelAnimationFrame(raf1);
+            window.cancelAnimationFrame(raf2);
+            window.clearTimeout(timer);
+        };
+    }, [hasLyrics]);
+
     // WebView 默认白底；舞台页必须整页透明，否则悬浮窗会发灰。
     // 注意 lite.css 还给 #root 铺了 #09090b，光改 body 不够，整块会变成灰色遮罩。
     useEffect(() => {

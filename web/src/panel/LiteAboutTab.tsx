@@ -52,13 +52,15 @@ export default function LiteAboutTab({ model }: Props) {
     return (
         <div>
             <div className="flex flex-col items-center gap-2 px-2 pb-4 pt-3 text-center">
-                <div
-                    className="flex h-14 w-14 items-center justify-center rounded-2xl text-[color:var(--st-on-accent)]"
-                    style={{ background: 'var(--st-accent)' }}
-                >
-                    <Disc3 size={28} />
+                <div className="flex flex-col items-center gap-1">
+                    <div
+                        className="flex h-14 w-14 items-center justify-center rounded-2xl text-[color:var(--st-on-accent)]"
+                        style={{ background: 'var(--st-accent)' }}
+                    >
+                        <Disc3 size={28} />
+                    </div>
+                    <div className="text-[11px] leading-4 tracking-[0.08em] text-[color:var(--st-t2)]">by maimai</div>
                 </div>
-                <div className="text-[10px] tracking-[0.08em] text-[color:var(--st-t3)]">by maimai</div>
                 <div>
                     <div className="text-base font-semibold leading-6">Folia-Lite</div>
                     <div className="mt-0.5 text-xs text-[color:var(--st-t3)]">
