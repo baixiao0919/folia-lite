@@ -95,6 +95,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun evaluateJs(script: String) {
+        if (::web.isInitialized) {
+            runOnUiThread { web.evaluateJavascript(script, null) }
+        }
+    }
+
     override fun onPause() {
         OverlayService.setAppForeground(false)
         if (::web.isInitialized) {

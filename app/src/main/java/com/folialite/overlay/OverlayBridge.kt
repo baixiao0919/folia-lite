@@ -2,9 +2,12 @@ package com.folialite.overlay
 
 import android.content.Context
 import android.webkit.JavascriptInterface
+import com.folialite.AiClient
+import com.folialite.Prefs
 import com.folialite.StateJson
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
+import org.json.JSONObject
 
 /** 悬浮窗 WebView 只需要读状态和歌词；不挂 Activity，也不做面板/权限操作。 */
 class OverlayBridge(private val context: Context) {
@@ -23,5 +26,33 @@ class OverlayBridge(private val context: Context) {
     @JavascriptInterface
     fun notifyOverlayReady() {
         OverlayService.markContentReady()
+    }
+
+    @JavascriptInterface
+    fun themeCache(): String = Prefs.activeThemeJson.orEmpty()
+
+    @JavascriptInterface
+    fun setThemeCache(json: String) {
+        Prefs.activeThemeJson = json
+    }
+
+    @JavascriptInterface
+    fun aiSettings(): String = AiClient.settingsJson()
+
+    /** 悬浮窗自己也能请求 AI；原生按 prompt 去重，主界面同时请求时只会发一条。 */
+    @JavascriptInterface
+    fun aiGenerate(prompt: String, callbackId: String) {
+        AiClient.generate(prompt) { result ->
+            val payload = JSONObject().apply {
+                put("ok", result.ok)
+                put("content", result.content)
+                put("error", result.error)
+                put("cached", result.cached)
+            }.toString()
+            OverlayService.evaluateJs(
+                "window.__foliaAiResult && window.__foliaAiResult(" +
+                    "${JSONObject.quote(callbackId)}, ${JSONObject.quote(payload)})",
+            )
+        }
     }
 }

@@ -232,7 +232,11 @@ export function useLiteModel(): LiteModel {
         return () => cancelAnimationFrame(frame);
     }, [currentTime, lyricTime]);
 
-    const themeController = useLiteTheme(song, state.track?.cover ?? null);
+    const themeLyricsText = useMemo(
+        () => lines.map(line => line.text).filter(Boolean).join('\n'),
+        [lines],
+    );
+    const themeController = useLiteTheme(song, state.track?.cover ?? null, themeLyricsText);
 
     return {
         state,

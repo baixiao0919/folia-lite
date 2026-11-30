@@ -74,4 +74,21 @@ object Prefs {
     var ignoredUpdateVersion: String?
         get() = sp.getString("ignored_update_version", null)
         set(value) = sp.edit().putString("ignored_update_version", value).apply()
+
+    /** 最后一次应用的主题；主界面和悬浮窗共用，保证没有网络/主页面时也自洽。 */
+    var activeThemeJson: String?
+        get() = sp.getString("active_theme_json", null)
+        set(value) = sp.edit().putString("active_theme_json", value).apply()
+
+    var aiBaseUrl: String
+        get() = sp.getString("ai_base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1"
+        set(value) = sp.edit().putString("ai_base_url", value).apply()
+
+    var aiApiKey: String
+        get() = sp.getString("ai_api_key", "") ?: ""
+        set(value) = sp.edit().putString("ai_api_key", value).apply()
+
+    var aiModel: String
+        get() = sp.getString("ai_model", "gpt-4o-mini") ?: "gpt-4o-mini"
+        set(value) = sp.edit().putString("ai_model", value).apply()
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { getMonetBackgroundImage } from '@/services/monetBackgroundImage';
 import { getMonetPortraitImage } from '@/services/monetPortraitImage';
+import { getCustomCappellaAvatar } from '@/services/cappellaAvatarPack';
 import { restoreUploadedLyricsFont } from '@/services/customLyricsFont';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
@@ -16,6 +17,7 @@ const { getState } = useVisualizerAssetStore;
 export function useLiteAssets() {
     const storedMonetBackground = useVisualizerAssetStore(state => state.storedMonetBackgroundImage);
     const storedMonetPortrait = useVisualizerAssetStore(state => state.storedMonetPortraitImage);
+    const storedCappellaAvatarPack = useVisualizerAssetStore(state => state.storedCappellaAvatarPack);
     const customFont = useTypographySettingsStore(state => state.lyricsCustomFont);
 
     // 原版 App 会在启动时恢复上传的字体；Lite 自己补上，否则悬浮窗/刷新后字体文件没注册。
@@ -45,6 +47,15 @@ export function useLiteAssets() {
             } finally {
                 if (!cancelled) getState().setIsLoadingMonetPortraitImage(false);
             }
+
+            try {
+                const avatars = await getCustomCappellaAvatar();
+                if (!cancelled) getState().setStoredCappellaAvatarPack(avatars);
+            } catch (_) {
+                // 没有自定义头像时仍然显示内置来源。
+            } finally {
+                if (!cancelled) getState().setIsLoadingCappellaCustomAvatarPack(false);
+            }
         };
 
         void load();
@@ -70,6 +81,17 @@ export function useLiteAssets() {
         });
         return () => URL.revokeObjectURL(url);
     }, [storedMonetBackground]);
+
+    useEffect(() => {
+        const images = storedCappellaAvatarPack.flatMap(image => {
+            const url = createSafeObjectUrl(image.blob);
+            return url ? [{ id: image.id, name: image.name, url }] : [];
+        });
+        getState().setCappellaCustomAvatarImages(images);
+        return () => {
+            images.forEach(image => URL.revokeObjectURL(image.url));
+        };
+    }, [storedCappellaAvatarPack]);
 
     useEffect(() => {
         if (!storedMonetPortrait?.blob) {

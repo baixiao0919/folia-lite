@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AlignJustify, Captions, Check, Projector, Trash2, Type } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlignJustify, Captions, Check, ImagePlus, Projector, Trash2, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -90,6 +90,13 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [fixedPackage, setFixedPackage] = useState(
         model.state.fixedWakePackage || model.state.lastMusicPackage || '',
     );
+    const avatarFileRef = useRef<HTMLInputElement>(null);
+    const avatarCount = useVisualizerAssetStore(state => state.cappellaCustomAvatarImages.length);
+    const importAvatar = useVisualizerSettingsStore(state => state.handleImportCustomCappellaAvatar);
+    const clearAvatar = useVisualizerSettingsStore(state => state.handleClearCustomCappellaAvatar);
+    const cappellaTuning = useVisualizerTunings().cappella;
+    const setCappellaTuning = useVisualizerSettingsStore(state => state.handleSetCappellaTuning);
+    const [avatarMessage, setAvatarMessage] = useState('');
     const sleepEnabled = useSleepTimerStore(state => state.sleepTimerEnabled);
     const sleepHours = useSleepTimerStore(state => state.sleepTimerHours);
     const sleepMinutes = useSleepTimerStore(state => state.sleepTimerMinutes);
@@ -495,6 +502,64 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         />
                     </div>
                 </PanelRow>
+                <GroupLine />
+                <PanelRow
+                    label="群唱自定义头像"
+                    hint={avatarCount > 0 ? `已上传 ${avatarCount} 张，可在群唱里循环使用` : '给 Cappella 群唱气泡上传头像'}
+                >
+                    <div className="flex items-center gap-1">
+                        <PanelIconButton label="上传群唱头像" onClick={() => avatarFileRef.current?.click()}>
+                            <ImagePlus size={15} />
+                        </PanelIconButton>
+                        {avatarCount > 0 && (
+                            <PanelIconButton
+                                label="清空群唱头像"
+                                onClick={() => {
+                                    void clearAvatar().then(() => setAvatarMessage('已清空自定义头像'));
+                                }}
+                            >
+                                <Trash2 size={15} />
+                            </PanelIconButton>
+                        )}
+                    </div>
+                </PanelRow>
+                {avatarCount > 0 && (
+                    <PanelRow label="头像来源" hint="群唱气泡左右两侧的头像">
+                        <Segmented
+                            value={cappellaTuning.avatarSource}
+                            options={[
+                                { value: 'cover', label: '封面' },
+                                { value: 'builtin', label: '内置' },
+                                { value: 'color', label: '色块' },
+                                { value: 'custom', label: '自定义' },
+                            ]}
+                            onChange={value => setCappellaTuning({ avatarSource: value as typeof cappellaTuning.avatarSource })}
+                        />
+                    </PanelRow>
+                )}
+                <input
+                    ref={avatarFileRef}
+                    type="file"
+                    accept="image/*,.png,.jpg,.jpeg,.gif,.webp,.svg"
+                    multiple
+                    className="hidden"
+                    onChange={event => {
+                        const files = Array.from(event.target.files ?? []);
+                        event.target.value = '';
+                        if (!files.length) return;
+                        void importAvatar(files).then(async result => {
+                            if (result.ok) {
+                                await setCappellaTuning({ avatarSource: 'custom' });
+                                setAvatarMessage(`已添加 ${files.length} 张头像`);
+                            } else {
+                                setAvatarMessage(result.error || '头像导入失败');
+                            }
+                        });
+                    }}
+                />
+                {avatarMessage && (
+                    <div className="px-2 pb-2 text-[10px] text-[color:var(--st-t2)]">{avatarMessage}</div>
+                )}
                 {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
             </div>
         </div>

@@ -346,5 +346,11 @@ class OverlayService : Service() {
                 }
             }
         }
+
+        fun evaluateJs(script: String) {
+            instance?.handler?.post {
+                instance?.webView?.evaluateJavascript(script, null)
+            }
+        }
     }
 }

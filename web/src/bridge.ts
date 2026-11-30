@@ -63,6 +63,11 @@ type NativeBridge = {
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
     reloadOverlay?: () => void;
+    aiSettings?: () => string;
+    setAiSettings?: (baseUrl: string, apiKey: string, model: string) => void;
+    aiGenerate?: (prompt: string, callbackId: string) => void;
+    setThemeCache?: (json: string) => void;
+    themeCache?: () => string;
     setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
     setOverlayOpacity?: (opacity: number) => void;
     clearLyricCache?: () => void;
@@ -209,6 +214,101 @@ export function reloadOverlay() {
     } catch (_) {
         // ignore
     }
+}
+
+export type NativeAiSettings = {
+    baseUrl: string;
+    model: string;
+    hasKey: boolean;
+    apiKey?: string;
+};
+
+export function aiSettings(): NativeAiSettings | null {
+    try {
+        const raw = bridge?.aiSettings?.();
+        return raw ? JSON.parse(raw) as NativeAiSettings : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function setAiSettings(baseUrl: string, apiKey: string, model: string) {
+    try {
+        bridge?.setAiSettings?.(baseUrl, apiKey, model);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function readNativeThemeCache(): string {
+    try {
+        return bridge?.themeCache?.() ?? '';
+    } catch (_) {
+        return '';
+    }
+}
+
+export function writeNativeThemeCache(json: string) {
+    try {
+        bridge?.setThemeCache?.(json);
+    } catch (_) {
+        // ignore
+    }
+}
+
+type AiResultPayload = { ok: boolean; content?: string; error?: string; cached?: boolean };
+
+const aiCallbacks = new Map<string, (payload: AiResultPayload) => void>();
+const aiRequests = new Map<string, Promise<string>>();
+let aiCallbackSeq = 1;
+let aiResultHookInstalled = false;
+
+function installAiResultHook() {
+    if (aiResultHookInstalled) return;
+    aiResultHookInstalled = true;
+    (window as unknown as {
+        __foliaAiResult?: (id: string, raw: string) => void;
+    }).__foliaAiResult = (id, raw) => {
+        const callback = aiCallbacks.get(id);
+        if (!callback) return;
+        aiCallbacks.delete(id);
+        try {
+            callback(JSON.parse(raw) as AiResultPayload);
+        } catch {
+            callback({ ok: false, error: 'AI 返回格式错误' });
+        }
+    };
+}
+
+/**
+ * Native AI request. The JS promise is de-duplicated per prompt, and the Kotlin side also
+ * de-duplicates in-flight/completed requests, so player + overlay never post the same prompt twice.
+ */
+export function generateAiThemeNative(prompt: string): Promise<string> {
+    const existing = aiRequests.get(prompt);
+    if (existing) return existing;
+    const promise = new Promise<string>((resolve, reject) => {
+        installAiResultHook();
+        if (!bridge?.aiGenerate) {
+            reject(new Error('当前版本没有 AI 请求桥'));
+            return;
+        }
+        const id = `lite-ai-${Date.now()}-${aiCallbackSeq++}`;
+        const timer = window.setTimeout(() => {
+            aiCallbacks.delete(id);
+            reject(new Error('AI 请求超时'));
+        }, 120_000);
+        aiCallbacks.set(id, payload => {
+            window.clearTimeout(timer);
+            if (payload.ok && payload.content) resolve(payload.content);
+            else reject(new Error(payload.error || 'AI 请求失败'));
+        });
+        bridge.aiGenerate(prompt, id);
+    }).finally(() => {
+        aiRequests.delete(prompt);
+    });
+    aiRequests.set(prompt, promise);
+    return promise;
 }
 
 /** 悬浮窗：只显示可视化舞台。返回 false 表示还缺悬浮窗权限。 */

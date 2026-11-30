@@ -69,6 +69,39 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun aiSettings(): String = AiClient.settingsJson()
+
+    @JavascriptInterface
+    fun setAiSettings(baseUrl: String, apiKey: String, model: String) {
+        AiClient.saveSettings(baseUrl, apiKey, model)
+    }
+
+    /** AI 请求；相同 prompt 正在请求/已完成时由 AiClient 合并，不会发第二条。 */
+    @JavascriptInterface
+    fun aiGenerate(prompt: String, callbackId: String) {
+        AiClient.generate(prompt) { result ->
+            val payload = JSONObject().apply {
+                put("ok", result.ok)
+                put("content", result.content)
+                put("error", result.error)
+                put("cached", result.cached)
+            }.toString()
+            activity.evaluateJs(
+                "window.__foliaAiResult && window.__foliaAiResult(" +
+                    "${JSONObject.quote(callbackId)}, ${JSONObject.quote(payload)})",
+            )
+        }
+    }
+
+    @JavascriptInterface
+    fun setThemeCache(json: String) {
+        Prefs.activeThemeJson = json
+    }
+
+    @JavascriptInterface
+    fun themeCache(): String = Prefs.activeThemeJson.orEmpty()
+
+    @JavascriptInterface
     fun clearLyricCache() {
         LyricRepo.clearCache()
     }

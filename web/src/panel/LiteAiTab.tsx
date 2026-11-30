@@ -1,10 +1,13 @@
-import { Database, Sparkles, Wand2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Database, Loader2, Settings2, Sparkles, Wand2, X } from 'lucide-react';
 import { GroupLine } from '@/components/panelTab/shell/GroupLine';
 import { PanelRow } from '@/components/panelTab/shell/PanelRow';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { Segmented } from '@/components/modal/settings/kit';
 import type { LiteThemeController } from '../app/useLiteTheme';
 import type { ThemeGenerationSource } from '@/services/themePreferences';
+import { aiSettings, setAiSettings } from '../bridge';
 
 type Props = {
     controller: LiteThemeController;
@@ -12,6 +15,7 @@ type Props = {
 
 // 播放页面板的 AI 页：AI 主题编辑器入口、主题缓存、自动切换/生成设置。
 export default function LiteAiTab({ controller }: Props) {
+    const [settingsOpen, setSettingsOpen] = useState(false);
     const sourceOptions = [
         { value: 'ai', label: 'AI 主题' },
         { value: 'cover', label: '封面取色' },
@@ -35,6 +39,30 @@ export default function LiteAiTab({ controller }: Props) {
                     <Wand2 size={15} />
                     打开 AI 主题编辑器
                 </button>
+                <div className="mt-2 flex gap-2">
+                    <button
+                        type="button"
+                        disabled={controller.generating}
+                        onClick={() => void controller.generateTheme()}
+                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--st-fill2)] text-[12px] text-[color:var(--st-t1)] disabled:opacity-50"
+                    >
+                        {controller.generating ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                        {controller.generating ? '生成中…' : '用 AI 生成主题'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setSettingsOpen(true)}
+                        aria-label="AI 请求设置"
+                        className="flex h-9 w-10 items-center justify-center rounded-xl bg-[var(--st-fill2)] text-[color:var(--st-t2)]"
+                    >
+                        <Settings2 size={15} />
+                    </button>
+                </div>
+                {controller.aiError && (
+                    <div className="mt-2 rounded-lg bg-red-500/15 px-2.5 py-2 text-[10px] leading-4 text-red-300">
+                        {controller.aiError}
+                    </div>
+                )}
             </div>
 
             <GroupLine />
@@ -63,6 +91,80 @@ export default function LiteAiTab({ controller }: Props) {
             <div className="mt-2 rounded-xl bg-[var(--st-fill)] px-3 py-2 text-[10px] leading-4 text-[color:var(--st-t2)]">
                 主题缓存会写入本机缓存；悬浮窗没有主题时读取最后一次缓存，不会退回默认色造成主界面和悬浮窗不一致。
             </div>
+            {settingsOpen && <AiSettingsModal onClose={() => setSettingsOpen(false)} />}
         </div>
+    );
+}
+
+function AiSettingsModal({ onClose }: { onClose: () => void }) {
+    const initial = aiSettings();
+    const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? 'https://api.openai.com/v1');
+    const [model, setModel] = useState(initial?.model ?? 'gpt-4o-mini');
+    const [apiKey, setApiKey] = useState('');
+    const [saved, setSaved] = useState(false);
+
+    useEffect(() => {
+        setSaved(false);
+    }, [baseUrl, model, apiKey]);
+
+    return createPortal(
+        <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/55 px-5" onClick={onClose}>
+            <div
+                className="w-full max-w-[360px] rounded-2xl border border-white/10 bg-[#17171a] p-5 text-white shadow-2xl"
+                onClick={event => event.stopPropagation()}
+            >
+                <div className="flex items-center justify-between">
+                    <div className="text-[15px] font-semibold">AI 请求设置</div>
+                    <button type="button" aria-label="关闭" onClick={onClose} className="rounded-lg p-1 text-white/45 hover:bg-white/10">
+                        <X size={16} />
+                    </button>
+                </div>
+                <label className="mt-4 block text-[11px] text-white/55">
+                    Base URL（OpenAI 兼容）
+                    <input
+                        value={baseUrl}
+                        onChange={event => setBaseUrl(event.target.value)}
+                        placeholder="https://api.openai.com/v1"
+                        className="mt-1.5 h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-[12px] text-white outline-none focus:border-white/30"
+                    />
+                </label>
+                <label className="mt-3 block text-[11px] text-white/55">
+                    模型
+                    <input
+                        value={model}
+                        onChange={event => setModel(event.target.value)}
+                        placeholder="gpt-4o-mini"
+                        className="mt-1.5 h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-[12px] text-white outline-none focus:border-white/30"
+                    />
+                </label>
+                <label className="mt-3 block text-[11px] text-white/55">
+                    API Key {initial?.hasKey ? '（留空则保留已保存的 Key）' : ''}
+                    <input
+                        value={apiKey}
+                        onChange={event => setApiKey(event.target.value)}
+                        type="password"
+                        autoComplete="off"
+                        placeholder={initial?.hasKey ? '••••••••' : 'sk-...'}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-[12px] text-white outline-none focus:border-white/30"
+                    />
+                </label>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setAiSettings(baseUrl, apiKey, model);
+                        setSaved(true);
+                        onClose();
+                    }}
+                    className="mt-4 h-10 w-full rounded-xl bg-white text-[13px] font-medium text-black"
+                >
+                    保存请求设置
+                </button>
+                {saved && <div className="mt-2 text-center text-[10px] text-emerald-300">已保存</div>}
+                <p className="mt-3 text-[10px] leading-4 text-white/35">
+                    请求由 Kotlin 原生发出，同一 prompt 在请求中或已完成时不会重复发送。
+                </p>
+            </div>
+        </div>,
+        document.body,
     );
 }

@@ -6,6 +6,7 @@ import VisualizerRenderer from '@/components/visualizer/VisualizerRenderer';
 import { PlayerBottomBarLayoutContext } from '@/components/floating-player/PlayerBottomBarLayoutContext';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunings';
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
@@ -26,6 +27,7 @@ export default function LiteOverlayApp() {
     useFoliaSync(model, 'player');
 
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const cappellaCustomAvatarImages = useVisualizerAssetStore(state => state.cappellaCustomAvatarImages);
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     const typography = useTypographySettingsStore(useShallow(state => ({
@@ -122,6 +124,7 @@ export default function LiteOverlayApp() {
                     lines={model.lines.length ? model.lines : NO_LINES}
                     theme={model.theme}
                     isDaylight={false}
+                    cappellaCustomAvatarImages={cappellaCustomAvatarImages}
                     audioPower={audioPower}
                     audioBands={audioBands}
                     songTitle={model.song?.name}

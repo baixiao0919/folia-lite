@@ -5,6 +5,7 @@ import FloatingPlayerControls from '@/components/FloatingPlayerControls';
 import VisualizerRenderer from '@/components/visualizer/VisualizerRenderer';
 import { PlayerBottomBarLayoutContext } from '@/components/floating-player/PlayerBottomBarLayoutContext';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunings';
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
@@ -49,6 +50,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
 
     // 原版的视觉设置：和设置窗口/播放面板是同一份 store。
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const cappellaCustomAvatarImages = useVisualizerAssetStore(state => state.cappellaCustomAvatarImages);
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     // 字幕（底部字幕的行、透明度、背景、字号）也存在原版的排版设置里。
@@ -181,6 +183,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
                         lines={model.lines.length ? model.lines : NO_LINES}
                         theme={model.theme}
                         isDaylight={false}
+                        cappellaCustomAvatarImages={cappellaCustomAvatarImages}
                         audioPower={audioPower}
                         audioBands={audioBands}
                         songTitle={model.song?.name}
