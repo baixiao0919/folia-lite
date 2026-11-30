@@ -49,6 +49,31 @@ npm run build        # 输出到 ../app/src/main/assets/webui
 
 `local.properties` 里没有 `folia.*` 时，release 不签名；debug 会退回默认 debug 签名。签名文件、口令和构建产物都不会进仓库。
 
+## 自动构建与版本更新
+
+`.github/workflows/android.yml` 会在 push 到 `master`、推送 `v*` tag 或手动触发时构建 APK：
+- `master` / 手动：生成 APK 并上传 Actions artifact；
+- `v*` tag：构建签名 APK，并用 `softprops/action-gh-release` 发布 GitHub Release；
+- 版本名取 tag（`v1.0.3` → `1.0.3`），versionCode 取 Actions run number，再传给 Gradle。
+
+需要在仓库 Secrets 里配置：
+
+| Secret | 用途 |
+| --- | --- |
+| `FOLIA_MAJOR_TOKEN` | 读取私有的 `furry-maimai-fork/folia-major`（PAT） |
+| `KEYSTORE_BASE64` | 签名 keystore 的 base64（`base64 -w0 file.jks`） |
+| `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` | 签名口令 |
+
+没有签名 secrets 时 CI 只出 debug APK，不发布 Release。
+
+App 的「关于」页会请求 GitHub Releases 的 latest 来比较版本（原生 `UpdateChecker`），发现新版本给出下载入口；启动时也会检查一次。**私有仓库的 Releases API 匿名读不到**，这时要么把仓库设为公开，要么用 `-PupdateManifestUrl=...` 指向一个公开 JSON：
+
+```json
+{ "version": "1.0.3", "url": "https://example.com/Folia-Lite-1.0.3.apk" }
+```
+
+`-PupdateRepo=owner/repo` 也可以换 Release 仓库。
+
 ## 许可协议
 
 本项目以 **GNU Affero General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。

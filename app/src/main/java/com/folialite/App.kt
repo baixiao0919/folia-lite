@@ -10,5 +10,6 @@ class App : Application() {
         Prefs.init(this)
         MediaRepo.start(this)
         LyricRepo.start(this)
+        UpdateChecker.check(false)
     }
 }

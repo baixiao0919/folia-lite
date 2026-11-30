@@ -19,8 +19,20 @@ android {
         applicationId = "folia.maimai.cn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        // 本地默认；CI 用 -PversionName=... -PversionCode=... 从 release tag 注入。
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 3
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0.2"
+        buildConfigField(
+            "String",
+            "UPDATE_REPO",
+            "\"${providers.gradleProperty("updateRepo").orNull ?: "furry-maimai-fork/folia-lite"}\"",
+        )
+        // 仓库公开时用 GitHub Releases；仓库私有则填一个公开的 version.json 地址。
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"${providers.gradleProperty("updateManifestUrl").orNull ?: ""}\"",
+        )
     }
 
     signingConfigs {

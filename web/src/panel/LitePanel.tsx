@@ -100,7 +100,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                     />
                 )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
-                {tab === 'about' && <LiteAboutTab version={model.state.version} />}
+                {tab === 'about' && <LiteAboutTab model={model} />}
             </PanelShell>
         </div>
     );

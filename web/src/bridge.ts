@@ -21,6 +21,11 @@ export type StateData = {
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
     fixedWakePackage?: string;
+    updateChecking?: boolean;
+    updateAvailable?: boolean;
+    latestVersion?: string;
+    updateUrl?: string;
+    updateError?: string;
     version: string;
     lyricRev: number;
     lyricStatus: string;
@@ -46,6 +51,7 @@ type NativeBridge = {
     setPref?: (key: string, value: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
+    checkUpdate?: (force: boolean) => boolean;
     copyText?: (text: string) => void;
     resumeSystemPlayback?: () => boolean;
     setHudMode?: (enabled: boolean) => void;
@@ -96,6 +102,11 @@ const demoState: StateData = {
     lastMusicPackage: '',
     fixedWakeEnabled: false,
     fixedWakePackage: '',
+    updateChecking: false,
+    updateAvailable: false,
+    latestVersion: '',
+    updateUrl: '',
+    updateError: '',
     version: '1.0.2',
     lyricRev: 1,
     lyricStatus: '演示歌词',
@@ -150,6 +161,15 @@ export function setKeepScreenOn(enabled: boolean) {
 /** 固定唤醒：开启后只拉这个平台；空 package 让原生沿用最近播放。 */
 export function setFixedWakePlatform(enabled: boolean, packageName: string) {
     if (bridge?.setFixedWake) bridge.setFixedWake(enabled, packageName);
+}
+
+/** 让原生检查 GitHub Release（或配置的 version.json）；返回是否真的发起了检查。 */
+export function checkForUpdate(force = false): boolean {
+    try {
+        return Boolean(bridge?.checkUpdate?.(force));
+    } catch (_) {
+        return false;
+    }
 }
 
 export function copyText(text: string) {

@@ -54,6 +54,9 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun checkUpdate(force: Boolean): Boolean = UpdateChecker.check(force)
+
+    @JavascriptInterface
     fun copyText(text: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText("Folia-Lite", text))

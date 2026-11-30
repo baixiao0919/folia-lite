@@ -4,7 +4,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const folia = path.resolve(__dirname, '../../folia-major');
+const folia = path.resolve(
+    process.env.FOLIA_MAJOR_PATH || path.join(__dirname, '../../folia-major'),
+);
 
 /**
  * Folia-Lite 的 WebView 前端：界面完全复用原版 Folia 的组件（电台墙、播放页、播放胶囊、面板），

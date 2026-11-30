@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Check, Copy, Disc3, GitBranch } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Copy, Disc3, Download, GitBranch, RefreshCw } from 'lucide-react';
 import { PanelIconButton } from '@/components/panelTab/shell/PanelIconButton';
 import { PanelRow } from '@/components/panelTab/shell/PanelRow';
 import { GroupLine } from '@/components/panelTab/shell/GroupLine';
-import { copyText, openUrl } from '../bridge';
+import { checkForUpdate, copyText, openUrl } from '../bridge';
+import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteAboutTab.tsx
 // 面板的「关于」页：版本、这个版本的仓库地址、QQ 群号。仓库点图标用系统浏览器打开，
@@ -14,11 +15,30 @@ const REPO_LABEL = 'github.com/furry-maimai-fork/folia-lite';
 const QQ_GROUP = '1050229473';
 
 type Props = {
-    version: string;
+    model: LiteModel;
 };
 
-export default function LiteAboutTab({ version }: Props) {
+export default function LiteAboutTab({ model }: Props) {
     const [copied, setCopied] = useState(false);
+    const version = model.state.version;
+    const checking = Boolean(model.state.updateChecking);
+    const available = Boolean(model.state.updateAvailable);
+    const latestVersion = model.state.latestVersion ?? '';
+    const updateUrl = model.state.updateUrl ?? '';
+    const updateError = model.state.updateError ?? '';
+
+    // 进「关于」页检查一次；原生自己 5 分钟内不重复请求。
+    useEffect(() => {
+        checkForUpdate(false);
+    }, []);
+
+    const updateHint = checking
+        ? '正在检查新版本…'
+        : available
+            ? `发现新版本 v${latestVersion}`
+            : updateError
+                ? '检查失败（仓库需公开或配置清单）'
+                : '已是最新版本';
 
     const copyGroup = () => {
         copyText(QQ_GROUP);
@@ -44,6 +64,18 @@ export default function LiteAboutTab({ version }: Props) {
             </div>
 
             <GroupLine />
+
+            <PanelRow label="检查更新" hint={updateHint}>
+                {available && updateUrl ? (
+                    <PanelIconButton label="下载新版本" onClick={() => openUrl(updateUrl)}>
+                        <Download size={15} />
+                    </PanelIconButton>
+                ) : (
+                    <PanelIconButton label="检查更新" onClick={() => checkForUpdate(true)}>
+                        <RefreshCw size={15} className={checking ? 'animate-spin' : ''} />
+                    </PanelIconButton>
+                )}
+            </PanelRow>
 
             <PanelRow label="本版本仓库" hint={REPO_LABEL}>
                 <PanelIconButton label="打开仓库" onClick={() => openUrl(REPO_URL)}>

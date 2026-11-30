@@ -1,0 +1,128 @@
+name: Android CI
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout Folia-Lite
+        uses: actions/checkout@v4
+
+      - name: Checkout Folia (read-only source dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: furry-maimai-fork/folia-major
+          # folia-major 是私有仓库，GITHUB_TOKEN 不能跨仓库读；配置 PAT。
+          token: ${{ secrets.FOLIA_MAJOR_TOKEN || github.token }}
+          path: folia-major
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Install Folia dependencies
+        working-directory: folia-major
+        run: npm ci
+
+      - name: Link node_modules for the Lite web build
+        run: ln -s "$GITHUB_WORKSPACE/folia-major/node_modules" web/node_modules
+
+      - name: Build Web UI
+        working-directory: web
+        env:
+          FOLIA_MAJOR_PATH: ${{ github.workspace }}/folia-major
+        run: npx vite build
+
+      - name: Prepare signing
+        id: signing
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          chmod +x gradlew
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/folia-release.jks"
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_HOME
+          folia.storeFile=$RUNNER_TEMP/folia-release.jks
+          folia.storePassword=$KEYSTORE_PASSWORD
+          folia.keyAlias=$KEY_ALIAS
+          folia.keyPassword=$KEY_PASSWORD
+          EOF
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare unsigned local.properties
+        if: env.KEYSTORE_BASE64 == ''
+        run: |
+          chmod +x gradlew
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          echo "signed=false" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.0.2"
+          fi
+          # 单调递增，release / debug 都从这里取；本地构建仍用 gradle 里的默认值。
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          ./gradlew :app:assembleRelease \
+            -PversionName="${{ steps.version.outputs.name }}" \
+            -PversionCode="${{ steps.version.outputs.code }}"
+          cp app/build/outputs/apk/release/app-release.apk \
+             "Folia-Lite-${{ steps.version.outputs.name }}.apk"
+
+      - name: Build debug APK (no signing secrets)
+        if: steps.signing.outputs.signed != 'true'
+        run: |
+          ./gradlew :app:assembleDebug \
+            -PversionName="${{ steps.version.outputs.name }}" \
+            -PversionCode="${{ steps.version.outputs.code }}"
+          cp app/build/outputs/apk/debug/app-debug.apk \
+             "Folia-Lite-${{ steps.version.outputs.name }}-debug.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Folia-Lite-${{ steps.version.outputs.name }}
+          path: Folia-Lite-*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Folia-Lite ${{ steps.version.outputs.name }}
+          generate_release_notes: true
+          files: Folia-Lite-*.apk

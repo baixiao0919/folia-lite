@@ -109,6 +109,11 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.lastMusicPackage === b.lastMusicPackage
         && a.fixedWakeEnabled === b.fixedWakeEnabled
         && a.fixedWakePackage === b.fixedWakePackage
+        && a.updateChecking === b.updateChecking
+        && a.updateAvailable === b.updateAvailable
+        && a.latestVersion === b.latestVersion
+        && a.updateUrl === b.updateUrl
+        && a.updateError === b.updateError
         && sameApps(a.knownMusicApps, b.knownMusicApps)
         && a.lyricRev === b.lyricRev
         && a.lyricStatus === b.lyricStatus
