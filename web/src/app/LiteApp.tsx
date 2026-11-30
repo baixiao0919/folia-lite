@@ -9,9 +9,11 @@ import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore'
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
+import { useVideoLayerSettingsStore } from '@/stores/useVideoLayerSettingsStore';
 import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
+import { useLiteVideoBackground } from './liteVideoBackground';
 import LitePermissionGate from './LitePermissionGate';
 import LiteStatusToast from './LiteStatusToast';
 import LiteUpdateDialog from './LiteUpdateDialog';
@@ -73,6 +75,7 @@ export default function LiteApp() {
             useTypographySettingsStore.subscribe(trigger),
             useVisualizerAssetStore.subscribe(trigger),
             useThemeSettingsStore.subscribe(trigger),
+            useVideoLayerSettingsStore.subscribe(trigger),
         ];
         return () => {
             if (timer !== undefined) window.clearTimeout(timer);
@@ -82,6 +85,7 @@ export default function LiteApp() {
 
     // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
     useLiteAssets();
+    useLiteVideoBackground();
 
     // 睡眠定时：到点让原生暂停当前播放（外部播放器不能退出 App，只能暂停）。
     const sleepTimer = useSleepTimerStore(useShallow(selectSleepTimerSnapshot));

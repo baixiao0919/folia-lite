@@ -13,6 +13,7 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
+import { useLiteVideoBackground } from './liteVideoBackground';
 import type { Line } from '@/types';
 
 const NO_LINES: Line[] = [];
@@ -24,6 +25,7 @@ const NO_LINES: Line[] = [];
 export default function LiteOverlayApp() {
     const model = useLiteModel();
     useLiteAssets();
+    useLiteVideoBackground();
     useFoliaSync(model, 'player');
 
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
