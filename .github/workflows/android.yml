@@ -64,6 +64,11 @@ jobs:
       - name: Link node_modules for the Lite web build
         run: ln -s "$GITHUB_WORKSPACE/folia-major/node_modules" web/node_modules
 
+      # tw.css 里的 @import/@source 用的是相对仓库根的 ../../../folia-major
+      # （本地就是与仓库同级的目录），CI 把 checkout 到仓库内的 folia-major 再链到同级路径。
+      - name: Link Folia at the sibling path
+        run: ln -s "$GITHUB_WORKSPACE/folia-major" "$GITHUB_WORKSPACE/../folia-major"
+
       - name: Build Web UI
         working-directory: web
         env:
