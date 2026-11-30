@@ -84,6 +84,16 @@ body {
     padding: 12px;
 }
 
+/* 匹配窗口右栏只留歌词预览：大封面、歌名/歌手/专辑不再占地方，预览铺满整栏。 */
+.lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) > div:first-child {
+    display: none !important;
+}
+.lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) > div:last-child {
+    height: auto !important;
+    flex: 1 1 auto !important;
+    margin-top: 0 !important;
+}
+
 /* 手机宽度：原版是左右两栏（62/38），在 393 宽下右栏只有 ~130px，徽标会竖排、预览被挤没。
    窄屏改成上下两段（预览在上、结果在下），组件和内容仍是原版那一套。 */
 @media (max-width: 640px) {
@@ -101,7 +111,7 @@ body {
     }
     .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) {
         width: 100% !important;
-        height: 300px;
+        height: 190px;
         flex: 0 0 auto;
         border-left: 0 !important;
         border-bottom: 1px solid rgba(255, 255, 255, 0.1);

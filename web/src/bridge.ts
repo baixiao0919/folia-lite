@@ -85,7 +85,7 @@ const demoState: StateData = {
     notificationAccess: false,
     offset: 0,
     keepScreenOn: false,
-    version: '1.0.1',
+    version: '1.0.2',
     lyricRev: 1,
     lyricStatus: '演示歌词',
     manual: false,

@@ -45,6 +45,11 @@ export default function LiteApp() {
     // 原版组件读自己的 store：这里把桥的数据同步进去，并把当前视图写对。
     useFoliaSync(model, page === 'player' ? 'player' : 'lattice');
 
+    // 原版歌词匹配窗口的预览读这个全局时钟；Lite 也要挂上，预览才会停在当前播放位置。
+    useEffect(() => {
+        (window as any).__folia_current_time = model.currentTime;
+    }, [model.currentTime]);
+
     // 进播放页压一条历史记录，播放页的返回和 Android 返回键都能回到电台墙。
     const navigate = (next: Page, replace = false) => {
         setPage(next);
