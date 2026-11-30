@@ -3,6 +3,7 @@ package com.folialite.lyrics
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.regex.Pattern
+import kotlin.math.abs
 
 /**
  * 歌词解析：LRC / 逐字 LRC / LyricInfo / SuperLyric / Lyricon（JSON） / TTML。
@@ -84,6 +85,118 @@ object LyricParser {
             result.add(LyricWord(text, tag.time, maxOf(tag.time + 60, end)))
         }
         return result
+    }
+
+    /**
+     * YRC：行头 [startMs,durationMs]，每字 (startMs,durationMs,flags)text，时间都是绝对毫秒。
+     * 移植自原版 parserCore 的 parseYRC。
+     */
+    fun parseYrc(raw: String, translation: String = "", romanization: String = ""): List<LyricLine> =
+        parseWordTimed(raw, '(', false, translation, romanization)
+
+    /** QRC：行头和字标签都是绝对毫秒，文本在标签后面。 */
+    fun parseQrc(raw: String, translation: String = "", romanization: String = ""): List<LyricLine> =
+        parseWordTimed(raw, '(', false, translation, romanization)
+
+    /** KRC：每字 <offsetMs,durationMs[,flags]>text，offset 相对行首；这是和 QRC/YRC 的关键差异。 */
+    fun parseKrc(raw: String, translation: String = "", romanization: String = ""): List<LyricLine> =
+        parseWordTimed(raw, '<', true, translation, romanization)
+
+    private fun parseWordTimed(
+        raw: String,
+        tagOpen: Char,
+        relative: Boolean,
+        translation: String,
+        romanization: String,
+    ): List<LyricLine> {
+        if (raw.isBlank()) return emptyList()
+        val lineRegex = Regex("^\\[(\\d+),(\\d+)](.*)$")
+        val tagRegex = if (tagOpen == '(') {
+            Regex("\\((\\d+),(\\d+)(?:,\\d+)?\\)")
+        } else {
+            Regex("<(\\d+),(\\d+)(?:,\\d+)?>")
+        }
+        val lines = ArrayList<LyricLine>()
+        for (sourceLine in raw.replace("\uFEFF", "").lineSequence()) {
+            val line = sourceLine.trim()
+            val head = lineRegex.find(line) ?: continue
+            val lineStart = head.groupValues[1].toLongOrNull() ?: continue
+            val lineDuration = head.groupValues[2].toLongOrNull() ?: 0L
+            val body = head.groupValues[3]
+            val tags = tagRegex.findAll(body).toList()
+            if (tags.isEmpty()) continue
+            val words = ArrayList<LyricWord>()
+            var fullText = ""
+            for (index in tags.indices) {
+                val tag = tags[index]
+                val offset = tag.groupValues[1].toLongOrNull() ?: continue
+                val duration = tag.groupValues[2].toLongOrNull() ?: 0L
+                val textStart = tag.range.last + 1
+                val textEnd = tags.getOrNull(index + 1)?.range?.first ?: body.length
+                if (textStart > textEnd) continue
+                val text = body.substring(textStart, textEnd)
+                if (text.isEmpty()) continue
+                val start = if (relative) lineStart + offset else offset
+                words.add(LyricWord(text, start, start + maxOf(duration, 60)))
+                fullText += text
+            }
+            if (words.isEmpty() || fullText.isBlank()) continue
+            val end = lineStart + maxOf(lineDuration, words.last().endMs - lineStart, 500)
+            lines.add(LyricLine(fullText.trim(), lineStart, end, words = words))
+        }
+        if (lines.isEmpty()) return emptyList()
+        val translations = parseLrc(translation).associateBy { it.startMs }
+        val romans = parseLrc(romanization).associateBy { it.startMs }
+        val withSides = lines.map { line ->
+            line.copy(
+                translation = translations.values.firstOrNull { abs(it.startMs - line.startMs) < 1000 }?.text,
+                romanization = romans.values.firstOrNull { abs(it.startMs - line.startMs) < 1000 }?.text,
+            )
+        }
+        return normalize(withSides)
+    }
+
+    /**
+     * 推送源（LyricInfo / SuperLyric / Lyricon）的 raw 格式不固定：可能是 JSON、TTML、增强 LRC、
+     * KRC、YRC 或 QRC。按原版 formatDetection 的思路统一识别后再解析。
+     */
+    fun parseAuto(raw: String): List<LyricLine> {
+        val text = raw.trim().removePrefix("\uFEFF")
+        if (text.isEmpty()) return emptyList()
+        if (text.startsWith("{") || text.startsWith("[")) {
+            val jsonLines = runCatching { parseJson(text) }.getOrDefault(emptyList())
+            if (jsonLines.isNotEmpty()) return jsonLines
+            val obj = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+            val translation = firstString(obj, "translation", "trans", "tlyric", "transText")
+            val romanization = firstString(obj, "romanization", "roman", "roma", "tlyricRoman")
+            for (key in listOf("lyric", "lrc", "qrc", "yrc", "krc", "ttml", "content", "text", "data")) {
+                val value = obj.optString(key).takeIf { it.isNotBlank() } ?: continue
+                val nested = parseAuto(value)
+                if (nested.isNotEmpty()) return attachSides(nested, translation, romanization)
+            }
+            return emptyList()
+        }
+        if (text.contains("<tt") && text.contains("</tt")) return parseTtml(text)
+        if (Regex("(?m)^\\[\\d+,\\d+]").containsMatchIn(text)) {
+            if (text.contains('<')) return parseKrc(text)
+            if (text.contains('(')) return parseYrc(text)
+        }
+        if (text.contains("<") && Regex("<\\d{1,3}:\\d{1,2}").containsMatchIn(text)) {
+            return parseLrc(text)
+        }
+        return parseLrc(text)
+    }
+
+    private fun attachSides(lines: List<LyricLine>, translation: String?, romanization: String?): List<LyricLine> {
+        val trans = translation?.takeIf { it.isNotBlank() }?.let { parseAuto(it) }.orEmpty()
+        val romans = romanization?.takeIf { it.isNotBlank() }?.let { parseAuto(it) }.orEmpty()
+        if (trans.isEmpty() && romans.isEmpty()) return lines
+        return lines.map { line ->
+            line.copy(
+                translation = line.translation ?: trans.firstOrNull { abs(it.startMs - line.startMs) < 1000 }?.text,
+                romanization = line.romanization ?: romans.firstOrNull { abs(it.startMs - line.startMs) < 1000 }?.text,
+            )
+        }
     }
 
     private fun stripWordTags(content: String): String =

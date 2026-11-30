@@ -2,6 +2,7 @@ package com.folialite.lyrics
 
 import android.util.Base64
 import com.folialite.util.Http
+import org.json.JSONObject
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
@@ -34,9 +35,44 @@ object CipherLyric {
         return parseKrcText(String(inflated, Charsets.UTF_8))
     }
 
+    private data class KrcSides(val translations: List<String>, val romanizations: List<String>)
+
+    /**
+     * KRC 的翻译/罗马音放在 [language:base64(JSON)] 里，JSON 的 content 数组按 type 分轨
+     * （原版：0 罗马音、1 翻译），lyricContent 是每一行的分片。解析失败就当作没有。
+     */
+    private fun parseKrcLanguage(text: String): KrcSides {
+        val match = Regex("\\[language:([^\\]]*)]").find(text) ?: return KrcSides(emptyList(), emptyList())
+        return runCatching {
+            val bytes = Base64.decode(match.groupValues[1], Base64.DEFAULT)
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
+            val content = json.optJSONArray("content") ?: return KrcSides(emptyList(), emptyList())
+            val translations = ArrayList<String>()
+            val romanizations = ArrayList<String>()
+            for (index in 0 until content.length()) {
+                val track = content.optJSONObject(index) ?: continue
+                val target = when (track.optInt("type", -1)) {
+                    1 -> translations
+                    0 -> romanizations
+                    else -> continue
+                }
+                val rows = track.optJSONArray("lyricContent") ?: continue
+                for (row in 0 until rows.length()) {
+                    val parts = rows.optJSONArray(row) ?: continue
+                    val line = buildString {
+                        for (part in 0 until parts.length()) append(parts.optString(part))
+                    }
+                    target.add(line)
+                }
+            }
+            KrcSides(translations, romanizations)
+        }.getOrDefault(KrcSides(emptyList(), emptyList()))
+    }
+
     fun parseKrcText(text: String): List<LyricLine>? {
         if (!text.contains('[')) return null
         val lines = ArrayList<LyricLine>()
+        val sides = parseKrcLanguage(text)
         val linePattern = Regex("\\[(\\d+),(\\d+)]")
         for (line in text.lineSequence()) {
             if (line.startsWith("krc1") || line.startsWith("[id:") || line.startsWith("[ar:") ||
@@ -54,7 +90,7 @@ object CipherLyric {
             val matches = wordPattern.findAll(body).toList()
             for (index in matches.indices) {
                 val match = matches[index]
-                val wordStart = match.groupValues[1].toLongOrNull() ?: start
+                val wordStart = (match.groupValues[1].toLongOrNull() ?: 0) + start
                 val wordDuration = match.groupValues[2].toLongOrNull() ?: 0
                 val endIndex = matches.getOrNull(index + 1)?.range?.first ?: body.length
                 val text3 = body.substring(match.range.last + 1, endIndex)
@@ -67,6 +103,8 @@ object CipherLyric {
                     text = text2.trim(),
                     startMs = start,
                     endMs = start + maxOf(duration, 500),
+                    translation = sides.translations.getOrNull(lines.size)?.takeIf { it.isNotBlank() },
+                    romanization = sides.romanizations.getOrNull(lines.size)?.takeIf { it.isNotBlank() },
                     words = words,
                 ),
             )

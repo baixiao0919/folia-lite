@@ -243,11 +243,7 @@ class SessionSource {
 
     fun fetch(candidate: LyricCandidate): LyricDoc? {
         val raw = candidate.extra.ifBlank { return null }
-        val lines = when {
-            raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[") -> LyricParser.parseJson(raw)
-            raw.contains("<tt") -> LyricParser.parseTtml(raw)
-            else -> LyricParser.parseLrc(raw)
-        }
+        val lines = LyricParser.parseAuto(raw)
         return lines.takeIf { it.isNotEmpty() }?.let {
             LyricDoc(candidate.source, candidate.title, candidate.artist, it)
         }

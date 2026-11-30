@@ -398,6 +398,11 @@ object MediaRepo {
         if (extras != null) {
             for (key in extras.keySet()) {
                 if (!key.contains("lyric", true)) continue
+                // tlyric / romalrc 是翻译、罗马音轨，不是主歌词，不能当推送歌词用。
+                val lowerKey = key.lowercase()
+                if (lowerKey.contains("trans") || lowerKey.contains("roma") ||
+                    lowerKey.contains("language") || lowerKey.contains("kana")
+                ) continue
                 val value = extras.get(key)?.toString() ?: continue
                 if (value.isBlank()) continue
                 val label = when {
