@@ -30,14 +30,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        applySystemBars()
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
 
         web = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -85,6 +80,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applySystemBars()
         OverlayService.setAppForeground(true)
         if (Prefs.overlayEnabled && Settings.canDrawOverlays(this)) OverlayService.start(this)
         applyKeepScreenOn()
@@ -98,6 +94,25 @@ class MainActivity : AppCompatActivity() {
     fun evaluateJs(script: String) {
         if (::web.isInitialized) {
             runOnUiThread { web.evaluateJavascript(script, null) }
+        }
+    }
+
+    /** 开启时让内容避开状态栏/导航栏并一直显示它们；关闭时回到沉浸式全屏。 */
+    fun applySystemBars(always: Boolean = Prefs.alwaysShowSystemBars) {
+        WindowCompat.setDecorFitsSystemWindows(window, always)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            if (always) {
+                show(WindowInsetsCompat.Type.systemBars())
+            } else {
+                hide(WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+        if (::web.isInitialized) {
+            web.requestLayout()
         }
     }
 

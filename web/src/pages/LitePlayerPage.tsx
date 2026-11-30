@@ -163,7 +163,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
 
     return (
         <div
-            className={`lite-player absolute inset-0 overflow-hidden${hudActive ? ' hud-active' : ''}`}
+            className={`lite-player absolute inset-0 overflow-hidden${hudActive ? ' hud-active' : ''}${model.state.systemBarsAlwaysVisible ? ' system-bars-visible' : ''}`}
             style={hudActive ? { transform: 'scaleX(-1)' } : undefined}
         >
             <div

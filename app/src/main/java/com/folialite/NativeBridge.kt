@@ -47,6 +47,12 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setSystemBarsVisible(visible: Boolean) {
+        Prefs.alwaysShowSystemBars = visible
+        activity.runOnUiThread { activity.applySystemBars(visible) }
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {

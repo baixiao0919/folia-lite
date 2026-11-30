@@ -17,6 +17,7 @@ export type StateData = {
     notificationAccess: boolean;
     offset: number;
     keepScreenOn: boolean;
+    systemBarsAlwaysVisible?: boolean;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -59,6 +60,7 @@ type NativeBridge = {
     control?: (action: string, position: number) => void;
     setPref?: (key: string, value: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
+    setSystemBarsVisible?: (visible: boolean) => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
@@ -117,6 +119,7 @@ const demoState: StateData = {
     notificationAccess: false,
     offset: 0,
     keepScreenOn: false,
+    systemBarsAlwaysVisible: false,
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -182,6 +185,14 @@ export function setPref(key: string, value: string | number | boolean) {
 
 export function setKeepScreenOn(enabled: boolean) {
     if (bridge?.setKeepScreenOn) bridge.setKeepScreenOn(enabled);
+}
+
+export function setSystemBarsVisible(visible: boolean) {
+    try {
+        bridge?.setSystemBarsVisible?.(visible);
+    } catch (_) {
+        // ignore
+    }
 }
 
 /** 固定唤醒：开启后只拉这个平台；空 package 让原生沿用最近播放。 */

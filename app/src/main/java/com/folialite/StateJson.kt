@@ -31,6 +31,7 @@ object StateJson {
             put("notificationAccess", MediaRepo.hasNotificationAccess(context))
             put("offset", Prefs.lyricOffsetMs)
             put("keepScreenOn", Prefs.keepScreenOn)
+            put("systemBarsAlwaysVisible", Prefs.alwaysShowSystemBars)
             put("knownMusicApps", Prefs.knownMusicApps())
             put("lastMusicPackage", Prefs.lastMusicPackage ?: "")
             put("fixedWakeEnabled", Prefs.fixedWakeEnabled)

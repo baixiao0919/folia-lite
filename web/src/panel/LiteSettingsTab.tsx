@@ -37,7 +37,7 @@ import { PlayerState } from '@/types';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
-import { clearLyricCache, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity } from '../bridge';
+import { clearLyricCache, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
 import LiteFontSettings from './LiteFontSettings';
 import type { LiteModel } from '../app/useLiteModel';
 
@@ -85,6 +85,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [styleParamsOpen, setStyleParamsOpen] = useState(false);
     const [backgroundParamsOpen, setBackgroundParamsOpen] = useState(false);
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
+    const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
     const knownApps = model.state.knownMusicApps ?? [];
     const [fixedWake, setFixedWake] = useState(Boolean(model.state.fixedWakeEnabled));
     const [fixedPackage, setFixedPackage] = useState(
@@ -118,6 +119,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     // 原生每次轮询会把它读回来；本地先翻转，开关不等 700ms。
     useEffect(() => setKeepAwake(model.state.keepScreenOn), [model.state.keepScreenOn]);
+    useEffect(() => {
+        setShowSystemBars(Boolean(model.state.systemBarsAlwaysVisible));
+    }, [model.state.systemBarsAlwaysVisible]);
     useEffect(() => {
         setFixedWake(Boolean(model.state.fixedWakeEnabled));
     }, [model.state.fixedWakeEnabled]);
@@ -323,6 +327,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         onChange={value => {
                             setKeepAwake(value);
                             setKeepScreenOn(value);
+                        }}
+                    />
+                </PanelRow>
+                <PanelRow label="始终显示状态栏和导航栏" hint="关闭时保持沉浸式全屏">
+                    <Toggle
+                        checked={showSystemBars}
+                        onChange={value => {
+                            setShowSystemBars(value);
+                            setSystemBarsVisible(value);
                         }}
                     />
                 </PanelRow>

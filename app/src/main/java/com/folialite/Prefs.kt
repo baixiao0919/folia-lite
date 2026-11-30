@@ -91,4 +91,9 @@ object Prefs {
     var aiModel: String
         get() = sp.getString("ai_model", "gpt-4o-mini") ?: "gpt-4o-mini"
         set(value) = sp.edit().putString("ai_model", value).apply()
+
+    /** 始终显示系统状态栏和导航栏；关闭时保持原来的沉浸式全屏。 */
+    var alwaysShowSystemBars: Boolean
+        get() = sp.getBoolean("always_show_system_bars", false)
+        set(value) = sp.edit().putBoolean("always_show_system_bars", value).apply()
 }
