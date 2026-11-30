@@ -103,7 +103,7 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
           else
-            VERSION_NAME="1.0.4"
+            VERSION_NAME="1.0.5"
           fi
           # 单调递增，release / debug 都从这里取；本地构建仍用 gradle 里的默认值。
           VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))

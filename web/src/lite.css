@@ -84,6 +84,23 @@ body {
     padding: 12px;
 }
 
+/* 精简版性能：控件不再做毛玻璃/半透明，统一成实色，省掉 backdrop-filter 的 GPU 开销。 */
+.lite-app [class*='backdrop-blur'] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: #151518 !important;
+}
+.lite-app .lite-panel,
+.lite-app [data-compact-capsule] {
+    box-shadow: none !important;
+}
+.lite-app .lite-panel [class*='bg-white/'],
+.lite-app .lite-panel [class*='bg-black/'],
+.lite-app [data-compact-capsule] [class*='bg-white/'],
+.lite-app [data-compact-capsule] [class*='bg-black/'] {
+    background-color: #19191c !important;
+}
+
 /* 悬浮窗只留可视化舞台：不要背景层、视频层和任何整页阴影/遮罩，否则叠在其他应用上会发灰。 */
 .lite-overlay-stage {
     background: transparent !important;

@@ -134,7 +134,7 @@ export default function LiteApp() {
 
     return (
         <div
-            className="fixed inset-0 overflow-hidden font-sans"
+            className="lite-app fixed inset-0 overflow-hidden font-sans"
             style={{
                 ...themeStyle,
                 backgroundColor: 'var(--bg-color)',

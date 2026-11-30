@@ -13,6 +13,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 歌词匹配中枢：换歌触发自动匹配（会话内三种格式优先，其次在线平台），
@@ -102,7 +103,7 @@ object LyricRepo {
                     setDoc(ctx, result, track.key, true)
                 } else {
                     // 离线时手动匹配的候选抓不到：先用手动匹配写过的那份磁盘缓存。
-                    val cached = readCache(ctx, track.key)
+                    val cached = readCache(ctx, track)
                     if (cached != null) {
                         setDoc(ctx, cached, track.key, true)
                     } else {
@@ -127,7 +128,7 @@ object LyricRepo {
         pool.execute {
             // 1. 本地缓存：逐字的直接用；逐行的先留着，继续找有没有逐字的在线歌词。
             var fallback: LyricDoc? = null
-            readCache(ctx, track.key)?.let { cached ->
+            readCache(ctx, track)?.let { cached ->
                 if (cached.wordLevel) {
                     setDoc(ctx, cached, track.key, false)
                     return@execute
@@ -169,8 +170,9 @@ object LyricRepo {
                 (grouped[source] ?: emptyList())
                     .sortedWith(
                         compareByDescending<LyricCandidate> { it.wordLevel }
-                            .thenBy { candidateScore(it, track) },
+                            .thenByDescending { matchScore(it, track).score },
                     )
+                    .filter { matchScore(it, track).reliable }
                     .take(2)
             }
             for (candidate in ranked) {
@@ -194,26 +196,98 @@ object LyricRepo {
         }
     }
 
-    private fun candidateScore(candidate: LyricCandidate, track: Track): Int {
-        val title = normalize(candidate.title)
-        val needle = normalize(track.title)
-        var score = when {
-            title == needle -> 0
-            title.contains(needle) || needle.contains(title) -> 40
-            else -> 120
+    private data class MatchScore(val score: Int, val reliable: Boolean)
+
+    // 移植上游 matchScore.ts：标题/歌手/专辑/时长加权，身份字段不匹配时最高只到 74 分，
+    // 低于 75 分不自动采用。这样不会再因为只搜到同名歌就把别人的歌词写进缓存。
+    private fun matchScore(candidate: LyricCandidate, track: Track): MatchScore {
+        val titleSim = titleSimilarity(track.title, candidate.title)
+        val artistSim = if (track.artist.isBlank()) 1.0 else artistSimilarity(track.artist, candidate.artist)
+        val hasTargetAlbum = track.album.isNotBlank()
+        val hasSearchAlbum = candidate.album.isNotBlank()
+        val albumSim = if (hasTargetAlbum && hasSearchAlbum) titleSimilarity(track.album, candidate.album) else null
+        val albumScore = when {
+            albumSim != null -> albumSim * 30.0
+            !hasTargetAlbum -> 30.0
+            else -> 0.0
         }
-        val artist = normalize(candidate.artist)
-        val artistNeedle = normalize(track.artist)
-        if (artistNeedle.isNotBlank() && artist.contains(artistNeedle)) score -= 20
-        if (track.durationMs > 0 && candidate.durationMs > 0) {
-            score += (abs(track.durationMs - candidate.durationMs) / 1000).toInt().coerceAtMost(120)
-        }
-        return score
+        val titleMatched = titleSim >= 0.65
+        val artistMatched = track.artist.isBlank() || artistSim >= 0.5
+        val albumMatched = if (!hasTargetAlbum) null else if (!hasSearchAlbum) null else (albumSim ?: 0.0) >= 0.65
+        val identityReliable = artistMatched || albumMatched == true
+        var identity = titleSim * 45.0 + artistSim * 25.0 + albumScore
+        if (!titleMatched || !identityReliable) identity = minOf(identity, 74.0)
+        val score = (identity * durationMultiplier(track.durationMs, candidate.durationMs))
+            .roundToInt().coerceIn(0, 100)
+        return MatchScore(score, titleMatched && identityReliable && score >= 75)
     }
 
+    private fun durationMultiplier(targetMs: Long, searchMs: Long): Double {
+        if (targetMs <= 0 || searchMs <= 0) return 0.9
+        return when (val diff = abs(targetMs - searchMs)) {
+            in 0..1000 -> 1.0
+            in 1001..3000 -> 0.95
+            in 3001..5000 -> 0.75
+            in 5001..10000 -> 0.35
+            else -> 0.1
+        }
+    }
+
+    private fun titleSimilarity(a: String, b: String): Double {
+        val n1 = normalize(titleForMatch(a))
+        val n2 = normalize(titleForMatch(b))
+        if (n1.isBlank() || n2.isBlank()) return 0.0
+        if (n1 == n2) return 1.0
+        if (n1.contains(n2) || n2.contains(n1)) {
+            return minOf(n1.length, n2.length).toDouble() / maxOf(n1.length, n2.length)
+        }
+        val set1 = n1.toSet()
+        val set2 = n2.toSet()
+        val union = (set1 + set2).size
+        return if (union == 0) 0.0 else set1.intersect(set2).size.toDouble() / union
+    }
+
+    private fun artistSimilarity(target: String, search: String): Double {
+        fun artists(value: String): List<String> = value
+            .split(Regex("[,&、/]|feat\\.?|ft\\.?|featuring|和"))
+            .map(::normalize)
+            .filter { it.isNotBlank() }
+        val targetArtists = artists(target)
+        val searchArtists = artists(search)
+        if (targetArtists.isEmpty() || searchArtists.isEmpty()) return titleSimilarity(target, search)
+        var matchCount = 0
+        for (a1 in targetArtists) {
+            if (searchArtists.any { a2 ->
+                    a1 == a2 || (a1.length >= 3 && a2.contains(a1)) || (a2.length >= 3 && a1.contains(a2))
+                }
+            ) {
+                matchCount++
+            }
+        }
+        val tokenSim = matchCount.toDouble() / maxOf(targetArtists.size, searchArtists.size)
+        val mainMatched = targetArtists.first().let { a1 ->
+            searchArtists.first().let { a2 ->
+                a1 == a2 || (a1.length >= 3 && a2.contains(a1)) || (a2.length >= 3 && a1.contains(a2))
+            }
+        }
+        val mainBonus = if (mainMatched) maxOf(tokenSim, 0.7) else tokenSim
+        return maxOf(mainBonus, titleSimilarity(target, search))
+    }
+
+    private val versionMarker = Regex(
+        "(instrumental|inst|off\\s*vocal|karaoke|remix|mix|version|ver\\.?|cover|live|edit|arrange|伴奏|カラオケ|インスト|リミックス|remaster)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun titleForMatch(value: String): String = value
+        .replace(Regex("[（(\\[【]\\s*(feat|featuring|ft)\\.?\\s+[^）)\\]】]+[）)\\]】]", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("\\b(feat|featuring|ft)\\.?\\s+.+$", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("[（(\\[【]([^）)\\]】]+)[）)\\]】]")) { match ->
+            if (versionMarker.containsMatchIn(match.groupValues[1])) match.value else ""
+        }
+
     private fun normalize(value: String) = value.lowercase()
-        .replace(Regex("[（(\\[].*?[)）\\]]"), "")
-        .replace(Regex("[\\s·・\\-—_/]"), "")
+        .replace(Regex("[\\p{P}\\p{S}\\s]+"), "")
 
     private fun fetchCandidate(ctx: Context, candidate: LyricCandidate): LyricDoc? {
         val primary = runCatching {
@@ -247,7 +321,8 @@ object LyricRepo {
             if (result.wordLevel) append(" · 逐字")
         }
         revision++
-        writeCache(ctx, trackKey, result)
+        val currentTrack = MediaRepo.current?.takeIf { it.key == trackKey }
+        if (currentTrack != null) writeCache(ctx, currentTrack, result)
         notifyListeners()
     }
 
@@ -342,7 +417,7 @@ object LyricRepo {
             removeManual(track.key)
             // 手动匹配的歌词已经写进磁盘缓存；清掉手动选择时也把那份缓存删掉，
             // 否则 autoSearch 读缓存又把刚清掉的手动结果装回来。
-            runCatching { cacheFile(track.key).delete() }
+            runCatching { cacheFile(track).delete() }
         }
         doc = null
         manual = false
@@ -412,29 +487,41 @@ object LyricRepo {
 
     // ---------- 缓存 ----------
 
-    private fun cacheFile(trackKey: String): File {
+    private fun cacheFile(track: Track): File {
         val dir = File(appContext!!.filesDir, "lyrics").apply { mkdirs() }
-        val digest = MessageDigest.getInstance("MD5").digest(trackKey.toByteArray())
+        // 文件名和歌曲 key（包名/曲名/歌手/专辑）绑定；时长只在文件内容里参与校验。
+        val identity = track.key
+        val digest = MessageDigest.getInstance("MD5").digest(identity.toByteArray())
             .joinToString("") { "%02x".format(it) }
         return File(dir, "$digest.json")
     }
 
-    private fun writeCache(ctx: Context, trackKey: String, result: LyricDoc) {
+    private fun writeCache(ctx: Context, track: Track, result: LyricDoc) {
         runCatching {
             val json = JSONObject().apply {
+                put("version", 2)
+                put("trackTitle", track.title)
+                put("trackArtist", track.artist)
+                put("trackAlbum", track.album)
+                put("trackDuration", track.durationMs)
                 put("source", result.source)
                 put("title", result.title)
                 put("artist", result.artist)
                 put("lines", linesToJson(result.lines))
             }
-            cacheFile(trackKey).writeText(json.toString())
+            cacheFile(track).writeText(json.toString())
         }
     }
 
-    private fun readCache(ctx: Context, trackKey: String): LyricDoc? = runCatching {
-        val file = cacheFile(trackKey)
+    private fun readCache(ctx: Context, track: Track): LyricDoc? = runCatching {
+        val file = cacheFile(track)
         if (!file.exists()) return null
         val json = JSONObject(file.readText())
+        // 旧版缓存没有歌曲身份；宁可删掉重拉，也不能把上一首/错匹配的歌词再放出来。
+        if (json.optInt("version") != 2 || !cacheMatchesTrack(json, track)) {
+            file.delete()
+            return null
+        }
         LyricDoc(
             json.optString("source"),
             json.optString("title"),
@@ -442,6 +529,26 @@ object LyricRepo {
             linesFromJson(json.optJSONArray("lines")),
         )
     }.getOrNull()
+
+    private fun cacheMatchesTrack(json: JSONObject, track: Track): Boolean {
+        val cachedTitle = normalize(json.optString("trackTitle"))
+        val title = normalize(track.title)
+        if (cachedTitle.isBlank() || title.isBlank() || cachedTitle != title) return false
+        val cachedArtist = normalize(json.optString("trackArtist"))
+        val artist = normalize(track.artist)
+        if (cachedArtist.isNotBlank() && artist.isNotBlank() &&
+            !cachedArtist.contains(artist) && !artist.contains(cachedArtist)
+        ) {
+            return false
+        }
+        val cachedDuration = json.optLong("trackDuration")
+        if (cachedDuration > 0 && track.durationMs > 0 &&
+            abs(cachedDuration - track.durationMs) > 10_000
+        ) {
+            return false
+        }
+        return true
+    }
 
     // ---------- 序列化 ----------
 
