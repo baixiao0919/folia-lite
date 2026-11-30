@@ -28,7 +28,7 @@ object StateJson {
             put("notificationAccess", MediaRepo.hasNotificationAccess(context))
             put("offset", Prefs.lyricOffsetMs)
             put("keepScreenOn", Prefs.keepScreenOn)
-            put("version", "1.0.0")
+            put("version", "1.0.1")
             put("lyricRev", LyricRepo.revision)
             put("lyricStatus", LyricRepo.status)
             put("manual", LyricRepo.manual)
