@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { Projector } from 'lucide-react';
+import { PLAYER_CONTROL_SLOT_COMMAND_IDS, PLAYER_CONTROL_SLOT_OPTIONS } from '@/components/floating-player/playerControlSlotActions';
 import { useAppViewStore, type AppView } from '@/stores/useAppViewStore';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
@@ -25,12 +27,19 @@ export function useFoliaSync(model: LiteModel, view: AppView): void {
         }
     }, []);
 
-    // 胶囊右侧两格固定上一首/下一首；字幕、歌词动画和睡眠定时的快捷入口放进胶囊上方的快捷行。
+    // 胶囊右侧两格固定上一首/下一首；字幕、歌词动画、睡眠定时和 HUD 放进胶囊上方的快捷行。
+    // HUD 原版没有槽位，借用 Lite 永远不会出现的 add-to-playlist，把图标/命令 id 改成 HUD。
     useEffect(() => {
+        const hudSlot = PLAYER_CONTROL_SLOT_OPTIONS.find(item => item.id === 'add-to-playlist');
+        if (hudSlot) {
+            hudSlot.icon = Projector;
+            hudSlot.labelKey = 'options.playerControlSlotAction_hud';
+        }
+        (PLAYER_CONTROL_SLOT_COMMAND_IDS as Record<string, string>)['add-to-playlist'] = 'hud-mode';
         usePlayerChromeSettingsStore.setState({
             playerControlSlotPrimary: 'prev',
             playerControlSlotSecondary: 'next',
-            playerCapsuleIsland: ['subtitles', 'lyric-style', 'sleep-timer'],
+            playerCapsuleIsland: ['subtitles', 'lyric-style', 'sleep-timer', 'add-to-playlist'],
         });
     }, []);
 

@@ -1,16 +1,13 @@
 package com.folialite.media
 
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -46,12 +43,6 @@ object MediaRepo {
         private set
     @Volatile var notificationAccess: Boolean = false
         private set
-    @Volatile var lastExtras: Bundle? = null
-        private set
-
-    /** SuperLyric / Lyricon 通过广播送来的歌词原文（谁最后送来算谁的）。 */
-    @Volatile var bridgeLyric: Pair<String, String>? = null
-        private set
 
     private var context: Context? = null
     private var controller: MediaController? = null
@@ -59,7 +50,6 @@ object MediaRepo {
     private var stickyPackage: String? = null
     private var lastSessionQuery = 0L
     private var lastTrackKey = ""
-    private var receiver: BroadcastReceiver? = null
 
     fun addListener(listener: () -> Unit) {
         listeners.add(listener)
@@ -75,7 +65,6 @@ object MediaRepo {
         context = app
         if (!started) {
             started = true
-            registerBridgeReceiver(app)
             main.post(poll)
         }
         // 立刻抓一次，别让首屏空着
@@ -283,7 +272,6 @@ object MediaRepo {
             ?: ""
         val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
-        lastExtras = meta?.description?.extras
 
         if (title.isBlank()) {
             if (current != null) {
@@ -312,7 +300,6 @@ object MediaRepo {
                 packageName = chosen.packageName,
             )
             durationMs = duration
-            bridgeLyric = null
             notifyListeners()
         } else {
             // 封面经常比歌名晚到（通知先发元数据，图过一会儿才补）：同一首歌里只要还没有封面，
@@ -405,66 +392,5 @@ object MediaRepo {
         } catch (_: Exception) {
         }
         main.postDelayed({ pollOnce() }, 120)
-    }
-
-    private fun registerBridgeReceiver(ctx: Context) {
-        if (receiver != null) return
-        val r = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                val extras = intent?.extras ?: return
-                val text = sequenceOf(
-                    "lyric", "lyrics", "lyricJson", "data", "content",
-                ).mapNotNull { extras.getString(it) }.firstOrNull { it.isNotBlank() } ?: return
-                val source = when {
-                    intent.action?.contains("lyricon", true) == true -> "Lyricon"
-                    else -> "SuperLyric"
-                }
-                bridgeLyric = source to text
-                notifyListeners()
-            }
-        }
-        receiver = r
-        val filter = IntentFilter().apply {
-            addAction("com.hchen.superlyricapi.LYRIC")
-            addAction("com.hchen.superlyricapi.action.LYRIC")
-            addAction("com.hchen.superlyric.LYRIC")
-            addAction("com.tomakino.lyricon.LYRIC")
-            addAction("lyricon.action.LYRIC")
-        }
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                ctx.registerReceiver(r, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                ctx.registerReceiver(r, filter)
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    /** 手动界面里的另外三种来源只能拿到当前会话的数据，能列出什么就列什么。 */
-    fun sessionLyricSources(): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>()
-        val extras = lastExtras
-        if (extras != null) {
-            for (key in extras.keySet()) {
-                if (!key.contains("lyric", true)) continue
-                // tlyric / romalrc 是翻译、罗马音轨，不是主歌词，不能当推送歌词用。
-                val lowerKey = key.lowercase()
-                if (lowerKey.contains("trans") || lowerKey.contains("roma") ||
-                    lowerKey.contains("language") || lowerKey.contains("kana")
-                ) continue
-                val value = extras.get(key)?.toString() ?: continue
-                if (value.isBlank()) continue
-                val label = when {
-                    key.contains("super", true) -> "SuperLyric"
-                    key.contains("lyricon", true) -> "Lyricon"
-                    else -> "LyricInfo"
-                }
-                out.add(label to value)
-            }
-        }
-        bridgeLyric?.let { out.add(it) }
-        return out.distinctBy { it.first }
     }
 }

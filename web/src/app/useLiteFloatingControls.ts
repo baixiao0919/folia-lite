@@ -21,6 +21,7 @@ export function useLiteFloatingControls(
     onOpenSubtitleSettings: () => void = () => {},
     onOpenLyricStyle: () => void = () => {},
     onOpenSleepTimer: () => void = () => {},
+    onStartHud: () => void = () => {},
 ): FloatingProps | null {
     const { t } = useTranslation();
     const slotPrimary = usePlayerChromeSettingsStore(state => state.playerControlSlotPrimary);
@@ -47,11 +48,13 @@ export function useLiteFloatingControls(
                 if (commandId === 'settings-subtitles') onOpenSubtitleSettings();
                 if (commandId === 'visualizer-picker') onOpenLyricStyle();
                 if (commandId === 'sleep-timer') onOpenSleepTimer();
+                if (commandId === 'hud-mode') onStartHud();
             },
             canInvokeCommandById: (commandId: string) => (
                 commandId === 'settings-subtitles'
                 || commandId === 'visualizer-picker'
                 || commandId === 'sleep-timer'
+                || commandId === 'hud-mode'
             ),
         };
         return {
@@ -108,5 +111,5 @@ export function useLiteFloatingControls(
                 activateLabel: t('ui.backToHome'),
             },
         };
-    }, [song, model.playerState, model.currentTime, model.lyricTime, model.duration, model.lyrics, model.coverUrl, model.state.previous?.key, currentView, onNavigateToPlayer, onLocateCurrent, onOpenSubtitleSettings, onOpenLyricStyle, onOpenSleepTimer, slotPrimary, slotSecondary, t]);
+    }, [song, model.playerState, model.currentTime, model.lyricTime, model.duration, model.lyrics, model.coverUrl, model.state.previous?.key, currentView, onNavigateToPlayer, onLocateCurrent, onOpenSubtitleSettings, onOpenLyricStyle, onOpenSleepTimer, onStartHud, slotPrimary, slotSecondary, t]);
 }

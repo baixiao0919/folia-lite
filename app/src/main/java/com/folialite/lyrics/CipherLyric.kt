@@ -12,8 +12,8 @@ import javax.crypto.spec.SecretKeySpec
 object CipherLyric {
     private val KRC_KEY = byteArrayOf(
         0x40, 0x47, 0x61, 0x77, 0x5E, 0x32, 0x74, 0x47,
-        0x51, 0x36, 0x31, 0x2D, 0x2A, 0x34, 0x2D, 0x6B,
-        0x45, 0x3D,
+        0x51, 0x36, 0x31, 0x2D, 0xCE.toByte(), 0xD2.toByte(),
+        0x6E, 0x69,
     )
 
     fun isKrc(raw: String) = raw.trimStart().startsWith("krc1")
@@ -27,9 +27,15 @@ object CipherLyric {
         } catch (_: Exception) {
             return null
         }
-        val plain = ByteArray(bytes.size)
-        for (index in bytes.indices) {
-            plain[index] = (bytes[index].toInt() xor KRC_KEY[index % KRC_KEY.size].toInt()).toByte()
+        // KRC 以 4 字节 "krc1" 开头，密钥只作用于头后面的正文。
+        val payload = if (bytes.size > 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "krc1") {
+            bytes.copyOfRange(4, bytes.size)
+        } else {
+            bytes
+        }
+        val plain = ByteArray(payload.size)
+        for (index in payload.indices) {
+            plain[index] = (payload[index].toInt() xor KRC_KEY[index % KRC_KEY.size].toInt()).toByte()
         }
         val inflated = Http.inflate(plain) ?: return null
         return parseKrcText(String(inflated, Charsets.UTF_8))

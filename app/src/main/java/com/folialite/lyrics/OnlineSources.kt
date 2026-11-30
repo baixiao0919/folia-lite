@@ -226,30 +226,6 @@ class KugouSource : OnlineLyricSource {
     }
 }
 
-/** 会话内三种来源（LyricInfo / SuperLyric / Lyricon），格式各不相同，统一按 JSON 吃。 */
-class SessionSource {
-    fun candidates(): List<LyricCandidate> =
-        com.folialite.media.MediaRepo.sessionLyricSources().mapIndexed { index, (label, raw) ->
-            LyricCandidate(
-                id = "session:$label:$index",
-                source = label,
-                title = com.folialite.media.MediaRepo.current?.title.orEmpty(),
-                artist = com.folialite.media.MediaRepo.current?.artist.orEmpty(),
-                durationMs = com.folialite.media.MediaRepo.current?.durationMs ?: 0,
-                wordLevel = raw.contains("\"words\"") || raw.contains("<"),
-                extra = raw,
-            )
-        }
-
-    fun fetch(candidate: LyricCandidate): LyricDoc? {
-        val raw = candidate.extra.ifBlank { return null }
-        val lines = LyricParser.parseAuto(raw)
-        return lines.takeIf { it.isNotEmpty() }?.let {
-            LyricDoc(candidate.source, candidate.title, candidate.artist, it)
-        }
-    }
-}
-
 internal fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
 internal fun score(candidate: LyricCandidate, query: String, durationMs: Long): Int {

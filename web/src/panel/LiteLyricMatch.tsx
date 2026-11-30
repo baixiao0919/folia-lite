@@ -9,8 +9,7 @@ import { applyLyric, fetchLyricPreview, startSearch, pollSearch, type LyricData 
 
 // src/panel/LiteLyricMatch.tsx
 // 手动匹配歌词：窗口用原版的 LyricMatchWindow（搜索框、来源页签、结果列表、右侧预览、保存/取消都在），
-// 搜索结果只来自三个在线音源。LyricInfo / SuperLyric / Lyricon 是播放器推送过来的，不参与搜索
-// （它们由原生在自动匹配时直接使用）。右侧预览通过 registerLyricSourceAccess 接回原生取歌词，
+// 搜索结果只来自三个在线音源。右侧预览通过 registerLyricSourceAccess 接回原生取歌词，
 // 所以原版的逐字 / 翻译徽标和逐字预览都能显示。
 
 const SOURCES: { id: LyricProviderSource; labelKey: string; label: string; platform: boolean }[] = [
@@ -42,7 +41,7 @@ const nativePreviewFetch = async (song: SongResult) => {
 };
 SOURCE_IDS.forEach(id => registerLyricSourceAccess(id, { fetch: nativePreviewFetch }));
 
-/** 原生搜索结果挂在哪一个来源页签下；推送来的那三种不在结果里。 */
+/** 原生搜索结果挂在哪一个来源页签下。 */
 const sourceKeyOf = (item: SearchItem): string => {
     if (item.id.startsWith('netease:')) return 'netease';
     if (item.id.startsWith('qq:')) return 'qq';

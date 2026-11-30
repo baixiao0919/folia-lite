@@ -32,6 +32,7 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { resolveVisualizerBackgroundMode } from '@/stores/visualizerSettingsPersistence';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { PlayerState } from '@/types';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
@@ -47,6 +48,7 @@ type Props = {
     model: LiteModel;
     onOpenSubtitleSettings: () => void;
     onStartHud: () => void;
+    onOpenSleepTimer: () => void;
 };
 
 const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundActions => {
@@ -74,7 +76,7 @@ const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundAc
     } as VisualizerBackgroundActions;
 };
 
-export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud }: Props) {
+export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer }: Props) {
     const { t } = useTranslation();
     const translate = (key: string) => t(key) as string;
     const [stylePickerOpen, setStylePickerOpen] = useState(false);
@@ -87,6 +89,11 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [fixedPackage, setFixedPackage] = useState(
         model.state.fixedWakePackage || model.state.lastMusicPackage || '',
     );
+    const sleepEnabled = useSleepTimerStore(state => state.sleepTimerEnabled);
+    const sleepHours = useSleepTimerStore(state => state.sleepTimerHours);
+    const sleepMinutes = useSleepTimerStore(state => state.sleepTimerMinutes);
+    const toggleSleepTimer = useSleepTimerStore(state => state.handleToggleSleepTimer);
+    const setSleepMinutes = useSleepTimerStore(state => state.handleSetSleepTimerMinutes);
     const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
     const setFrameRate = useVisualizerSettingsStore(state => state.handleSetVisualizerFrameRate);
     const frameRateLimited = frameRate !== 'off';
@@ -285,6 +292,31 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                             setKeepScreenOn(value);
                         }}
                     />
+                </PanelRow>
+                <PanelRow
+                    label="睡眠定时"
+                    hint={sleepEnabled
+                        ? `${sleepHours > 0 ? `${sleepHours} 小时 ` : ''}${sleepMinutes} 分钟后暂停`
+                        : '到点自动暂停播放'}
+                >
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={onOpenSleepTimer}
+                            className="rounded-lg px-2 py-1 text-[11px] text-[color:var(--st-t2)] transition-colors hover:bg-[var(--st-fill)] hover:text-[color:var(--st-t1)]"
+                        >
+                            时长
+                        </button>
+                        <Toggle
+                            checked={sleepEnabled}
+                            onChange={value => {
+                                if (value && sleepHours === 0 && sleepMinutes === 0) {
+                                    setSleepMinutes(30);
+                                }
+                                toggleSleepTimer(value);
+                            }}
+                        />
+                    </div>
                 </PanelRow>
                 <PanelRow
                     label="固定唤醒平台"

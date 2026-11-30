@@ -12,9 +12,13 @@ import LiteApp from './app/LiteApp';
 // Folia-Lite 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），
 // 这里只装语言、全局样式和外壳；数据由 app/useLiteModel 从原生桥读。
 
-// Lite 自己注册的歌词来源名（原生六源）：原版匹配窗口的来源页签从这里取名字。
+// Lite 自己注册的歌词来源名：原版匹配窗口的来源页签从这里取名字。
 const translation = {
     ...zhCN,
+    options: {
+        ...(zhCN as any).options,
+        playerControlSlotAction_hud: 'HUD 投影',
+    },
     liteLyrics: {
         all: '全部',
         netease: '网易云音乐',

@@ -127,6 +127,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
         () => setSubtitleOpen(true),
         () => setLyricStyleOpen(true),
         () => setSleepOpen(true),
+        () => setHudActive(true),
     );
 
     // 点空白的行为分两种：胶囊展开着（或面板开着）时，这一下只用来收起；胶囊本来就收着，
@@ -231,6 +232,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
                     onToggle={() => setPanelOpen(open => !open)}
                     onOpenSubtitleSettings={() => setSubtitleOpen(true)}
                     onStartHud={() => setHudActive(true)}
+                    onOpenSleepTimer={() => setSleepOpen(true)}
                 />
             )}
             {subtitleOpen && !hudActive && (

@@ -45,11 +45,6 @@ object LyricRepo {
     private val previewSeq = AtomicInteger(1)
     private val previewResults = ConcurrentHashMap<Int, String>()
     private val previewCache = HashMap<String, String>()
-    // 会话里推来的三种来源是最高可信：匹配完成后才到的推送也要顶掉在线结果。
-    private val pushedSources = setOf("LyricInfo", "SuperLyric", "Lyricon")
-    private var sessionAttemptAt = 0L
-    private var sessionUpgradeInFlight = false
-    private var lastSessionSignature = ""
 
     fun start(context: Context) {
         appContext = context.applicationContext
@@ -62,12 +57,7 @@ object LyricRepo {
             } else {
                 currentTrack = track
                 if (track.key != matchedKey) {
-                    sessionAttemptAt = 0L
-                    sessionUpgradeInFlight = false
-                    lastSessionSignature = ""
                     matchAuto(track)
-                } else {
-                    upgradeToPushed(track)
                 }
             }
         }
@@ -106,13 +96,6 @@ object LyricRepo {
             status = "匹配中…"
             notifyListeners()
             pool.execute {
-                // 推送来的歌词永远先试，哪怕这首歌以前手动匹配过；没有推送再用手动那份。
-                val pushed = firstPushedDoc()
-                if (pushed != null) {
-                    manual = false
-                    setDoc(ctx, pushed, track.key, false, force = true)
-                    return@execute
-                }
                 val candidate = saved
                 val result = fetchCandidate(ctx, candidate)
                 if (result != null) {
@@ -136,13 +119,7 @@ object LyricRepo {
         revision++
         notifyListeners()
         pool.execute {
-            // 1. 会话里已经有歌词（LyricInfo / SuperLyric / Lyricon）就直接用；同一批里有逐字的优先。
-            val pushed = firstPushedDoc()
-            if (pushed != null) {
-                setDoc(ctx, pushed, track.key, false, force = true)
-                return@execute
-            }
-            // 2. 本地缓存：逐字的直接用；逐行的先留着，继续找有没有逐字的在线歌词。
+            // 1. 本地缓存：逐字的直接用；逐行的先留着，继续找有没有逐字的在线歌词。
             var fallback: LyricDoc? = null
             readCache(ctx, track.key)?.let { cached ->
                 if (cached.wordLevel) {
@@ -205,67 +182,6 @@ object LyricRepo {
         }
     }
 
-    /**
-     * 同一首歌里，在线歌词已经出来之后才收到推送（LyricInfo / SuperLyric / Lyricon）：
-     * 推送是最高可信，换成推送的那份——即使之前是手动匹配也一样。
-     * 同一批推送里逐字优先；推送源没变就不重复抓，每 1.5 秒最多试一次。
-     */
-    private fun upgradeToPushed(track: Track) {
-        val ctx = appContext ?: return
-        if (sessionUpgradeInFlight) return
-        val candidates = runCatching { SessionSource().candidates() }.getOrDefault(emptyList())
-        if (candidates.isEmpty()) return
-        val signature = candidates.joinToString("|") { "${it.id}:${it.extra.length}:${it.wordLevel}" }
-        if (signature == lastSessionSignature) return
-        val now = System.currentTimeMillis()
-        if (now - sessionAttemptAt < 1200) return
-        sessionAttemptAt = now
-        sessionUpgradeInFlight = true
-        pool.execute {
-            try {
-                var fallback: LyricDoc? = null
-                for (candidate in candidates) {
-                    val result = SessionSource().fetch(candidate) ?: continue
-                    if (result.lines.isEmpty()) continue
-                    if (result.wordLevel) {
-                        lastSessionSignature = signature
-                        manual = false
-                        setDoc(ctx, result, track.key, false, force = true)
-                        return@execute
-                    }
-                    if (fallback == null) fallback = result
-                }
-                val picked = fallback ?: return@execute
-                // 已经是逐字版本就不要被后到的逐行推送降级。
-                if (doc?.wordLevel == true) {
-                    lastSessionSignature = signature
-                    return@execute
-                }
-                lastSessionSignature = signature
-                manual = false
-                setDoc(ctx, picked, track.key, false, force = true)
-            } finally {
-                sessionUpgradeInFlight = false
-            }
-        }
-    }
-
-    /** 当前会话推送里最好的一份：逐字优先，全都没有逐字就用第一份能解析的。 */
-    private fun firstPushedDoc(): LyricDoc? {
-        val candidates = runCatching { SessionSource().candidates() }.getOrDefault(emptyList())
-        var fallback: LyricDoc? = null
-        for (candidate in candidates) {
-            val result = runCatching { SessionSource().fetch(candidate) }.getOrNull() ?: continue
-            if (result.lines.isEmpty()) continue
-            if (result.wordLevel) return result
-            if (fallback == null) fallback = result
-        }
-        return fallback
-    }
-
-    private fun isPushedSource(source: String?): Boolean =
-        source != null && pushedSources.any { source.contains(it, ignoreCase = true) }
-
     private fun candidateScore(candidate: LyricCandidate, track: Track): Int {
         val title = normalize(candidate.title)
         val needle = normalize(track.title)
@@ -292,7 +208,6 @@ object LyricRepo {
             candidate.id.startsWith("netease:") -> NeteaseSource().fetch(candidate)
             candidate.id.startsWith("qq:") -> QqSource().fetch(candidate)
             candidate.id.startsWith("kugou:") -> KugouSource().fetch(candidate)
-            candidate.id.startsWith("session:") -> SessionSource().fetch(candidate)
             else -> null
         }
     }.getOrNull()
@@ -302,11 +217,9 @@ object LyricRepo {
         result: LyricDoc,
         trackKey: String,
         manualMatch: Boolean,
-        force: Boolean = false,
     ) {
-        // 手动匹配是用户明确选的，不让自动结果覆盖；推送来的最高可信，也不让在线的晚到结果盖掉。
-        if (!force && !manualMatch && manual) return
-        if (!force && !manualMatch && isPushedSource(doc?.source)) return
+        // 手动匹配是用户明确选的，不让自动结果覆盖。
+        if (!manualMatch && manual) return
         doc = result
         manual = manualMatch
         matching = false

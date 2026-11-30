@@ -1,12 +1,10 @@
 package com.folialite.lyrics
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.regex.Pattern
 import kotlin.math.abs
 
 /**
- * 歌词解析：LRC / 逐字 LRC / LyricInfo / SuperLyric / Lyricon（JSON） / TTML。
+ * 歌词解析：LRC / 逐字 LRC / KRC / YRC / QRC / TTML。
  * 全部在原生侧完成，WebView 只拿到解析好的行。
  */
 object LyricParser {
@@ -156,49 +154,6 @@ object LyricParser {
         return normalize(withSides)
     }
 
-    /**
-     * 推送源（LyricInfo / SuperLyric / Lyricon）的 raw 格式不固定：可能是 JSON、TTML、增强 LRC、
-     * KRC、YRC 或 QRC。按原版 formatDetection 的思路统一识别后再解析。
-     */
-    fun parseAuto(raw: String): List<LyricLine> {
-        val text = raw.trim().removePrefix("\uFEFF")
-        if (text.isEmpty()) return emptyList()
-        if (text.startsWith("{") || text.startsWith("[")) {
-            val jsonLines = runCatching { parseJson(text) }.getOrDefault(emptyList())
-            if (jsonLines.isNotEmpty()) return jsonLines
-            val obj = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
-            val translation = firstString(obj, "translation", "trans", "tlyric", "transText")
-            val romanization = firstString(obj, "romanization", "roman", "roma", "tlyricRoman")
-            for (key in listOf("lyric", "lrc", "qrc", "yrc", "krc", "ttml", "content", "text", "data")) {
-                val value = obj.optString(key).takeIf { it.isNotBlank() } ?: continue
-                val nested = parseAuto(value)
-                if (nested.isNotEmpty()) return attachSides(nested, translation, romanization)
-            }
-            return emptyList()
-        }
-        if (text.contains("<tt") && text.contains("</tt")) return parseTtml(text)
-        if (Regex("(?m)^\\[\\d+,\\d+]").containsMatchIn(text)) {
-            if (text.contains('<')) return parseKrc(text)
-            if (text.contains('(')) return parseYrc(text)
-        }
-        if (text.contains("<") && Regex("<\\d{1,3}:\\d{1,2}").containsMatchIn(text)) {
-            return parseLrc(text)
-        }
-        return parseLrc(text)
-    }
-
-    private fun attachSides(lines: List<LyricLine>, translation: String?, romanization: String?): List<LyricLine> {
-        val trans = translation?.takeIf { it.isNotBlank() }?.let { parseAuto(it) }.orEmpty()
-        val romans = romanization?.takeIf { it.isNotBlank() }?.let { parseAuto(it) }.orEmpty()
-        if (trans.isEmpty() && romans.isEmpty()) return lines
-        return lines.map { line ->
-            line.copy(
-                translation = line.translation ?: trans.firstOrNull { abs(it.startMs - line.startMs) < 1000 }?.text,
-                romanization = line.romanization ?: romans.firstOrNull { abs(it.startMs - line.startMs) < 1000 }?.text,
-            )
-        }
-    }
-
     private fun stripWordTags(content: String): String =
         content.replace(Regex("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>"), "")
 
@@ -223,91 +178,6 @@ object LyricParser {
             else -> frac.padEnd(3, '0').take(3).toLong()
         }
         return m * 60_000 + s * 1000 + millis
-    }
-
-    /**
-     * LyricInfo / SuperLyric / Lyricon 三家给的 JSON 字段名各不相同，
-     * 这里按「时间 + 文本 + 可选逐字」的通用形状吃下来。
-     */
-    fun parseJson(raw: String, fallbackTitle: String = "", fallbackArtist: String = ""): List<LyricLine> {
-        val json = try {
-            JSONObject(raw)
-        } catch (_: Exception) {
-            try {
-                JSONObject("{\"lines\":$raw}")
-            } catch (_: Exception) {
-                return emptyList()
-            }
-        }
-        val title = json.optString("title", fallbackTitle)
-        val artist = json.optString("artist", fallbackArtist)
-        val array = firstArray(json) ?: return emptyList()
-        val lines = ArrayList<LyricLine>()
-        for (index in 0 until array.length()) {
-            val item = array.optJSONObject(index) ?: continue
-            val text = firstString(item, "text", "t", "content", "line", "lyric", "words") ?: ""
-            val start = firstLong(item, "startTime", "start", "s", "time", "from") ?: continue
-            val end = firstLong(item, "endTime", "end", "e", "to") ?: (start + 3500)
-            val wordsArray = item.optJSONArray("words")
-                ?: item.optJSONArray("w")
-                ?: item.optJSONArray("chars")
-            val words = ArrayList<LyricWord>()
-            if (wordsArray != null) {
-                for (wordIndex in 0 until wordsArray.length()) {
-                    val word = wordsArray.optJSONObject(wordIndex) ?: continue
-                    val wordText = firstString(word, "text", "t", "content", "char") ?: ""
-                    val wordStart = firstLong(word, "startTime", "start", "s", "time") ?: start
-                    val wordEnd = firstLong(word, "endTime", "end", "e") ?: (wordStart + 200)
-                    if (wordText.isNotEmpty()) words.add(LyricWord(wordText, wordStart, wordEnd))
-                }
-            }
-            val plain = text.ifBlank { words.joinToString("") { it.text } }
-            if (plain.isBlank()) continue
-            lines.add(
-                LyricLine(
-                    text = plain,
-                    startMs = start,
-                    endMs = maxOf(start + 200, end),
-                    translation = firstString(item, "translation", "tr", "translate"),
-                    romanization = firstString(item, "romanization", "ro", "roman", "pronunciation"),
-                    words = words,
-                ),
-            )
-        }
-        return normalize(lines)
-    }
-
-    private fun firstArray(json: JSONObject): JSONArray? {
-        for (key in listOf("lines", "lyrics", "lyric", "data", "sentences", "content")) {
-            json.optJSONArray(key)?.let { return it }
-            val nested = json.optJSONObject(key)
-            if (nested != null) {
-                for (inner in listOf("lines", "lyrics", "data", "sentences")) {
-                    nested.optJSONArray(inner)?.let { return it }
-                }
-            }
-        }
-        return null
-    }
-
-    private fun firstString(json: JSONObject, vararg keys: String): String? {
-        for (key in keys) {
-            if (json.has(key) && !json.isNull(key)) {
-                val value = json.optString(key, "")
-                if (value.isNotBlank()) return value
-            }
-        }
-        return null
-    }
-
-    private fun firstLong(json: JSONObject, vararg keys: String): Long? {
-        for (key in keys) {
-            if (json.has(key) && !json.isNull(key)) {
-                val value = json.optDouble(key, Double.NaN)
-                if (!value.isNaN()) return value.toLong()
-            }
-        }
-        return null
     }
 
     fun normalize(lines: List<LyricLine>): List<LyricLine> {

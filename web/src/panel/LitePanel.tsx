@@ -26,9 +26,11 @@ type Props = {
     onOpenSubtitleSettings: () => void;
     /** 「设置」页里的 HUD 投影入口。 */
     onStartHud: () => void;
+    /** 「设置」页里的睡眠定时完整设置入口。 */
+    onOpenSleepTimer: () => void;
 };
 
-export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud }: Props) {
+export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer }: Props) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<LitePanelTab>('cover');
     const isCover = tab === 'cover';
@@ -94,6 +96,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                         model={model}
                         onOpenSubtitleSettings={onOpenSubtitleSettings}
                         onStartHud={onStartHud}
+                        onOpenSleepTimer={onOpenSleepTimer}
                     />
                 )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
