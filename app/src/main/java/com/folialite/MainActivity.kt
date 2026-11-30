@@ -2,10 +2,12 @@ package com.folialite
 
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,6 +20,7 @@ import androidx.webkit.WebViewClientCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -47,7 +50,23 @@ class MainActivity : AppCompatActivity() {
             settings.useWideViewPort = true
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams,
+                ): Boolean {
+                    fileChooserCallback?.onReceiveValue(null)
+                    fileChooserCallback = filePathCallback
+                    return try {
+                        startActivityForResult(fileChooserParams.createIntent(), FILE_CHOOSER_REQUEST)
+                        true
+                    } catch (_: Exception) {
+                        fileChooserCallback = null
+                        false
+                    }
+                }
+            }
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(
                     view: WebView,
@@ -78,6 +97,15 @@ class MainActivity : AppCompatActivity() {
             web.onPause()
         }
         super.onPause()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FILE_CHOOSER_REQUEST) return
+        val callback = fileChooserCallback ?: return
+        fileChooserCallback = null
+        callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
     }
 
     override fun onDestroy() {
@@ -135,5 +163,9 @@ class MainActivity : AppCompatActivity() {
         }
         // 两层一起设/清：Window 标志控制整窗，WebView 自己的 keepScreenOn 防止某些 ROM 只看 View 的标志。
         if (::web.isInitialized) web.setKeepScreenOn(enabled)
+    }
+
+    companion object {
+        private const val FILE_CHOOSER_REQUEST = 4104
     }
 }
