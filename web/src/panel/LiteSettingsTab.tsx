@@ -37,6 +37,7 @@ import { PlayerState } from '@/types';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
+import { createSafeObjectUrl } from '@/utils/blobGuards';
 import { clearLyricCache, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
 import LiteFontSettings from './LiteFontSettings';
 import type { LiteModel } from '../app/useLiteModel';
@@ -198,11 +199,27 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         ...settings,
         handleImportCustomCappellaAvatar: async (files: File[]) => {
             const result = await rawSettings.handleImportCustomCappellaAvatar(files);
-            if (result.ok) rawSettings.handleSetCappellaTuning({ avatarSource: 'custom' });
+            if (result.ok) {
+                // 不等 React effect：立刻把 IndexedDB 里的文件换成 object URL，预览槽位马上有图。
+                const pack = useVisualizerAssetStore.getState().storedCappellaAvatarPack;
+                const images = pack.length
+                    ? pack.flatMap(image => {
+                        const url = createSafeObjectUrl(image.blob);
+                        return url ? [{ id: image.id, name: image.name, url }] : [];
+                    })
+                    : files.flatMap((file, index) => {
+                        const url = createSafeObjectUrl(file);
+                        return url ? [{ id: `local-${Date.now()}-${index}`, name: file.name, url }] : [];
+                    });
+                useVisualizerAssetStore.getState().setCappellaCustomAvatarImages(images);
+                useVisualizerAssetStore.getState().setIsLoadingCappellaCustomAvatarPack(false);
+                rawSettings.handleSetCappellaTuning({ avatarSource: 'custom' });
+            }
             return result;
         },
         handleClearCustomCappellaAvatar: async () => {
             await rawSettings.handleClearCustomCappellaAvatar();
+            useVisualizerAssetStore.getState().setCappellaCustomAvatarImages([]);
             rawSettings.handleSetCappellaTuning({ avatarSource: 'builtin' });
         },
     } as VisualizerTuningSettings;
