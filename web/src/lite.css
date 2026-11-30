@@ -84,6 +84,26 @@ body {
     padding: 12px;
 }
 
+/* 悬浮窗只留可视化舞台：不要背景层、视频层和任何整页阴影/遮罩，否则叠在其他应用上会发灰。 */
+.lite-overlay-stage {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.lite-overlay-stage::before,
+.lite-overlay-stage::after {
+    display: none !important;
+}
+.lite-overlay-stage [data-visualizer-background],
+.lite-overlay-stage video,
+.lite-overlay-stage [class*='vignette'],
+.lite-overlay-stage [class*='Vignette'] {
+    display: none !important;
+}
+.lite-overlay-stage * {
+    box-shadow: none !important;
+}
+
+
 /* 匹配窗口右栏只留歌词预览：大封面、歌名/歌手/专辑不再占地方，预览铺满整栏。 */
 .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) > div:first-child {
     display: none !important;

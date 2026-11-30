@@ -54,4 +54,19 @@ object Prefs {
     var fixedWakePackage: String?
         get() = sp.getString("fixed_wake_package", null)
         set(value) = sp.edit().putString("fixed_wake_package", value).apply()
+
+    /** 悬浮窗：只显示可视化舞台，触摸穿透。 */
+    var overlayEnabled: Boolean
+        get() = sp.getBoolean("overlay_enabled", false)
+        set(value) = sp.edit().putBoolean("overlay_enabled", value).apply()
+
+    /** 关：只在桌面显示；开：所有应用都显示（本应用前台仍隐藏）。 */
+    var overlayAllApps: Boolean
+        get() = sp.getBoolean("overlay_all_apps", false)
+        set(value) = sp.edit().putBoolean("overlay_all_apps", value).apply()
+
+    /** 整层透明度 0.1–1。 */
+    var overlayOpacity: Float
+        get() = sp.getFloat("overlay_opacity", 1f)
+        set(value) = sp.edit().putFloat("overlay_opacity", value.coerceIn(0.1f, 1f)).apply()
 }

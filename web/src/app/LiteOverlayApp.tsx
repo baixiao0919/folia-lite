@@ -1,0 +1,117 @@
+import { useEffect, useMemo } from 'react';
+import type { CSSProperties } from 'react';
+import { motionValue, useMotionValue } from 'framer-motion';
+import { useShallow } from 'zustand/react/shallow';
+import VisualizerRenderer from '@/components/visualizer/VisualizerRenderer';
+import { PlayerBottomBarLayoutContext } from '@/components/floating-player/PlayerBottomBarLayoutContext';
+import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
+import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunings';
+import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
+import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
+import { useLiteModel } from './useLiteModel';
+import { useFoliaSync } from './useFoliaSync';
+import { useLiteAssets } from './useLiteAssets';
+import type { Line } from '@/types';
+
+const NO_LINES: Line[] = [];
+
+// src/app/LiteOverlayApp.tsx
+// 悬浮窗里只跑可视化舞台：没有返回键、歌名、封面、胶囊、面板。窗口本身由原生
+// OverlayService 负责，页面只是把 Folia 的舞台按当前设置铺满；背景层由 CSS 隐藏，
+// 保证整页透明、没有灰色遮罩。
+export default function LiteOverlayApp() {
+    const model = useLiteModel();
+    useLiteAssets();
+    useFoliaSync(model, 'player');
+
+    const mode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const visualizerTunings = useVisualizerTunings();
+    const background = useVisualizerBackgroundConfig();
+    const typography = useTypographySettingsStore(useShallow(state => ({
+        lyricsFontScale: state.lyricsFontScale,
+        subtitleFontScale: state.subtitleFontScale,
+        subtitleOverlayLayout: state.subtitleOverlayLayout,
+        subtitleOverlayOpacity: state.subtitleOverlayOpacity,
+        subtitleOverlayBackground: state.subtitleOverlayBackground,
+        subtitleContentMode: state.subtitleContentMode,
+        hideTranslationSubtitle: state.hidePlayerTranslationSubtitle,
+        subtitleUpcomingLyricsBlur: state.subtitleUpcomingLyricsBlur,
+    })));
+
+    const currentTime = model.lyricTime;
+    const audioPower = useMotionValue(0);
+    const zero = useMemo(() => motionValue(0), []);
+    const spectrum = useMemo(() => motionValue(new Uint8Array(0)), []);
+    const audioBands = useMemo(
+        () => ({ bass: zero, lowMid: zero, mid: zero, vocal: zero, treble: zero, spectrum }),
+        [zero, spectrum],
+    );
+
+    const themeStyle = useMemo<CSSProperties>(() => ({
+        '--bg-color': model.theme.backgroundColor,
+        '--text-primary': model.theme.primaryColor,
+        '--text-secondary': model.theme.secondaryColor,
+        '--text-accent': model.theme.accentColor,
+        '--text-on-accent': resolveTextOnAccent(model.theme.accentColor, model.theme.backgroundColor, model.theme.primaryColor),
+    }) as CSSProperties, [model.theme]);
+
+    // WebView 默认白底；舞台页必须整页透明，否则悬浮窗会发灰。
+    useEffect(() => {
+        const html = document.documentElement;
+        const body = document.body;
+        const prevHtml = html.style.background;
+        const prevBody = body.style.background;
+        html.style.background = 'transparent';
+        body.style.background = 'transparent';
+        return () => {
+            html.style.background = prevHtml;
+            body.style.background = prevBody;
+        };
+    }, []);
+
+    return (
+        <div
+            className="lite-overlay-stage fixed inset-0 overflow-hidden"
+            style={{ ...themeStyle, backgroundColor: 'transparent', color: 'var(--text-primary)' }}
+        >
+            <PlayerBottomBarLayoutContext.Provider value>
+                <VisualizerRenderer
+                    mode={mode}
+                    animateStyleSwitch
+                    visualizerTunings={visualizerTunings}
+                    background={background}
+                    currentTime={currentTime}
+                    duration={model.duration}
+                    currentLineIndex={model.currentLineIndex}
+                    lines={model.lines.length ? model.lines : NO_LINES}
+                    theme={model.theme}
+                    isDaylight={false}
+                    audioPower={audioPower}
+                    audioBands={audioBands}
+                    songTitle={model.song?.name}
+                    songArtist={model.song?.artists?.[0]?.name}
+                    songAlbum={model.song?.album?.name}
+                    coverUrl={model.coverUrl}
+                    showText
+                    seed={model.song?.id ?? 'folia-lite'}
+                    paused={model.playerState !== 'PLAYING'}
+                    lyricsFontScale={typography.lyricsFontScale}
+                    subtitleFontScale={typography.subtitleFontScale}
+                    subtitleOverlayLayout={typography.subtitleOverlayLayout}
+                    subtitleOverlayOpacity={typography.subtitleOverlayOpacity}
+                    subtitleOverlayBackground={typography.subtitleOverlayBackground}
+                    hideTranslationSubtitle={typography.hideTranslationSubtitle}
+                    showSubtitleTranslation={!typography.hideTranslationSubtitle}
+                    subtitleContentMode={typography.subtitleContentMode}
+                    subtitleUpcomingLyricsBlur={typography.subtitleUpcomingLyricsBlur}
+                    isPlayerChromeHidden
+                    isPanelOpen={false}
+                    alwaysShowBackButton={false}
+                    onBack={undefined}
+                    onLyricLineSeek={undefined}
+                />
+            </PlayerBottomBarLayoutContext.Provider>
+        </div>
+    );
+}

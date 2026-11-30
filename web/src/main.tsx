@@ -7,6 +7,7 @@ import './tw.css';
 import '@/components/modal/settings/kit/kit.css';
 import './lite.css';
 import LiteApp from './app/LiteApp';
+import LiteOverlayApp from './app/LiteOverlayApp';
 
 // src/main.tsx
 // Folia-Lite 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），
@@ -36,4 +37,5 @@ i18n.use(initReactI18next).init({
 });
 
 const root = createRoot(document.getElementById('root')!);
-root.render(<LiteApp />);
+const overlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
+root.render(overlayMode ? <LiteOverlayApp /> : <LiteApp />);

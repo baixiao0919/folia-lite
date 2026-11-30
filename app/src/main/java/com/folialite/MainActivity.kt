@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import com.folialite.overlay.OverlayService
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
@@ -84,6 +85,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        OverlayService.setAppForeground(true)
+        if (Prefs.overlayEnabled && Settings.canDrawOverlays(this)) OverlayService.start(this)
         applyKeepScreenOn()
         if (::web.isInitialized) {
             web.onResume()
@@ -93,6 +96,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        OverlayService.setAppForeground(false)
+        if (Prefs.overlayEnabled) OverlayService.reload(this)
         if (::web.isInitialized) {
             web.onPause()
         }
@@ -128,6 +133,27 @@ class MainActivity : AppCompatActivity() {
     fun openNotificationAccess() {
         runCatching {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    fun openOverlayPermission() {
+        runCatching {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+        }
+    }
+
+    fun openUsageAccess() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }.onFailure {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }

@@ -476,6 +476,8 @@ object LyricRepo {
         return lines
     }
 
+    fun hasLyrics(): Boolean = doc?.lines?.isNotEmpty() == true
+
     fun docJson(): String {
         val currentDoc = doc
         return JSONObject().apply {

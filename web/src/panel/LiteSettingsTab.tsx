@@ -37,7 +37,7 @@ import { PlayerState } from '@/types';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
-import { setFixedWakePlatform, setKeepScreenOn } from '../bridge';
+import { openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteSettingsTab.tsx
@@ -94,6 +94,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const sleepMinutes = useSleepTimerStore(state => state.sleepTimerMinutes);
     const toggleSleepTimer = useSleepTimerStore(state => state.handleToggleSleepTimer);
     const setSleepMinutes = useSleepTimerStore(state => state.handleSetSleepTimerMinutes);
+    const [overlayEnabled, setOverlayEnabled] = useState(Boolean(model.state.overlayEnabled));
+    const [overlayAllApps, setOverlayAllApps] = useState(Boolean(model.state.overlayAllApps));
+    const [overlayOpacity, setOverlayOpacityState] = useState(model.state.overlayOpacity ?? 1);
     const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
     const setFrameRate = useVisualizerSettingsStore(state => state.handleSetVisualizerFrameRate);
     const frameRateLimited = frameRate !== 'off';
@@ -107,6 +110,19 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setFixedWake(Boolean(model.state.fixedWakeEnabled));
     }, [model.state.fixedWakeEnabled]);
+    useEffect(() => {
+        setOverlayEnabled(Boolean(model.state.overlayEnabled));
+        setOverlayAllApps(Boolean(model.state.overlayAllApps));
+        setOverlayOpacityState(model.state.overlayOpacity ?? 1);
+    }, [model.state.overlayEnabled, model.state.overlayAllApps, model.state.overlayOpacity]);
+
+    const applyOverlay = (enabled: boolean, allApps: boolean, opacity: number) => {
+        setOverlayEnabled(enabled);
+        setOverlayAllApps(allApps);
+        setOverlayOpacityState(opacity);
+        // 缺悬浮窗权限时原生会自己打开授权页，这里不再重复拉一次。
+        setOverlay(enabled, allApps, opacity);
+    };
     // 新平台是轮询自动加进来的；当前选中的平台不在列表里（或还没选）时，回退到最近播放的。
     useEffect(() => {
         if (fixedPackage && knownApps.some(app => app.package === fixedPackage)) return;
@@ -318,6 +334,69 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         />
                     </div>
                 </PanelRow>
+                <PanelRow
+                    label="悬浮窗"
+                    hint={overlayEnabled
+                        ? '只显示可视化舞台 · 触摸穿透'
+                        : '在其他应用上叠加当前歌词舞台'}
+                >
+                    <Toggle
+                        checked={overlayEnabled}
+                        onChange={value => applyOverlay(value, overlayAllApps, overlayOpacity)}
+                    />
+                </PanelRow>
+                {overlayEnabled && (
+                    <>
+                        {!model.state.overlayPermission && (
+                            <div className="mb-1 flex items-center justify-between rounded-xl bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">
+                                <span>需要「显示在其他应用上层」权限</span>
+                                <button
+                                    type="button"
+                                    className="rounded-lg px-2 py-1 text-[color:var(--st-t1)] hover:bg-black/10"
+                                    onClick={() => openPermission('overlay')}
+                                >
+                                    去授权
+                                </button>
+                            </div>
+                        )}
+                        <PanelRow
+                            label="在所有应用上显示"
+                            hint={overlayAllApps ? '所有应用；本应用前台时仍隐藏' : '只在桌面显示'}
+                        >
+                            <Toggle
+                                checked={overlayAllApps}
+                                onChange={value => applyOverlay(true, value, overlayOpacity)}
+                            />
+                        </PanelRow>
+                        {!overlayAllApps && !model.state.overlayUsageAccess && (
+                            <div className="mb-1 flex items-center justify-between rounded-xl bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">
+                                <span>仅桌面显示需要「使用情况访问」权限</span>
+                                <button
+                                    type="button"
+                                    className="rounded-lg px-2 py-1 text-[color:var(--st-t1)] hover:bg-black/10"
+                                    onClick={() => openPermission('usage')}
+                                >
+                                    去授权
+                                </button>
+                            </div>
+                        )}
+                        <PanelRow label="悬浮窗透明度" hint={`${Math.round(overlayOpacity * 100)}%`}>
+                            <div className="w-[150px]">
+                                <Slider
+                                    value={overlayOpacity}
+                                    min={0.1}
+                                    max={1}
+                                    step={0.01}
+                                    onChange={value => {
+                                        setOverlayOpacityState(value);
+                                        setOverlayOpacity(value);
+                                    }}
+                                    format={value => `${Math.round(value * 100)}%`}
+                                />
+                            </div>
+                        </PanelRow>
+                    </>
+                )}
                 <PanelRow
                     label="固定唤醒平台"
                     hint={fixedWake ? '只唤醒下面选中的音乐 App' : '关：沿用最近播放的平台'}

@@ -1,0 +1,283 @@
+package com.folialite.overlay
+
+import android.animation.ValueAnimator
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import com.folialite.MainActivity
+import com.folialite.Prefs
+import com.folialite.R
+import com.folialite.lyrics.LyricRepo
+import com.folialite.media.MediaRepo
+
+/**
+ * 全屏透明悬浮窗：Kotlin 管窗口/生命周期/淡入淡出，里面只放一个加载「可视化舞台」的 WebView。
+ * 舞台页自己不含返回键、歌名、封面、胶囊、面板；窗口触摸穿透。
+ */
+class OverlayService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var windowManager: WindowManager
+    private var webView: WebView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var animator: ValueAnimator? = null
+    private var visible = false
+    private var hideAt = 0L
+    private var appForeground = false
+    private val tick = object : Runnable {
+        override fun run() {
+            updateVisibility()
+            handler.postDelayed(this, 900)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        running = true
+        appForeground = appForegroundState
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        createChannel()
+        startForegroundCompat()
+        createWebView()
+        MediaRepo.addListener(trackListener)
+        LyricRepo.addListener(trackListener)
+        handler.post(tick)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_RELOAD) {
+            webView?.reload()
+        }
+        updateVisibility()
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        MediaRepo.removeListener(trackListener)
+        LyricRepo.removeListener(trackListener)
+        animator?.cancel()
+        webView?.let {
+            runCatching { windowManager.removeView(it) }
+            it.destroy()
+        }
+        webView = null
+        running = false
+        instance = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    private val trackListener = { updateVisibility() }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "悬浮窗", NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
+            )
+        }
+    }
+
+    private fun startForegroundCompat() {
+        val intent = Intent(this, MainActivity::class.java)
+        val pending = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Folia-Lite 悬浮窗")
+            .setContentText("只显示可视化舞台，触摸穿透")
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createWebView() {
+        val view = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.allowContentAccess = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadWithOverviewMode = false
+            settings.useWideViewPort = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                ): android.webkit.WebResourceResponse? =
+                    assetLoader.shouldInterceptRequest(request.url)
+                        ?: super.shouldInterceptRequest(view, request)
+            }
+            addJavascriptInterface(OverlayBridge(this@OverlayService), "FoliaNative")
+            alpha = 0f
+            visibility = View.INVISIBLE
+            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=overlay&mode=overlay")
+        }
+        val layout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
+        webView = view
+        params = layout
+        runCatching { windowManager.addView(view, layout) }
+    }
+
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
+
+    private fun baseShouldShow(): Boolean {
+        if (!Prefs.overlayEnabled || !Settings.canDrawOverlays(this) || appForeground) return false
+        if (MediaRepo.current == null) return false
+        if (!Prefs.overlayAllApps) {
+            if (!ForegroundApps.hasUsageAccess(this)) return false
+            val pkg = ForegroundApps.currentPackage(this) ?: return false
+            if (!ForegroundApps.isLauncher(this, pkg)) return false
+        }
+        return true
+    }
+
+    private fun updateVisibility() {
+        val base = baseShouldShow()
+        if (!base) {
+            hideAt = 0L
+            setVisible(false)
+            return
+        }
+        if (LyricRepo.hasLyrics()) {
+            hideAt = 0L
+            setVisible(true)
+            return
+        }
+        if (!visible) return
+        if (hideAt == 0L) hideAt = System.currentTimeMillis() + 5000L
+        if (System.currentTimeMillis() >= hideAt) {
+            hideAt = 0L
+            setVisible(false)
+        }
+    }
+
+    private fun setVisible(show: Boolean) {
+        val view = webView ?: return
+        if (show == visible) return
+        visible = show
+        animator?.cancel()
+        val target = if (show) Prefs.overlayOpacity else 0f
+        if (show) {
+            view.visibility = View.VISIBLE
+            runCatching { view.onResume() }
+        }
+        animator = ValueAnimator.ofFloat(view.alpha, target).apply {
+            duration = 300L
+            addUpdateListener { view.alpha = it.animatedValue as Float }
+            doOnEnd { if (!visible) { view.visibility = View.INVISIBLE; runCatching { view.onPause() } } }
+            start()
+        }
+    }
+
+    private inline fun ValueAnimator.doOnEnd(crossinline action: () -> Unit) {
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) = action()
+        })
+    }
+
+    companion object {
+        const val ACTION_STOP = "com.folialite.overlay.STOP"
+        const val ACTION_RELOAD = "com.folialite.overlay.RELOAD"
+        private const val CHANNEL = "folia_lite_overlay"
+        private const val NOTIFICATION_ID = 1001
+
+        @Volatile var running = false
+            private set
+        @Volatile private var appForegroundState = false
+        private var instance: OverlayService? = null
+
+        fun setAppForeground(foreground: Boolean) {
+            appForegroundState = foreground
+            instance?.let {
+                it.appForeground = foreground
+                it.updateVisibility()
+            }
+        }
+
+        fun start(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, OverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, OverlayService::class.java))
+        }
+
+        fun reload(context: Context) {
+            if (instance == null) return
+            context.startService(Intent(context, OverlayService::class.java).setAction(ACTION_RELOAD))
+        }
+
+        fun refreshOpacity() {
+            instance?.let {
+                if (it.visible) it.webView?.alpha = Prefs.overlayOpacity
+            }
+        }
+    }
+}

@@ -26,6 +26,12 @@ export type StateData = {
     latestVersion?: string;
     updateUrl?: string;
     updateError?: string;
+    overlayEnabled?: boolean;
+    overlayAllApps?: boolean;
+    overlayOpacity?: number;
+    overlayRunning?: boolean;
+    overlayPermission?: boolean;
+    overlayUsageAccess?: boolean;
     version: string;
     lyricRev: number;
     lyricStatus: string;
@@ -52,6 +58,8 @@ type NativeBridge = {
     setKeepScreenOn?: (enabled: boolean) => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
+    setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
+    setOverlayOpacity?: (opacity: number) => void;
     copyText?: (text: string) => void;
     resumeSystemPlayback?: () => boolean;
     setHudMode?: (enabled: boolean) => void;
@@ -107,7 +115,13 @@ const demoState: StateData = {
     latestVersion: '',
     updateUrl: '',
     updateError: '',
-    version: '1.0.2',
+    overlayEnabled: false,
+    overlayAllApps: false,
+    overlayOpacity: 1,
+    overlayRunning: false,
+    overlayPermission: false,
+    overlayUsageAccess: false,
+    version: '1.0.3',
     lyricRev: 1,
     lyricStatus: '演示歌词',
     manual: false,
@@ -169,6 +183,23 @@ export function checkForUpdate(force = false): boolean {
         return Boolean(bridge?.checkUpdate?.(force));
     } catch (_) {
         return false;
+    }
+}
+
+/** 悬浮窗：只显示可视化舞台。返回 false 表示还缺悬浮窗权限。 */
+export function setOverlay(enabled: boolean, allApps: boolean, opacity: number): boolean {
+    try {
+        return Boolean(bridge?.setOverlay?.(enabled, allApps, opacity));
+    } catch (_) {
+        return false;
+    }
+}
+
+export function setOverlayOpacity(opacity: number) {
+    try {
+        bridge?.setOverlayOpacity?.(opacity);
+    } catch (_) {
+        // ignore
     }
 }
 

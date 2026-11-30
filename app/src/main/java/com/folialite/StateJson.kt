@@ -1,9 +1,12 @@
 package com.folialite
 
 import android.content.Context
+import android.provider.Settings
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
 import com.folialite.media.Track
+import com.folialite.overlay.ForegroundApps
+import com.folialite.overlay.OverlayService
 import org.json.JSONObject
 
 /** 主界面拉取的一份状态 JSON（原生不往页面塞）。 */
@@ -32,6 +35,12 @@ object StateJson {
             put("lastMusicPackage", Prefs.lastMusicPackage ?: "")
             put("fixedWakeEnabled", Prefs.fixedWakeEnabled)
             put("fixedWakePackage", Prefs.fixedWakePackage ?: "")
+            put("overlayEnabled", Prefs.overlayEnabled)
+            put("overlayAllApps", Prefs.overlayAllApps)
+            put("overlayOpacity", Prefs.overlayOpacity)
+            put("overlayRunning", OverlayService.running)
+            put("overlayPermission", Settings.canDrawOverlays(context))
+            put("overlayUsageAccess", ForegroundApps.hasUsageAccess(context))
             put("version", BuildConfig.VERSION_NAME)
             put("updateChecking", UpdateChecker.checking)
             put("updateAvailable", UpdateChecker.updateAvailable())

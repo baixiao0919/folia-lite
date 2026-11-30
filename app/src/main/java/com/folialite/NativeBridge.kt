@@ -5,9 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
+import com.folialite.overlay.OverlayService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -57,6 +59,29 @@ class NativeBridge(private val activity: MainActivity) {
     fun checkUpdate(force: Boolean): Boolean = UpdateChecker.check(force)
 
     @JavascriptInterface
+    fun setOverlay(enabled: Boolean, allApps: Boolean, opacity: Float): Boolean {
+        Prefs.overlayEnabled = enabled
+        Prefs.overlayAllApps = allApps
+        Prefs.overlayOpacity = opacity
+        if (!enabled) {
+            OverlayService.stop(activity)
+            return true
+        }
+        if (!Settings.canDrawOverlays(activity)) {
+            activity.openOverlayPermission()
+            return false
+        }
+        OverlayService.start(activity)
+        return true
+    }
+
+    @JavascriptInterface
+    fun setOverlayOpacity(opacity: Float) {
+        Prefs.overlayOpacity = opacity
+        OverlayService.refreshOpacity()
+    }
+
+    @JavascriptInterface
     fun copyText(text: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText("Folia-Lite", text))
@@ -74,6 +99,8 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun openPermission(kind: String) {
         if (kind == "notification") activity.openNotificationAccess()
+        if (kind == "overlay") activity.openOverlayPermission()
+        if (kind == "usage") activity.openUsageAccess()
     }
 
     @JavascriptInterface

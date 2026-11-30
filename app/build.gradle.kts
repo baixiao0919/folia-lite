@@ -20,8 +20,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 本地默认；CI 用 -PversionName=... -PversionCode=... 从 release tag 注入。
-        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 3
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.0.2"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 4
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0.3"
         buildConfigField(
             "String",
             "UPDATE_REPO",
