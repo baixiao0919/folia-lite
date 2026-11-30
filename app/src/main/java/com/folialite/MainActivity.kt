@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
             window.attributes = attrs
             if (enabled) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (::web.isInitialized) web.setKeepScreenOn(true)
             } else {
                 applyKeepScreenOn()
             }
@@ -126,10 +127,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyKeepScreenOn() {
-        if (Prefs.keepScreenOn) {
+        val enabled = Prefs.keepScreenOn
+        if (enabled) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+        // 两层一起设/清：Window 标志控制整窗，WebView 自己的 keepScreenOn 防止某些 ROM 只看 View 的标志。
+        if (::web.isInitialized) web.setKeepScreenOn(enabled)
     }
 }
