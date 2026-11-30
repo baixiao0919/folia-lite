@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiteTheme } from './useLiteTheme';
 import { useMotionValue, type MotionValue } from 'framer-motion';
 import { PlayerState, type Line, type LyricData, type SongResult, type Theme } from '@/types';
-import { DEFAULT_THEME } from '@/services/baseThemes';
 import { findLatestActiveLineIndex } from '@/utils/appPlaybackHelpers';
 import {
     beginStatusLoading,
@@ -232,6 +232,8 @@ export function useLiteModel(): LiteModel {
         return () => cancelAnimationFrame(frame);
     }, [currentTime, lyricTime]);
 
+    const themeController = useLiteTheme(song, state.track?.cover ?? null);
+
     return {
         state,
         nativeLyric,
@@ -244,7 +246,8 @@ export function useLiteModel(): LiteModel {
         currentTime,
         lyricTime,
         duration,
-        theme: DEFAULT_THEME,
+        theme: themeController.theme,
+        themeController,
         coverUrl: state.track?.cover ?? null,
         title: state.track?.title ?? '',
         artist: state.track?.artist ?? '',

@@ -15,6 +15,7 @@ import { useLiteAssets } from './useLiteAssets';
 import LitePermissionGate from './LitePermissionGate';
 import LiteStatusToast from './LiteStatusToast';
 import LiteUpdateDialog from './LiteUpdateDialog';
+import ThemeQuickEditorHost from '@/components/panelTab/ThemeQuickEditor';
 import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
 
@@ -182,6 +183,10 @@ export default function LiteApp() {
                     onIgnore={ignoreCurrentUpdate}
                 />
             )}
+            <ThemeQuickEditorHost
+                onSaveAiTheme={model.themeController.saveAiTheme}
+                onSaveCustomTheme={model.themeController.saveCustomTheme}
+            />
             <LiteStatusToast />
         </div>
     );

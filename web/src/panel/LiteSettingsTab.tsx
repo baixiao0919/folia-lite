@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlignJustify, Captions, Check, Projector, Trash2 } from 'lucide-react';
+import { AlignJustify, Captions, Check, Projector, Trash2, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -38,6 +38,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { clearLyricCache, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity } from '../bridge';
+import LiteFontSettings from './LiteFontSettings';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteSettingsTab.tsx
@@ -97,6 +98,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [overlayEnabled, setOverlayEnabled] = useState(Boolean(model.state.overlayEnabled));
     const [overlayAllApps, setOverlayAllApps] = useState(Boolean(model.state.overlayAllApps));
     const [overlayOpacity, setOverlayOpacityState] = useState(model.state.overlayOpacity ?? 1);
+    const [fontOpen, setFontOpen] = useState(false);
+    const lyricsFontStyle = useTypographySettingsStore(state => state.lyricsFontStyle);
+    const lyricsCustomFont = useTypographySettingsStore(state => state.lyricsCustomFont);
     const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
     const setFrameRate = useVisualizerSettingsStore(state => state.handleSetVisualizerFrameRate);
     const frameRateLimited = frameRate !== 'off';
@@ -474,6 +478,11 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         <Trash2 size={15} />
                     </PanelIconButton>
                 </PanelRow>
+                <PanelRow label="歌词字体" hint={lyricsCustomFont?.label || lyricsCustomFont?.family || (lyricsFontStyle === 'serif' ? '衬线' : lyricsFontStyle === 'mono' ? '等宽' : '无衬线')}>
+                    <PanelIconButton label="选择歌词字体" onClick={() => setFontOpen(true)}>
+                        <Type size={15} />
+                    </PanelIconButton>
+                </PanelRow>
                 <PanelRow label="歌词字号">
                     <div className="w-[150px]">
                         <Slider
@@ -486,6 +495,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         />
                     </div>
                 </PanelRow>
+                {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
             </div>
         </div>
     );

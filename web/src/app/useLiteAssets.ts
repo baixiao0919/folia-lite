@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { getMonetBackgroundImage } from '@/services/monetBackgroundImage';
 import { getMonetPortraitImage } from '@/services/monetPortraitImage';
+import { restoreUploadedLyricsFont } from '@/services/customLyricsFont';
+import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
 
@@ -14,6 +16,13 @@ const { getState } = useVisualizerAssetStore;
 export function useLiteAssets() {
     const storedMonetBackground = useVisualizerAssetStore(state => state.storedMonetBackgroundImage);
     const storedMonetPortrait = useVisualizerAssetStore(state => state.storedMonetPortraitImage);
+    const customFont = useTypographySettingsStore(state => state.lyricsCustomFont);
+
+    // 原版 App 会在启动时恢复上传的字体；Lite 自己补上，否则悬浮窗/刷新后字体文件没注册。
+    useEffect(() => {
+        if (customFont?.source !== 'uploaded' || !customFont.fontId) return;
+        void restoreUploadedLyricsFont(customFont.fontId).catch(() => {});
+    }, [customFont?.fontId, customFont?.source]);
 
     useEffect(() => {
         let cancelled = false;
