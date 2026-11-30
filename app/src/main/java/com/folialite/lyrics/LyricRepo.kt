@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
  * 手动匹配的结果按歌曲记住；解析与缓存都在原生侧。
  */
 object LyricRepo {
+    private const val MAX_CACHE_BYTES = 2L * 1024 * 1024 * 1024
     private val pool = Executors.newFixedThreadPool(3)
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private var appContext: Context? = null
@@ -507,9 +508,11 @@ object LyricRepo {
                 put("source", result.source)
                 put("title", result.title)
                 put("artist", result.artist)
+                put("hits", 0)
                 put("lines", linesToJson(result.lines))
             }
             cacheFile(track).writeText(json.toString())
+            evictCacheIfNeeded()
         }
     }
 
@@ -522,6 +525,10 @@ object LyricRepo {
             file.delete()
             return null
         }
+        // 每次命中加一次使用次数，淘汰时先扔次数最少的。
+        json.put("hits", json.optInt("hits", 0) + 1)
+        file.writeText(json.toString())
+        evictCacheIfNeeded()
         LyricDoc(
             json.optString("source"),
             json.optString("title"),
@@ -529,6 +536,24 @@ object LyricRepo {
             linesFromJson(json.optJSONArray("lines")),
         )
     }.getOrNull()
+
+    /** 缓存上限 2 GB；超过后按 hits 从小到大删，hits 相同先删最旧的。 */
+    private fun evictCacheIfNeeded() {
+        val files = cacheDir().listFiles()?.filter { it.isFile } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_CACHE_BYTES) return
+        val ranked = files.map { file ->
+            val hits = runCatching {
+                JSONObject(file.readText()).optInt("hits", 0)
+            }.getOrDefault(0)
+            Triple(file, hits, file.lastModified())
+        }.sortedWith(compareBy<Triple<File, Int, Long>> { it.second }.thenBy { it.third })
+        for ((file, _, _) in ranked) {
+            if (total <= MAX_CACHE_BYTES) break
+            total -= file.length()
+            runCatching { file.delete() }
+        }
+    }
 
     private fun cacheMatchesTrack(json: JSONObject, track: Track): Boolean {
         val cachedTitle = normalize(json.optString("trackTitle"))
