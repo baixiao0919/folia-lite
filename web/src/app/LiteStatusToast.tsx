@@ -1,0 +1,47 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence } from 'framer-motion';
+import { StatusToast } from '@/components/app/dialogs/StatusToast';
+import { useStatusMessage, useStatusMessageStore } from '@/stores/useStatusMessageStore';
+
+// src/app/LiteStatusToast.tsx
+// 原版的状态浮层（带 LoadingBars 的「正在匹配最佳歌词」动画）。Lite 没有挂 AppDialogs，
+// 这里单独把原版 StatusToast 挂到 body 上；普通消息到点自动消失，加载中的消息由
+// useLiteModel 在原生匹配完成时收尾。
+export default function LiteStatusToast() {
+    const message = useStatusMessage();
+
+    useEffect(() => {
+        if (!message || message.persistent || message.activity === 'loading') return undefined;
+        const timer = window.setTimeout(
+            () => useStatusMessageStore.getState().setMessage(null),
+            message.durationMs ?? 3000,
+        );
+        return () => window.clearTimeout(timer);
+    }, [message?.nonce, message?.text, message?.activity, message?.persistent, message?.durationMs]);
+
+    if (!message) {
+        return createPortal(
+            <div className="pointer-events-none fixed inset-x-0 top-[30px] z-[210] grid justify-items-center px-4">
+                <AnimatePresence />
+            </div>,
+            document.body,
+        );
+    }
+
+    const toastKey = message.activityId !== undefined
+        ? `activity:${message.activityId}`
+        : `${message.type}:${message.text}:${message.nonce ?? 0}`;
+
+    return createPortal(
+        <div className="pointer-events-none fixed inset-x-0 top-[30px] z-[210] grid justify-items-center px-4">
+            <AnimatePresence>
+                <StatusToast
+                    key={toastKey}
+                    toast={{ ...message, isDaylight: false, toastKey }}
+                />
+            </AnimatePresence>
+        </div>,
+        document.body,
+    );
+}

@@ -9,6 +9,7 @@ import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import LitePermissionGate from './LitePermissionGate';
+import LiteStatusToast from './LiteStatusToast';
 import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
 
@@ -123,6 +124,7 @@ export default function LiteApp() {
             ) : (
                 <LitePlayerPage model={model} onBackToWall={backToWall} />
             )}
+            <LiteStatusToast />
         </div>
     );
 }

@@ -4,6 +4,12 @@ import { PlayerState, type Line, type LyricData, type SongResult, type Theme } f
 import { DEFAULT_THEME } from '@/services/baseThemes';
 import { findLatestActiveLineIndex } from '@/utils/appPlaybackHelpers';
 import {
+    beginStatusLoading,
+    completeStatusLoading,
+    failStatusLoading,
+    type StatusMessage,
+} from '@/stores/useStatusMessageStore';
+import {
     readLyric,
     readState,
     type LineData,
@@ -121,6 +127,7 @@ export function useLiteModel(): LiteModel {
     const offsetRef = useRef(0);
     const linesRef = useRef<Line[]>([]);
     const lyricRef = useRef(nativeLyric);
+    const lyricLoadingRef = useRef<StatusMessage | null>(null);
 
     const song = useMemo(() => toSong(state.track), [state.track?.key, state.track?.title, state.track?.artist, state.track?.album, state.track?.duration, state.track?.cover]);
     const queue = useMemo<SongResult[]>(() => (song ? [song] : []), [song]);
@@ -168,6 +175,29 @@ export function useLiteModel(): LiteModel {
         const timer = setInterval(pollState, 700);
         return () => clearInterval(timer);
     }, [pollState]);
+
+    // 原版「正在匹配最佳歌词」的加载态：原生进入匹配中就开始转，出结果（或没找到）收尾。
+    useEffect(() => {
+        const loading = lyricLoadingRef.current;
+        if (!state.track) {
+            if (loading) {
+                lyricLoadingRef.current = null;
+                failStatusLoading(loading, '没有找到合适的最佳歌词');
+            }
+            return;
+        }
+        if (state.lyricStatus === '匹配中…') {
+            if (!loading) lyricLoadingRef.current = beginStatusLoading('正在匹配最佳歌词');
+            return;
+        }
+        if (!loading) return;
+        lyricLoadingRef.current = null;
+        if (state.lyricStatus.includes('未找到') || state.lyricStatus.includes('失败')) {
+            failStatusLoading(loading, '没有找到合适的最佳歌词');
+        } else {
+            completeStatusLoading(loading, '已匹配最佳歌词');
+        }
+    }, [state.track?.key, state.lyricStatus, state.lyricRev]);
 
     useEffect(() => {
         let frame = 0;

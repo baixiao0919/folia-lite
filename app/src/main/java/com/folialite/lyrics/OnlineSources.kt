@@ -99,6 +99,10 @@ class QqSource : OnlineLyricSource {
     override val label = "QQ 音乐"
 
     override fun search(query: String, durationMs: Long): List<LyricCandidate> {
+        // QQ 的 web 搜索接口现在对匿名请求经常回空；smartbox 仍会给歌曲 id/mid/歌名/歌手，
+        // 歌词只需 mid，先用它；拿不到再退回原来的完整搜索。
+        val smart = searchSmartbox(query)
+        if (smart.isNotEmpty()) return smart.sortedBy { score(it, query, durationMs) }
         val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&n=15&p=1" +
             "&w=${enc(query)}&new_json=1&cr=1&catZhida=0&t=0&flag_qc=0&aggr=1&lossless=0" +
             "&inCharset=utf8&outCharset=utf-8&platform=yqq.json"
@@ -133,6 +137,32 @@ class QqSource : OnlineLyricSource {
         return out.sortedBy { score(it, query, durationMs) }
     }
 
+    private fun searchSmartbox(query: String): List<LyricCandidate> {
+        val url = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=${enc(query)}" +
+            "&format=json&inCharset=utf8&outCharset=utf-8"
+        val text = Http.get(url, mapOf("Referer" to "https://y.qq.com/")) ?: return emptyList()
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        val list = json.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("itemlist")
+            ?: return emptyList()
+        val out = ArrayList<LyricCandidate>()
+        for (index in 0 until list.length()) {
+            val song = list.optJSONObject(index) ?: continue
+            val mid = song.optString("mid")
+            if (mid.isBlank()) continue
+            out.add(
+                LyricCandidate(
+                    id = "qq:$mid",
+                    source = label,
+                    title = song.optString("name"),
+                    artist = song.optString("singer"),
+                    durationMs = 0,
+                    extra = mid,
+                ),
+            )
+        }
+        return out
+    }
+
     override fun fetch(candidate: LyricCandidate): LyricDoc? {
         val mid = candidate.extra.ifBlank { candidate.id.substringAfter(':') }
         val url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$mid&format=json&nobase64=1&g_tk=5381"
@@ -165,7 +195,7 @@ class KugouSource : OnlineLyricSource {
     override val label = "酷狗音乐"
 
     override fun search(query: String, durationMs: Long): List<LyricCandidate> {
-        val url = "https://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${enc(query)}" +
+        val url = "http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${enc(query)}" +
             "&page=1&pagesize=15&showtype=1"
         val text = Http.get(url) ?: return emptyList()
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
@@ -194,7 +224,7 @@ class KugouSource : OnlineLyricSource {
         val hash = candidate.extra.ifBlank { candidate.id.substringAfter(':') }
         val keyword = enc("${candidate.title} ${candidate.artist}".trim())
         val durationSec = if (candidate.durationMs > 0) candidate.durationMs / 1000 else 0
-        val searchUrl = "https://krcs.kugou.com/search?ver=1&man=yes&client=mobi" +
+        val searchUrl = "http://krcs.kugou.com/search?ver=1&man=yes&client=mobi" +
             "&keyword=$keyword&duration=$durationSec&hash=$hash"
         val searchText = Http.get(searchUrl) ?: return null
         val searchJson = runCatching { JSONObject(searchText) }.getOrNull() ?: return null
@@ -205,7 +235,7 @@ class KugouSource : OnlineLyricSource {
         if (id.isBlank() || accessKey.isBlank()) return null
 
         val download = Http.get(
-            "https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$accessKey&fmt=krc&charset=utf8",
+            "http://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$accessKey&fmt=krc&charset=utf8",
         ) ?: return null
         val downloadJson = runCatching { JSONObject(download) }.getOrNull() ?: return null
         val content = downloadJson.optString("content")
@@ -216,7 +246,7 @@ class KugouSource : OnlineLyricSource {
         }
         // 有些歌只有 lrc
         val lrc = Http.get(
-            "https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$accessKey&fmt=lrc&charset=utf8",
+            "http://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$accessKey&fmt=lrc&charset=utf8",
         )
         val lrcText = runCatching {
             String(android.util.Base64.decode(JSONObject(lrc.orEmpty()).optString("content"), android.util.Base64.DEFAULT))
