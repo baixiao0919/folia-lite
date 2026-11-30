@@ -102,6 +102,8 @@ object AiClient {
         val body = JSONObject().apply {
             put("model", Prefs.aiModel)
             put("temperature", 0.7)
+            // 主题 JSON 很长；Agnes 等兼容服务的默认输出预算可能不足以写完。
+            put("max_tokens", 8192)
             put("messages", JSONArray().put(JSONObject().apply {
                 put("role", "user")
                 put("content", prompt)
@@ -116,16 +118,49 @@ object AiClient {
                 return Result(false, error = "HTTP $code: ${text.take(300)}")
             }
             val json = JSONObject(text)
-            val content = json.optJSONArray("choices")
-                ?.optJSONObject(0)
-                ?.optJSONObject("message")
-                ?.optString("content")
-                .orEmpty()
-            if (content.isBlank()) return Result(false, error = "AI 返回内容为空")
+            val choice = json.optJSONArray("choices")?.optJSONObject(0)
+            val message = choice?.optJSONObject("message")
+            var content = extractText(message?.opt("content"))
+            if (content.isBlank()) content = extractText(message?.opt("reasoning_content"))
+            if (content.isBlank()) content = choice?.optString("text").orEmpty()
+            // Responses API fallback.
+            if (content.isBlank()) {
+                val output = json.optJSONArray("output")
+                if (output != null) {
+                    val parts = mutableListOf<String>()
+                    for (i in 0 until output.length()) {
+                        val item = output.optJSONObject(i) ?: continue
+                        val blocks = item.optJSONArray("content") ?: continue
+                        for (j in 0 until blocks.length()) {
+                            val block = blocks.optJSONObject(j) ?: continue
+                            if (block.optString("type") == "output_text") {
+                                blocks.optJSONObject(j)?.optString("text")?.let(parts::add)
+                            }
+                        }
+                    }
+                    content = parts.joinToString("\n")
+                }
+            }
+            if (content.isBlank()) {
+                val finish = choice?.optString("finish_reason").orEmpty()
+                return Result(false, error = "AI 返回内容为空（finish_reason=$finish）")
+            }
             return Result(true, content = stripFence(content))
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun extractText(value: Any?): String = when (value) {
+        is String -> value
+        is org.json.JSONArray -> buildString {
+            for (i in 0 until value.length()) {
+                val part = value.optJSONObject(i) ?: continue
+                val text = part.optString("text")
+                if (text.isNotBlank()) appendLine(text)
+            }
+        }.trim()
+        else -> ""
     }
 
     private fun stripFence(value: String): String {
