@@ -26,6 +26,7 @@ export default function LiteAboutTab({ model }: Props) {
     const latestVersion = model.state.latestVersion ?? '';
     const updateUrl = model.state.updateUrl ?? '';
     const updateError = model.state.updateError ?? '';
+    const ignoredVersion = model.state.ignoredUpdateVersion ?? '';
 
     // 进「关于」页检查一次；原生自己 5 分钟内不重复请求。
     useEffect(() => {
@@ -36,9 +37,11 @@ export default function LiteAboutTab({ model }: Props) {
         ? '正在检查新版本…'
         : available
             ? `发现新版本 v${latestVersion}`
-            : updateError
-                ? '检查失败（仓库需公开或配置清单）'
-                : '已是最新版本';
+            : ignoredVersion && latestVersion && ignoredVersion === latestVersion
+                ? `已忽略 v${latestVersion}`
+                : updateError
+                    ? '检查失败（仓库需公开或配置清单）'
+                    : '已是最新版本';
 
     const copyGroup = () => {
         copyText(QQ_GROUP);
@@ -58,7 +61,7 @@ export default function LiteAboutTab({ model }: Props) {
                 <div>
                     <div className="text-base font-semibold leading-6">Folia-Lite</div>
                     <div className="mt-0.5 text-xs text-[color:var(--st-t3)]">
-                        {version ? `v${version}` : 'v1.0.3'} · Android 精简版
+                        {version ? `v${version}` : 'v1.0.4'} · Android 精简版
                     </div>
                 </div>
             </div>

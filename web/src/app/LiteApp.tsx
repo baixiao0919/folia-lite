@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control } from '../bridge';
+import { control, checkForUpdate, ignoreUpdate } from '../bridge';
 import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import LitePermissionGate from './LitePermissionGate';
 import LiteStatusToast from './LiteStatusToast';
+import LiteUpdateDialog from './LiteUpdateDialog';
 import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
 
@@ -28,6 +29,31 @@ const readPageFromUrl = (): Page => (
 export default function LiteApp() {
     const model = useLiteModel();
     const [page, setPage] = useState<Page>(START_PAGE);
+    const promptedUpdateRef = useRef('');
+    const [updateDialog, setUpdateDialog] = useState<string | null>(null);
+
+    // 原生启动时已经查过一次；这里再触发一次是为了页面先画出来、状态桥就绪。
+    useEffect(() => {
+        checkForUpdate(false);
+    }, []);
+
+    // 启动时有新版本就自动弹一次；同一版本点「稍后」后本次运行不再弹。
+    useEffect(() => {
+        const version = model.state.latestVersion;
+        if (!model.state.updateAvailable || !version) return;
+        if (model.state.ignoredUpdateVersion === version) return;
+        if (promptedUpdateRef.current === version) return;
+        promptedUpdateRef.current = version;
+        setUpdateDialog(version);
+    }, [model.state.updateAvailable, model.state.latestVersion, model.state.ignoredUpdateVersion]);
+
+    const dismissUpdate = () => setUpdateDialog(null);
+    const ignoreCurrentUpdate = () => {
+        const version = updateDialog;
+        if (version) ignoreUpdate(version);
+        setUpdateDialog(null);
+        model.refresh();
+    };
 
     // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
     useLiteAssets();
@@ -123,6 +149,14 @@ export default function LiteApp() {
                 <LiteWallPage model={model} onOpenPlayer={() => navigate('player')} />
             ) : (
                 <LitePlayerPage model={model} onBackToWall={backToWall} />
+            )}
+            {updateDialog && (
+                <LiteUpdateDialog
+                    version={updateDialog}
+                    url={model.state.updateUrl ?? ''}
+                    onLater={dismissUpdate}
+                    onIgnore={ignoreCurrentUpdate}
+                />
             )}
             <LiteStatusToast />
         </div>

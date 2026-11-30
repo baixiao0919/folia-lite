@@ -114,6 +114,7 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.latestVersion === b.latestVersion
         && a.updateUrl === b.updateUrl
         && a.updateError === b.updateError
+        && a.ignoredUpdateVersion === b.ignoredUpdateVersion
         && a.overlayEnabled === b.overlayEnabled
         && a.overlayAllApps === b.overlayAllApps
         && a.overlayOpacity === b.overlayOpacity

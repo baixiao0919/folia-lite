@@ -56,6 +56,14 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun checkUpdate(force: Boolean): Boolean = UpdateChecker.check(force)
+
+    @JavascriptInterface
+    fun ignoreUpdate(version: String) {
+        UpdateChecker.ignore(version)
+    }
+
+    @JavascriptInterface
     fun clearLyricCache() {
         LyricRepo.clearCache()
     }

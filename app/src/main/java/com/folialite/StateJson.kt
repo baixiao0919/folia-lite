@@ -47,6 +47,7 @@ object StateJson {
             put("latestVersion", UpdateChecker.latestVersion)
             put("updateUrl", UpdateChecker.updateUrl)
             put("updateError", UpdateChecker.error)
+            put("ignoredUpdateVersion", Prefs.ignoredUpdateVersion ?: "")
             put("lyricRev", LyricRepo.revision)
             put("lyricStatus", LyricRepo.status)
             put("manual", LyricRepo.manual)

@@ -26,6 +26,7 @@ export type StateData = {
     latestVersion?: string;
     updateUrl?: string;
     updateError?: string;
+    ignoredUpdateVersion?: string;
     overlayEnabled?: boolean;
     overlayAllApps?: boolean;
     overlayOpacity?: number;
@@ -60,6 +61,7 @@ type NativeBridge = {
     setKeepScreenOn?: (enabled: boolean) => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
+    ignoreUpdate?: (version: string) => void;
     setOverlay?: (enabled: boolean, allApps: boolean, opacity: number) => boolean;
     setOverlayOpacity?: (opacity: number) => void;
     clearLyricCache?: () => void;
@@ -118,13 +120,14 @@ const demoState: StateData = {
     latestVersion: '',
     updateUrl: '',
     updateError: '',
+    ignoredUpdateVersion: '',
     overlayEnabled: false,
     overlayAllApps: false,
     overlayOpacity: 1,
     overlayRunning: false,
     overlayPermission: false,
     overlayUsageAccess: false,
-    version: '1.0.3',
+    version: '1.0.4',
     lyricRev: 1,
     lyricStatus: '演示歌词',
     manual: false,
@@ -186,6 +189,15 @@ export function checkForUpdate(force = false): boolean {
         return Boolean(bridge?.checkUpdate?.(force));
     } catch (_) {
         return false;
+    }
+}
+
+/** 「此版本不再提示」：只忽略这个版本，下个版本还会提示。 */
+export function ignoreUpdate(version: string) {
+    try {
+        bridge?.ignoreUpdate?.(version);
+    } catch (_) {
+        // ignore
     }
 }
 

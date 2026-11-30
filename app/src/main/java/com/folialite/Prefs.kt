@@ -69,4 +69,9 @@ object Prefs {
     var overlayOpacity: Float
         get() = sp.getFloat("overlay_opacity", 1f)
         set(value) = sp.edit().putFloat("overlay_opacity", value.coerceIn(0.1f, 1f)).apply()
+
+    /** 「此版本不再提示」：只忽略这一个版本，下一个版本还会提示。 */
+    var ignoredUpdateVersion: String?
+        get() = sp.getString("ignored_update_version", null)
+        set(value) = sp.edit().putString("ignored_update_version", value).apply()
 }

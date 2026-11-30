@@ -25,7 +25,13 @@ object UpdateChecker {
     private val inFlight = AtomicBoolean(false)
     private var checkedAt = 0L
 
-    fun updateAvailable(): Boolean = compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0
+    fun updateAvailable(): Boolean =
+        compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0 &&
+            latestVersion != Prefs.ignoredUpdateVersion
+
+    fun ignore(version: String) {
+        if (version.isNotBlank()) Prefs.ignoredUpdateVersion = version
+    }
 
     fun check(force: Boolean): Boolean {
         val now = System.currentTimeMillis()
