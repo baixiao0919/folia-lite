@@ -97,7 +97,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         OverlayService.setAppForeground(false)
-        if (Prefs.overlayEnabled) OverlayService.reload(this)
         if (::web.isInitialized) {
             web.onPause()
         }

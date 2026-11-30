@@ -63,6 +63,14 @@ class OverlayService : Service() {
         createWebView()
         LyricRepo.addListener(trackListener)
         handler.post(tick)
+        // 页面加载事件偶发不回调时的兜底，保证不会因为一次 WebView 重载就永久不显示。
+        handler.postDelayed({
+            if (!pageLoaded) {
+                pageLoaded = true
+                pageReadyAt = System.currentTimeMillis()
+                updateVisibility()
+            }
+        }, 2500L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
