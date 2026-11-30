@@ -1,5 +1,8 @@
 package com.folialite
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.JavascriptInterface
@@ -39,6 +42,12 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun setKeepScreenOn(enabled: Boolean) {
         activity.setKeepScreenOn(enabled)
+    }
+
+    @JavascriptInterface
+    fun copyText(text: String) {
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("Folia-Lite", text))
     }
 
     @JavascriptInterface

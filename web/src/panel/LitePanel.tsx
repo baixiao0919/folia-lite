@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc, FileText, SlidersHorizontal } from 'lucide-react';
+import { Disc, FileText, Info, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PanelShell from '@/components/panelTab/shell/PanelShell';
 import PanelHandle from '@/components/panelTab/shell/PanelHandle';
@@ -10,13 +10,14 @@ import type { SongLike } from '@/components/panelTab/shell/LikeButton';
 import type { LiteModel } from '../app/useLiteModel';
 import LiteControlsTab from './LiteControlsTab';
 import LiteLyricsTab from './LiteLyricsTab';
+import LiteAboutTab from './LiteAboutTab';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
 // 页签只留能用的三个（封面 / 控制 / 歌词）。喜欢按钮、主页和设置图标这些在 Lite 里没有后端的
 // 控件不渲染（页头里那个红心由 lite.css 隐掉）。
 
-export type LitePanelTab = 'cover' | 'controls' | 'lyrics';
+export type LitePanelTab = 'cover' | 'controls' | 'lyrics' | 'about';
 
 type Props = {
     model: LiteModel;
@@ -39,6 +40,7 @@ export default function LitePanel({ model, isOpen, onToggle }: Props) {
         { id: 'cover' as const, label: t('panel.cover'), icon: Disc },
         { id: 'controls' as const, label: t('panel.controls'), icon: SlidersHorizontal },
         { id: 'lyrics' as const, label: t('localMusic.lyrics'), icon: FileText },
+        { id: 'about' as const, label: '关于', icon: Info },
     ];
 
     return (
@@ -86,6 +88,7 @@ export default function LitePanel({ model, isOpen, onToggle }: Props) {
             >
                 {tab === 'controls' && <LiteControlsTab model={model} />}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
+                {tab === 'about' && <LiteAboutTab version={model.state.version} />}
             </PanelShell>
         </div>
     );

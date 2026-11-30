@@ -39,6 +39,7 @@ type NativeBridge = {
     control?: (action: string, position: number) => void;
     setPref?: (key: string, value: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
+    copyText?: (text: string) => void;
     openPermission?: (kind: string) => void;
     startSearch?: (query: string) => number;
     pollSearch?: (token: number) => string;
@@ -129,6 +130,14 @@ export function setPref(key: string, value: string | number | boolean) {
 
 export function setKeepScreenOn(enabled: boolean) {
     if (bridge?.setKeepScreenOn) bridge.setKeepScreenOn(enabled);
+}
+
+export function copyText(text: string) {
+    if (bridge?.copyText) {
+        bridge.copyText(text);
+        return;
+    }
+    navigator.clipboard?.writeText(text).catch(() => {});
 }
 
 export function openPermission(kind: 'notification') {
