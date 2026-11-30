@@ -222,6 +222,8 @@ class OverlayService : Service() {
 
     private fun baseShouldShow(): Boolean {
         if (!Prefs.overlayEnabled || !Settings.canDrawOverlays(this) || appForeground) return false
+        // 换歌/重新匹配的间隙先淡出，等新歌词舞台首帧好了再淡入。
+        if (LyricRepo.matching) return false
         if (!pageLoaded || !contentReady) return false
         if (!MediaRepo.playing || MediaRepo.current == null) return false
         if (!Prefs.overlayAllApps) {
@@ -233,12 +235,18 @@ class OverlayService : Service() {
     }
 
     private fun updateVisibility() {
+        if (LyricRepo.matching) {
+            contentReady = false
+        }
         // JS 的就绪信号可能因为 WebView 节流/页面重载没回来；页面加载完 900ms 后兜底，
         // 否则悬浮窗会永远卡在“等就绪”而不显示。
         if (pageLoaded && !contentReady && pageReadyAt > 0L &&
             System.currentTimeMillis() - pageReadyAt > 900L
         ) {
             contentReady = true
+        }
+        if (LyricRepo.matching || !LyricRepo.hasLyrics()) {
+            contentReady = false
         }
         val base = baseShouldShow()
         if (!base) {

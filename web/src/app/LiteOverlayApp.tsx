@@ -84,7 +84,7 @@ export default function LiteOverlayApp() {
             window.cancelAnimationFrame(raf2);
             window.clearTimeout(timer);
         };
-    }, [hasLyrics]);
+    }, [hasLyrics, model.state.lyricRev]);
 
     // WebView 默认白底；舞台页必须整页透明，否则悬浮窗会发灰。
     // 注意 lite.css 还给 #root 铺了 #09090b，光改 body 不够，整块会变成灰色遮罩。
