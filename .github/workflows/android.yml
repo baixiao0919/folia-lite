@@ -140,4 +140,5 @@ jobs:
         with:
           name: Folia-Lite ${{ steps.version.outputs.name }}
           generate_release_notes: true
+          draft: true
           files: Folia-Lite-*.apk
