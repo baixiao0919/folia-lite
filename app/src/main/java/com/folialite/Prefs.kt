@@ -28,4 +28,9 @@ object Prefs {
     var manualMatch: String?
         get() = sp.getString("manual_match", null)
         set(value) = sp.edit().putString("manual_match", value).apply()
+
+    /** 上一次真正在放歌的 App；没有活动 MediaSession 时用它把 App 拉起来。 */
+    var lastMusicPackage: String?
+        get() = sp.getString("last_music_package", null)
+        set(value) = sp.edit().putString("last_music_package", value).apply()
 }

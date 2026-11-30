@@ -66,7 +66,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
         pollTimerRef.current = window.setInterval(() => {
             attempts += 1;
             model.refresh();
-            if (hasSongRef.current || attempts >= 12) {
+            if (hasSongRef.current || attempts >= 20) {
                 stopPolling();
                 if (!hasSongRef.current) {
                     setResuming(false);

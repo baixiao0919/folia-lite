@@ -15,7 +15,7 @@ type Props = {
 
 export default function LiteEmptyWall({ theme, resuming, noTarget, onResume }: Props) {
     const status = resuming
-        ? '正在唤起系统播放…'
+        ? '正在唤起上次的音乐 App…'
         : noTarget
             ? '没有找到可恢复的播放'
             : '由系统选择上次播放的应用';
