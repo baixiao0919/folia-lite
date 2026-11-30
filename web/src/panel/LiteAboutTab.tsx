@@ -58,6 +58,7 @@ export default function LiteAboutTab({ model }: Props) {
                 >
                     <Disc3 size={28} />
                 </div>
+                <div className="text-[10px] tracking-[0.08em] text-[color:var(--st-t3)]">by maimai</div>
                 <div>
                     <div className="text-base font-semibold leading-6">Folia-Lite</div>
                     <div className="mt-0.5 text-xs text-[color:var(--st-t3)]">
