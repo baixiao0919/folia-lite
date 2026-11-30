@@ -43,6 +43,7 @@ class OverlayService : Service() {
     private var appForeground = false
     private var pageLoaded = false
     private var contentReady = false
+    private var pageReadyAt = 0L
     private var lastLyricRev = -1
     private val tick = object : Runnable {
         override fun run() {
@@ -72,6 +73,7 @@ class OverlayService : Service() {
         if (intent?.action == ACTION_RELOAD) {
             pageLoaded = false
             contentReady = false
+            pageReadyAt = 0L
             setVisible(false)
             webView?.reload()
         }
@@ -173,6 +175,7 @@ class OverlayService : Service() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pageLoaded = true
+                    pageReadyAt = System.currentTimeMillis()
                     updateVisibility()
                 }
             }
@@ -230,6 +233,13 @@ class OverlayService : Service() {
     }
 
     private fun updateVisibility() {
+        // JS 的就绪信号可能因为 WebView 节流/页面重载没回来；页面加载完 900ms 后兜底，
+        // 否则悬浮窗会永远卡在“等就绪”而不显示。
+        if (pageLoaded && !contentReady && pageReadyAt > 0L &&
+            System.currentTimeMillis() - pageReadyAt > 900L
+        ) {
+            contentReady = true
+        }
         val base = baseShouldShow()
         if (!base) {
             hideAt = 0L
