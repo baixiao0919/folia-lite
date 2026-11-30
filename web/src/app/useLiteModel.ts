@@ -234,7 +234,7 @@ export function useLiteModel(): LiteModel {
     }, [currentTime, lyricTime]);
 
     const themeLyricsText = useMemo(
-        () => lines.map(line => line.text).filter(Boolean).join('\n'),
+        () => lines.map(line => line.fullText).filter(Boolean).join('\n'),
         [lines],
     );
     const themeController = useLiteTheme(song, state.track?.cover ?? null, themeLyricsText);
