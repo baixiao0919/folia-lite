@@ -108,18 +108,20 @@ class MainActivity : AppCompatActivity() {
     /** 面板里的「保持屏幕常亮」：记下来并立刻改窗口标志，下次启动继续生效。 */
     fun setKeepScreenOn(enabled: Boolean) {
         Prefs.keepScreenOn = enabled
-        applyKeepScreenOn()
+        runOnUiThread { applyKeepScreenOn() }
     }
 
     /** HUD 投影：亮度拉满并保持常亮；退出时恢复系统亮度并回到「保持屏幕常亮」的设置。 */
     fun setHudMode(enabled: Boolean) {
-        val attrs = window.attributes
-        attrs.screenBrightness = if (enabled) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        window.attributes = attrs
-        if (enabled) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            applyKeepScreenOn()
+        runOnUiThread {
+            val attrs = window.attributes
+            attrs.screenBrightness = if (enabled) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = attrs
+            if (enabled) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                applyKeepScreenOn()
+            }
         }
     }
 
