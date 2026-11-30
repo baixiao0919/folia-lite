@@ -61,14 +61,7 @@ body {
 }
 
 /* 原版歌词匹配窗口：右侧的歌词预览要用原版的在线音源，Lite 没接，隐藏掉，左边结果列表占满。 */
-.lite-lyric-match div.flex-1.flex.min-h-0.overflow-hidden > div:nth-child(2) {
-    display: none !important;
-}
-.lite-lyric-match div.flex-1.flex.min-h-0.overflow-hidden > div:first-child {
-    width: 100% !important;
-    border-right: 0 !important;
-}
-/* 手机宽度下原版窗口的七行来源页签会竖排：改成一行横滑，搜索按钮也不许折字。 */
+/* 手机宽度下原版窗口的来源页签会竖排：改成一行横滑，搜索按钮也不许折字。 */
 .lite-lyric-match .flex.border-b.gap-4 {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -89,6 +82,39 @@ body {
 }
 .lite-lyric-match .p-4 {
     padding: 12px;
+}
+
+/* 手机宽度：原版是左右两栏（62/38），在 393 宽下右栏只有 ~130px，徽标会竖排、预览被挤没。
+   窄屏改成上下两段（预览在上、结果在下），组件和内容仍是原版那一套。 */
+@media (max-width: 640px) {
+    .lite-lyric-match [data-ponder='lyric-match'] {
+        max-height: 92vh;
+    }
+    .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) {
+        flex-direction: column-reverse;
+    }
+    .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:first-child {
+        width: 100% !important;
+        border-right: 0 !important;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) {
+        width: 100% !important;
+        height: 300px;
+        flex: 0 0 auto;
+        border-left: 0 !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 10px 16px !important;
+    }
+    .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) > div:first-child {
+        overflow: visible !important;
+    }
+    .lite-lyric-match [data-ponder='lyric-match'] > div:nth-child(2) > div:nth-child(2) > div:first-child > div:first-child {
+        width: 64px !important;
+        height: 64px !important;
+        min-height: 64px !important;
+    }
 }
 
 /* 字幕调节底部那条「更多设置」要打开原版设置窗口，Lite 没有，删掉。 */

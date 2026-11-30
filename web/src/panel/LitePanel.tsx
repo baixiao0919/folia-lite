@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc, FileText, Info, SlidersHorizontal } from 'lucide-react';
+import { Disc, FileText, Info, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PanelShell from '@/components/panelTab/shell/PanelShell';
 import PanelHandle from '@/components/panelTab/shell/PanelHandle';
@@ -8,24 +8,23 @@ import SongCredits from '@/components/panelTab/shell/SongCredits';
 import TabDock from '@/components/panelTab/shell/TabDock';
 import type { SongLike } from '@/components/panelTab/shell/LikeButton';
 import type { LiteModel } from '../app/useLiteModel';
-import LiteControlsTab from './LiteControlsTab';
+import LiteSettingsTab from './LiteSettingsTab';
 import LiteLyricsTab from './LiteLyricsTab';
 import LiteAboutTab from './LiteAboutTab';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
-// 页签是封面 / 控制 / 歌词 / 关于。喜欢按钮、主页和设置图标这些在 Lite 里没有后端的
-// 控件不渲染（页头里那个红心由 lite.css 隐掉）。
+// 页签是封面 / 设置 / 歌词 / 关于。「控制」页里的设置全部搬进了「设置」页。
 
-export type LitePanelTab = 'cover' | 'controls' | 'lyrics' | 'about';
+export type LitePanelTab = 'cover' | 'settings' | 'lyrics' | 'about';
 
 type Props = {
     model: LiteModel;
     isOpen: boolean;
     onToggle: () => void;
-    /** 「控制」页里的字幕设置入口：和胶囊快捷行打开的是同一个面板。 */
+    /** 「设置」页里的字幕设置入口：和胶囊快捷行打开的是同一个面板。 */
     onOpenSubtitleSettings: () => void;
-    /** 「控制」页里的 HUD 投影入口。 */
+    /** 「设置」页里的 HUD 投影入口。 */
     onStartHud: () => void;
 };
 
@@ -42,7 +41,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
 
     const tabs = [
         { id: 'cover' as const, label: t('panel.cover'), icon: Disc },
-        { id: 'controls' as const, label: t('panel.controls'), icon: SlidersHorizontal },
+        { id: 'settings' as const, label: '设置', icon: Settings },
         { id: 'lyrics' as const, label: t('localMusic.lyrics'), icon: FileText },
         { id: 'about' as const, label: '关于', icon: Info },
     ];
@@ -90,8 +89,8 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                     />
                 )}
             >
-                {tab === 'controls' && (
-                    <LiteControlsTab
+                {tab === 'settings' && (
+                    <LiteSettingsTab
                         model={model}
                         onOpenSubtitleSettings={onOpenSubtitleSettings}
                         onStartHud={onStartHud}

@@ -3,15 +3,15 @@ import { useTranslation } from 'react-i18next';
 import type { LyricProviderSource, SongResult } from '@/types';
 import { LyricMatchWindow } from '@/components/modal/lyric-match/LyricMatchWindow';
 import type { LyricMatchSearch, LyricMatchSongInfo } from '@/components/modal/lyric-match/useLyricMatchSearch';
-import { registerLyricSource } from '@/utils/lyrics/lyricSources';
-import { applyLyric, startSearch, pollSearch, type SearchItem } from '../bridge';
-import type { LiteModel } from '../app/useLiteModel';
+import { registerLyricSource, registerLyricSourceAccess } from '@/utils/lyrics/lyricSources';
+import { toFoliaLyric, type LiteModel } from '../app/useLiteModel';
+import { applyLyric, fetchLyricPreview, startSearch, pollSearch, type LyricData as NativeLyricData, type SearchItem } from '../bridge';
 
 // src/panel/LiteLyricMatch.tsx
-// 手动匹配歌词：窗口用原版的 LyricMatchWindow（搜索框、来源页签、结果列表、保存/取消都在），
+// 手动匹配歌词：窗口用原版的 LyricMatchWindow（搜索框、来源页签、结果列表、右侧预览、保存/取消都在），
 // 搜索结果只来自三个在线音源。LyricInfo / SuperLyric / Lyricon 是播放器推送过来的，不参与搜索
-// （它们由原生在自动匹配时直接使用）。右侧的歌词预览要用原版在线音源，Lite 没接，lite.css 把它
-// 隐藏，结果列表占满整个窗口。
+// （它们由原生在自动匹配时直接使用）。右侧预览通过 registerLyricSourceAccess 接回原生取歌词，
+// 所以原版的逐字 / 翻译徽标和逐字预览都能显示。
 
 const SOURCES: { id: LyricProviderSource; labelKey: string; label: string; platform: boolean }[] = [
     { id: 'all', labelKey: 'liteLyrics.all', label: '全部', platform: false },
@@ -26,6 +26,21 @@ SOURCES.forEach(source => {
 });
 
 const SOURCE_IDS = SOURCES.map(source => source.id);
+
+// 原版预览的取词入口：按结果 id 让原生异步取一份歌词，再转成原版 LyricData。
+// 注册给每个来源，右侧预览才能显示逐字/翻译徽标和歌词。
+const nativePreviewFetch = async (song: SongResult) => {
+    const raw = await fetchLyricPreview(String(song.id));
+    if (!raw) return null;
+    try {
+        const native = JSON.parse(raw) as NativeLyricData;
+        const lyrics = toFoliaLyric(native, song.name, song.artists?.[0]?.name ?? '');
+        return lyrics ? { lyrics, isPureMusic: false } : null;
+    } catch (_) {
+        return null;
+    }
+};
+SOURCE_IDS.forEach(id => registerLyricSourceAccess(id, { fetch: nativePreviewFetch }));
 
 /** 原生搜索结果挂在哪一个来源页签下；推送来的那三种不在结果里。 */
 const sourceKeyOf = (item: SearchItem): string => {

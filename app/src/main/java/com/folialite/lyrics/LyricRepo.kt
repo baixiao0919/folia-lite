@@ -8,8 +8,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
@@ -39,6 +41,10 @@ object LyricRepo {
 
     private val candidateCache = HashMap<String, LyricCandidate>()
     private val cacheLock = Any()
+    // 匹配窗口右侧预览：按候选 id 异步取一份歌词，不改变当前播放的歌词。
+    private val previewSeq = AtomicInteger(1)
+    private val previewResults = ConcurrentHashMap<Int, String>()
+    private val previewCache = HashMap<String, String>()
     // 会话里推来的三种来源是最高可信：匹配完成后才到的推送也要顶掉在线结果。
     private val pushedSources = setOf("LyricInfo", "SuperLyric", "Lyricon")
     private var sessionAttemptAt = 0L
@@ -130,12 +136,16 @@ object LyricRepo {
                     return@execute
                 }
             }
-            // 2. 本地缓存
-            readCache(ctx, track.key)?.let {
-                setDoc(ctx, it, track.key, false)
-                return@execute
+            // 2. 本地缓存：逐字的直接用；逐行的先留着，继续找有没有逐字的在线歌词。
+            var fallback: LyricDoc? = null
+            readCache(ctx, track.key)?.let { cached ->
+                if (cached.wordLevel) {
+                    setDoc(ctx, cached, track.key, false)
+                    return@execute
+                }
+                fallback = cached
             }
-            // 3. 在线平台：用时长的先试，三个平台并发搜索再按相似度取
+            // 3. 在线平台：用时长的先试；先拿到的逐字歌词直接胜出，逐行的留作兜底。
             val query = "${track.title} ${track.artist}".trim()
             val results = ArrayList<LyricCandidate>()
             val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource()).map { source ->
@@ -156,14 +166,24 @@ object LyricRepo {
             }
             val ranked = results
                 .filter { it.title.isNotBlank() }
-                .sortedBy { candidateScore(it, track) }
+                .sortedWith(
+                    compareByDescending<LyricCandidate> { it.wordLevel }
+                        .thenBy { candidateScore(it, track) },
+                )
                 .take(8)
             for (candidate in ranked) {
                 val result = fetchCandidate(ctx, candidate)
-                if (result != null && result.lines.size >= 2) {
+                if (result == null || result.lines.size < 2) continue
+                if (result.wordLevel) {
                     setDoc(ctx, result, track.key, false)
                     return@execute
                 }
+                if (fallback == null) fallback = result
+            }
+            val picked = fallback
+            if (picked != null) {
+                setDoc(ctx, picked, track.key, false)
+                return@execute
             }
             status = "未找到歌词"
             matching = false
@@ -274,6 +294,42 @@ object LyricRepo {
         }
         return results
     }
+
+    /**
+     * 匹配窗口的歌词预览：按候选 id 异步取一份，不写进当前播放的歌词。
+     * 返回 token，页面轮询 pollPreview 直到拿到 JSON。
+     */
+    fun startPreview(candidateId: String): Int {
+        val token = previewSeq.getAndIncrement()
+        val cached = synchronized(previewCache) { previewCache[candidateId] }
+        if (cached != null) {
+            previewResults[token] = cached
+            return token
+        }
+        previewResults[token] = ""
+        val ctx = appContext ?: return token
+        pool.execute {
+            val candidate = synchronized(candidateCache) { candidateCache[candidateId] }
+            val doc = if (candidate != null) fetchCandidate(ctx, candidate) else null
+            val json = doc?.let { previewJson(it) } ?: ""
+            if (json.isNotEmpty()) {
+                synchronized(previewCache) { previewCache[candidateId] = json }
+            }
+            previewResults[token] = json
+        }
+        return token
+    }
+
+    fun pollPreview(token: Int): String {
+        val value = previewResults[token] ?: ""
+        if (value.isNotEmpty()) previewResults.remove(token)
+        return value
+    }
+
+    private fun previewJson(doc: LyricDoc): String = JSONObject().apply {
+        put("wordLevel", doc.wordLevel)
+        put("lines", linesToJson(doc.lines))
+    }.toString()
 
     fun applyCandidate(context: Context, candidateId: String): Boolean {
         val ctx = context.applicationContext

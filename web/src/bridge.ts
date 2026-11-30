@@ -45,6 +45,8 @@ type NativeBridge = {
     openPermission?: (kind: string) => void;
     startSearch?: (query: string) => number;
     pollSearch?: (token: number) => string;
+    startPreview?: (candidateId: string) => number;
+    pollPreview?: (token: number) => string;
     applyLyric?: (id: string) => void;
     clearMatch?: () => void;
     openUrl?: (url: string) => void;
@@ -155,6 +157,18 @@ export function resumeSystemPlayback(): boolean {
 /** HUD 投影的窗口状态：开时亮度拉满并保持常亮，关时恢复。 */
 export function setHudMode(enabled: boolean) {
     if (bridge?.setHudMode) bridge.setHudMode(enabled);
+}
+
+/** 匹配窗口右侧预览：让原生按候选 id 取一份歌词，返回原生歌词 JSON；取不到给空串。 */
+export async function fetchLyricPreview(candidateId: string): Promise<string> {
+    if (!bridge?.startPreview || !bridge?.pollPreview) return '';
+    const token = bridge.startPreview(candidateId);
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+        await new Promise(resolve => window.setTimeout(resolve, 100));
+        const raw = bridge.pollPreview?.(token) ?? '';
+        if (raw) return raw;
+    }
+    return '';
 }
 
 export function openPermission(kind: 'notification') {

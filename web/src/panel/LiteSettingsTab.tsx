@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlignJustify, Captions, Projector } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
+import { Segmented } from '@/components/modal/settings/kit';
+import { VISUALIZER_FRAME_RATE_OPTIONS } from '@/utils/frameRateLimiter';
 import { GroupLine } from '@/components/panelTab/shell/GroupLine';
 import { PanelIconButton } from '@/components/panelTab/shell/PanelIconButton';
 import { PanelRow } from '@/components/panelTab/shell/PanelRow';
@@ -37,9 +39,9 @@ import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { setKeepScreenOn } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
-// src/panel/LiteControlsTab.tsx
-// 面板的「控制」页：字幕设置入口、歌词样式、动画参数、背景与背景参数，全部用原版的行和原版的
-// 样式/背景设置面板；常亮和歌词字号存在原生/排版 store。悬浮窗和用不到的按钮都不在这里。
+// src/panel/LiteSettingsTab.tsx
+// 面板的「设置」页：字幕设置、HUD 投影、歌词样式、动画参数、背景与背景参数、帧率限制、常亮和歌词字号。
+// 原「控制」页里的东西全搬到这里；帧率限制是这次新加的（原版 VISUALIZER_FRAME_RATE_OPTIONS）。
 
 type Props = {
     model: LiteModel;
@@ -72,7 +74,7 @@ const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundAc
     } as VisualizerBackgroundActions;
 };
 
-export default function LiteControlsTab({ model, onOpenSubtitleSettings, onStartHud }: Props) {
+export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud }: Props) {
     const { t } = useTranslation();
     const translate = (key: string) => t(key) as string;
     const [stylePickerOpen, setStylePickerOpen] = useState(false);
@@ -80,6 +82,13 @@ export default function LiteControlsTab({ model, onOpenSubtitleSettings, onStart
     const [styleParamsOpen, setStyleParamsOpen] = useState(false);
     const [backgroundParamsOpen, setBackgroundParamsOpen] = useState(false);
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
+    const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
+    const setFrameRate = useVisualizerSettingsStore(state => state.handleSetVisualizerFrameRate);
+    const frameRateLimited = frameRate !== 'off';
+    const frameRateChoices = useMemo(
+        () => VISUALIZER_FRAME_RATE_OPTIONS.map(rate => ({ value: String(rate), label: `${rate} FPS` })),
+        [],
+    );
 
     // 原生每次轮询会把它读回来；本地先翻转，开关不等 700ms。
     useEffect(() => setKeepAwake(model.state.keepScreenOn), [model.state.keepScreenOn]);
@@ -257,6 +266,24 @@ export default function LiteControlsTab({ model, onOpenSubtitleSettings, onStart
                         }}
                     />
                 </PanelRow>
+                <PanelRow label="限制帧率" hint="降低动画帧率，省电、降温">
+                    <Toggle
+                        checked={frameRateLimited}
+                        onChange={enabled => setFrameRate(enabled ? 120 : 'off')}
+                    />
+                </PanelRow>
+                {frameRateLimited && (
+                    <PanelRow label="帧率上限" hint={`${frameRate} FPS`}>
+                        <Segmented
+                            value={String(frameRate)}
+                            options={frameRateChoices}
+                            onChange={value => {
+                                const next = VISUALIZER_FRAME_RATE_OPTIONS.find(rate => String(rate) === value);
+                                if (next) setFrameRate(next);
+                            }}
+                        />
+                    </PanelRow>
+                )}
                 <PanelRow label="歌词字号">
                     <div className="w-[150px]">
                         <Slider

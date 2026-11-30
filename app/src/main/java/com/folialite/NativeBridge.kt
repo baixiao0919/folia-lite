@@ -65,6 +65,12 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun startPreview(candidateId: String): Int = LyricRepo.startPreview(candidateId)
+
+    @JavascriptInterface
+    fun pollPreview(token: Int): String = LyricRepo.pollPreview(token)
+
+    @JavascriptInterface
     fun startSearch(query: String): Int {
         val token = tokenSeq.getAndIncrement()
         searchResults[token] = "{\"done\":false,\"items\":[]}"
