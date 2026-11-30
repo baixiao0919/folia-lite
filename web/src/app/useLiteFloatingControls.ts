@@ -20,6 +20,7 @@ export function useLiteFloatingControls(
     onLocateCurrent: () => void = () => {},
     onOpenSubtitleSettings: () => void = () => {},
     onOpenLyricStyle: () => void = () => {},
+    onOpenSleepTimer: () => void = () => {},
 ): FloatingProps | null {
     const { t } = useTranslation();
     const slotPrimary = usePlayerChromeSettingsStore(state => state.playerControlSlotPrimary);
@@ -41,13 +42,16 @@ export function useLiteFloatingControls(
             onLike: noop,
             isLiked: false,
             likeDisabled: true,
-            // 快捷行里只接了「字幕调节」「歌词动画」两条命令；其余命令面板里的动作 Lite 都没有。
+            // 快捷行里只接了字幕、歌词动画和睡眠定时三条命令；其余命令面板里的动作 Lite 都没有。
             invokeCommandById: (commandId: string) => {
                 if (commandId === 'settings-subtitles') onOpenSubtitleSettings();
                 if (commandId === 'visualizer-picker') onOpenLyricStyle();
+                if (commandId === 'sleep-timer') onOpenSleepTimer();
             },
             canInvokeCommandById: (commandId: string) => (
-                commandId === 'settings-subtitles' || commandId === 'visualizer-picker'
+                commandId === 'settings-subtitles'
+                || commandId === 'visualizer-picker'
+                || commandId === 'sleep-timer'
             ),
         };
         return {
@@ -104,5 +108,5 @@ export function useLiteFloatingControls(
                 activateLabel: t('ui.backToHome'),
             },
         };
-    }, [song, model.playerState, model.currentTime, model.lyricTime, model.duration, model.lyrics, model.coverUrl, model.state.previous?.key, currentView, onNavigateToPlayer, onLocateCurrent, onOpenSubtitleSettings, onOpenLyricStyle, slotPrimary, slotSecondary, t]);
+    }, [song, model.playerState, model.currentTime, model.lyricTime, model.duration, model.lyrics, model.coverUrl, model.state.previous?.key, currentView, onNavigateToPlayer, onLocateCurrent, onOpenSubtitleSettings, onOpenLyricStyle, onOpenSleepTimer, slotPrimary, slotSecondary, t]);
 }

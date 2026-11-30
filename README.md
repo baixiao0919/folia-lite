@@ -48,6 +48,12 @@ npm run build        # 输出到 ../app/src/main/assets/webui
 
 `local.properties` 里没有 `folia.*` 时，release 不签名；debug 会退回默认 debug 签名。签名文件、口令和构建产物都不会进仓库。
 
+## 许可协议
+
+本项目以 **GNU Affero General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。
+
+界面组件来自 [Folia](https://github.com/furry-maimai-fork/folia-major)，Folia 同样以 AGPL-3.0 发布；原生壳、桥接代码和 WebView 外壳也按 AGPL-3.0 提供。分发修改版或通过网络提供服务时，请按协议一并提供对应源代码。
+
 ## 说明
 
 - `app/src/main/assets/webui` 是前端构建产物，已在 `.gitignore` 里；克隆后先跑 `npm run build`。

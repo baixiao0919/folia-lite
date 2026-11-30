@@ -1,0 +1,82 @@
+import { useEffect } from 'react';
+import { getMonetBackgroundImage } from '@/services/monetBackgroundImage';
+import { getMonetPortraitImage } from '@/services/monetPortraitImage';
+import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
+import { createSafeObjectUrl } from '@/utils/blobGuards';
+
+// src/app/useLiteAssets.ts
+// Lite 没有原版 App 的 useAppPreferences，上传的莫奈背景 / 莫奈肖像默认会一直停在「加载中」，
+// 于是三处上传按钮都是灰的。这里补上原版那几条初始化：读出 IndexedDB 里的图、把 loading 关掉，
+// 再把 Blob 换成 object URL 交给可视化。上传动作本身仍在原版 store 里。
+
+const { getState } = useVisualizerAssetStore;
+
+export function useLiteAssets() {
+    const storedMonetBackground = useVisualizerAssetStore(state => state.storedMonetBackgroundImage);
+    const storedMonetPortrait = useVisualizerAssetStore(state => state.storedMonetPortraitImage);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const load = async () => {
+            try {
+                const background = await getMonetBackgroundImage();
+                if (!cancelled) getState().setStoredMonetBackgroundImage(background);
+            } catch (_) {
+                // 读不出来就当作没有上传过，按钮仍然可用。
+            } finally {
+                if (!cancelled) getState().setIsLoadingMonetBackgroundImage(false);
+            }
+
+            try {
+                const portrait = await getMonetPortraitImage();
+                if (!cancelled) getState().setStoredMonetPortraitImage(portrait);
+            } catch (_) {
+                // 同上。
+            } finally {
+                if (!cancelled) getState().setIsLoadingMonetPortraitImage(false);
+            }
+        };
+
+        void load();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!storedMonetBackground?.blob) {
+            getState().setMonetBackgroundImage(null);
+            return;
+        }
+        const url = createSafeObjectUrl(storedMonetBackground.blob);
+        if (!url) {
+            getState().setMonetBackgroundImage(null);
+            return;
+        }
+        getState().setMonetBackgroundImage({
+            id: storedMonetBackground.id,
+            name: storedMonetBackground.name,
+            url,
+        });
+        return () => URL.revokeObjectURL(url);
+    }, [storedMonetBackground]);
+
+    useEffect(() => {
+        if (!storedMonetPortrait?.blob) {
+            getState().setMonetPortraitImage(null);
+            return;
+        }
+        const url = createSafeObjectUrl(storedMonetPortrait.blob);
+        if (!url) {
+            getState().setMonetPortraitImage(null);
+            return;
+        }
+        getState().setMonetPortraitImage({
+            id: storedMonetPortrait.id,
+            name: storedMonetPortrait.name,
+            url,
+        });
+        return () => URL.revokeObjectURL(url);
+    }, [storedMonetPortrait]);
+}

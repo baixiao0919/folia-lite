@@ -25,12 +25,12 @@ export function useFoliaSync(model: LiteModel, view: AppView): void {
         }
     }, []);
 
-    // 胶囊右侧两格固定上一首/下一首；字幕和歌词动画放进胶囊上方的快捷行（原来命令面板的位置）。
+    // 胶囊右侧两格固定上一首/下一首；字幕、歌词动画和睡眠定时的快捷入口放进胶囊上方的快捷行。
     useEffect(() => {
         usePlayerChromeSettingsStore.setState({
             playerControlSlotPrimary: 'prev',
             playerControlSlotSecondary: 'next',
-            playerCapsuleIsland: ['subtitles', 'lyric-style'],
+            playerCapsuleIsland: ['subtitles', 'lyric-style', 'sleep-timer'],
         });
     }, []);
 

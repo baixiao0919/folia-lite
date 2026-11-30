@@ -18,6 +18,10 @@ body {
 .lite-wall .lattice-quick {
     display: none !important;
 }
+/* 没歌时墙本身保留背景和返回键，但不再显示「队列是空的」——换成 LiteEmptyWall 那张卡。 */
+.lite-wall.is-empty .lattice-empty {
+    display: none !important;
+}
 .lite-wall .lattice-chrome-actions button:not(:first-child):not(:last-child) {
     display: none !important;
 }
@@ -90,6 +94,12 @@ body {
 /* 字幕调节底部那条「更多设置」要打开原版设置窗口，Lite 没有，删掉。 */
 .lite-subtitle-settings .mt-2.flex.justify-end {
     display: none !important;
+}
+
+/* 收起状态的胶囊上那条 3px 进度线有一块 15px 高的透明拖动区，盖在歌名下面，点歌名想展开时
+   很容易先点到它、把进度也改了。收起时不让它接收指针，点哪儿都只是展开；展开后再拖进度。 */
+[data-compact-capsule='rest'] input[type='range'] {
+    pointer-events: none !important;
 }
 
 /* 横屏手机：原版按高度算出的卡只有 220px，歌词区（上下各留 104/96）被压成 0。

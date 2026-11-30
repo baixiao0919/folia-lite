@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Lattice from '@/components/app/lattice/Lattice';
 import type { LatticePlaybackActions } from '@/components/app/lattice/LatticePlaybackProvider';
@@ -7,9 +7,10 @@ import NowPlayingToast from '@/components/app/overlays/NowPlayingToast';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
 import { useLatticeControlsStore } from '@/stores/useLatticeControlsStore';
 import type { SongResult } from '@/types';
-import { control, exitApp } from '../bridge';
+import { control, exitApp, resumeSystemPlayback } from '../bridge';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import type { LiteModel } from '../app/useLiteModel';
+import LiteEmptyWall from '../panel/LiteEmptyWall';
 
 // src/pages/LiteWallPage.tsx
 // 精简版的电台墙：只有正在播放的这一张卡。整面墙交给原版 Lattice（返回按钮、定位按钮、卡片的原版
@@ -25,6 +26,36 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const { t } = useTranslation();
     const isCurrentSongPosterVisible = useLatticeControlsStore(state => state.isCurrentSongPosterVisible);
     const floating = useLiteFloatingControls(model, 'lattice', onOpenPlayer, locatePlayingSongOnWall);
+    const [resuming, setResuming] = useState(false);
+    const [noTarget, setNoTarget] = useState(false);
+    const hasSongRef = useRef(Boolean(model.song));
+    hasSongRef.current = Boolean(model.song);
+
+    useEffect(() => {
+        if (model.song) {
+            setResuming(false);
+            setNoTarget(false);
+        }
+    }, [model.song?.id]);
+
+    const resumePlayback = () => {
+        if (resuming) return;
+        setNoTarget(false);
+        const started = resumeSystemPlayback();
+        if (!started) {
+            setResuming(false);
+            setNoTarget(true);
+            return;
+        }
+        setResuming(true);
+        // 给系统 / 音乐 App 一点时间把 MediaSession 报上来；没等到就提示没有可恢复的。
+        window.setTimeout(() => {
+            if (!hasSongRef.current) {
+                setResuming(false);
+                setNoTarget(true);
+            }
+        }, 2800);
+    };
 
     // 列表循环只为了把 prev/next 在单曲队列里点亮：按下去仍然走原生的上一首/下一首。
     const controls = useMemo<LatticePlaybackActions>(() => ({
@@ -59,7 +90,10 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     }), [model.lyricTime, model.currentLineIndex, model.lines, model.theme, model.playerState]);
 
     return (
-        <div className="lite-wall absolute inset-0 overflow-hidden" style={{ background: model.theme.backgroundColor }}>
+        <div
+            className={`lite-wall absolute inset-0 overflow-hidden${model.song ? '' : ' is-empty'}`}
+            style={{ background: model.theme.backgroundColor }}
+        >
             <Lattice
                 controls={controls}
                 lyrics={model.lyrics}
@@ -79,6 +113,15 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
                 onTogglePlayback={() => control('toggle')}
                 onSeek={time => control('seek', Math.round(time * 1000))}
             />
+
+            {!model.song && (
+                <LiteEmptyWall
+                    theme={model.theme}
+                    resuming={resuming}
+                    noTarget={noTarget}
+                    onResume={resumePlayback}
+                />
+            )}
 
             {isCurrentSongPosterVisible ? (
                 model.song ? (

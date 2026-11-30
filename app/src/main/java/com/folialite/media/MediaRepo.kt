@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -15,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
 import android.util.LruCache
+import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
 import com.folialite.media.MediaNotificationListener.Companion.component
 import java.io.ByteArrayOutputStream
@@ -99,6 +101,35 @@ object MediaRepo {
     fun refreshNow() {
         lastSessionQuery = 0
         main.post { pollOnce() }
+    }
+
+    /**
+     * 没有歌曲在播时，让系统恢复「上一次」的播放：有活动 MediaSession 就按系统的排序拿最近的那个
+     * 按播放（相当于点通知中心里那颗播放），一个都没有时退回系统媒体键，让系统自己路由。
+     */
+    fun resumeSystemPlayback(): Boolean {
+        val ctx = context ?: return false
+        val manager = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        val active = try {
+            manager?.getActiveSessions(component(ctx)).orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val target = active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+            ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_BUFFERING }
+            ?: active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: active.firstOrNull()
+        if (target != null) {
+            runCatching { target.transportControls.play() }
+            main.postDelayed({ pollOnce() }, 150)
+            return true
+        }
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return runCatching {
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+            true
+        }.getOrDefault(false)
     }
 
     private fun notifyListeners() {

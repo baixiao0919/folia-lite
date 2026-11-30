@@ -14,7 +14,7 @@ import LiteAboutTab from './LiteAboutTab';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
-// 页签只留能用的三个（封面 / 控制 / 歌词）。喜欢按钮、主页和设置图标这些在 Lite 里没有后端的
+// 页签是封面 / 控制 / 歌词 / 关于。喜欢按钮、主页和设置图标这些在 Lite 里没有后端的
 // 控件不渲染（页头里那个红心由 lite.css 隐掉）。
 
 export type LitePanelTab = 'cover' | 'controls' | 'lyrics' | 'about';
@@ -23,9 +23,13 @@ type Props = {
     model: LiteModel;
     isOpen: boolean;
     onToggle: () => void;
+    /** 「控制」页里的字幕设置入口：和胶囊快捷行打开的是同一个面板。 */
+    onOpenSubtitleSettings: () => void;
+    /** 「控制」页里的 HUD 投影入口。 */
+    onStartHud: () => void;
 };
 
-export default function LitePanel({ model, isOpen, onToggle }: Props) {
+export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud }: Props) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<LitePanelTab>('cover');
     const isCover = tab === 'cover';
@@ -86,7 +90,13 @@ export default function LitePanel({ model, isOpen, onToggle }: Props) {
                     />
                 )}
             >
-                {tab === 'controls' && <LiteControlsTab model={model} />}
+                {tab === 'controls' && (
+                    <LiteControlsTab
+                        model={model}
+                        onOpenSubtitleSettings={onOpenSubtitleSettings}
+                        onStartHud={onStartHud}
+                    />
+                )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
                 {tab === 'about' && <LiteAboutTab version={model.state.version} />}
             </PanelShell>

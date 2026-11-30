@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlignJustify } from 'lucide-react';
+import { AlignJustify, Captions, Projector } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
+import { GroupLine } from '@/components/panelTab/shell/GroupLine';
+import { PanelIconButton } from '@/components/panelTab/shell/PanelIconButton';
 import { PanelRow } from '@/components/panelTab/shell/PanelRow';
 import ModeStepperRow from '@/components/panelTab/controls/ModeStepperRow';
 import type { VisualizerSettingsPanelProps } from '@/components/visualizer/definition';
@@ -36,11 +38,13 @@ import { setKeepScreenOn } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteControlsTab.tsx
-// 面板的「控制」页：歌词样式、动画参数、背景与背景参数，全部用原版的行和原版的样式/背景设置面板；
-// 只额外保留 Lite 自己的字号/翻译/罗马音（存在原生里）。悬浮窗和用不到的按钮都不在这里。
+// 面板的「控制」页：字幕设置入口、歌词样式、动画参数、背景与背景参数，全部用原版的行和原版的
+// 样式/背景设置面板；常亮和歌词字号存在原生/排版 store。悬浮窗和用不到的按钮都不在这里。
 
 type Props = {
     model: LiteModel;
+    onOpenSubtitleSettings: () => void;
+    onStartHud: () => void;
 };
 
 const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundActions => {
@@ -68,7 +72,7 @@ const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundAc
     } as VisualizerBackgroundActions;
 };
 
-export default function LiteControlsTab({ model }: Props) {
+export default function LiteControlsTab({ model, onOpenSubtitleSettings, onStartHud }: Props) {
     const { t } = useTranslation();
     const translate = (key: string) => t(key) as string;
     const [stylePickerOpen, setStylePickerOpen] = useState(false);
@@ -163,6 +167,18 @@ export default function LiteControlsTab({ model }: Props) {
 
     return (
         <div>
+            <PanelRow label="字幕设置" hint="底部字幕的行数、内容、背景、透明度与字号">
+                <PanelIconButton label="打开字幕设置" onClick={onOpenSubtitleSettings}>
+                    <Captions size={15} />
+                </PanelIconButton>
+            </PanelRow>
+            <PanelRow label="HUD 投影" hint="镜像画面、最高亮度、隐藏全部界面，双击退出">
+                <PanelIconButton label="打开 HUD 投影" onClick={onStartHud}>
+                    <Projector size={15} />
+                </PanelIconButton>
+            </PanelRow>
+            <GroupLine />
+
             <LyricPreviewProvider
                 clock={previewClock}
                 theme={theme}

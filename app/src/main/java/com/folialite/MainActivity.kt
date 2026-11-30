@@ -111,6 +111,18 @@ class MainActivity : AppCompatActivity() {
         applyKeepScreenOn()
     }
 
+    /** HUD 投影：亮度拉满并保持常亮；退出时恢复系统亮度并回到「保持屏幕常亮」的设置。 */
+    fun setHudMode(enabled: Boolean) {
+        val attrs = window.attributes
+        attrs.screenBrightness = if (enabled) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = attrs
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            applyKeepScreenOn()
+        }
+    }
+
     private fun applyKeepScreenOn() {
         if (Prefs.keepScreenOn) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

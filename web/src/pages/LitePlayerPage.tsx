@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motionValue, useMotionValue } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
@@ -8,13 +8,16 @@ import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore'
 import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunings';
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
+import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
+import { Timer } from 'lucide-react';
 import type { Line } from '@/types';
-import { control } from '../bridge';
+import { control, setHudMode } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import LitePanel from '../panel/LitePanel';
 import LiteSubtitleSettings from '../panel/LiteSubtitleSettings';
 import LiteVisualizerPicker from '../panel/LiteVisualizerPicker';
+import LiteSleepTimer from '../panel/LiteSleepTimer';
 
 // src/pages/LitePlayerPage.tsx
 // 精简版的播放页：整页就是原版的歌词页——可视化铺满、返回按钮由原版 chrome 画在左上、
@@ -32,6 +35,8 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
     const [panelOpen, setPanelOpen] = useState(false);
     const [subtitleOpen, setSubtitleOpen] = useState(false);
     const [lyricStyleOpen, setLyricStyleOpen] = useState(false);
+    const [sleepOpen, setSleepOpen] = useState(false);
+    const [hudActive, setHudActive] = useState(false);
     const [uiHidden, setUiHidden] = useState(false);
     const currentTime = model.lyricTime;
     const audioPower = useMotionValue(0);
@@ -73,6 +78,47 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
         if (uiHidden) setPanelOpen(false);
     }, [uiHidden]);
 
+    // 睡眠定时的倒计时：显示在播放控制条上方。
+    const sleepEnabled = useSleepTimerStore(state => state.sleepTimerEnabled);
+    const sleepDeadline = useSleepTimerStore(state => state.sleepTimerDeadlineMs);
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        if (!sleepEnabled || sleepDeadline === null) return undefined;
+        setNowMs(Date.now());
+        const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, [sleepEnabled, sleepDeadline]);
+    const sleepRemainingSec = sleepEnabled && sleepDeadline !== null
+        ? Math.max(0, Math.ceil((sleepDeadline - nowMs) / 1000))
+        : null;
+    const sleepLabel = sleepRemainingSec === null
+        ? ''
+        : sleepRemainingSec >= 3600
+            ? `${Math.floor(sleepRemainingSec / 3600)}:${String(Math.floor((sleepRemainingSec % 3600) / 60)).padStart(2, '0')}:${String(sleepRemainingSec % 60).padStart(2, '0')}`
+            : `${String(Math.floor(sleepRemainingSec / 60)).padStart(2, '0')}:${String(sleepRemainingSec % 60).padStart(2, '0')}`;
+
+    // HUD：亮度拉满、镜像整页、藏起所有界面；双击任意位置退出。
+    useEffect(() => {
+        if (!hudActive) return undefined;
+        setPanelOpen(false);
+        setSubtitleOpen(false);
+        setLyricStyleOpen(false);
+        setSleepOpen(false);
+        setHudMode(true);
+        return () => setHudMode(false);
+    }, [hudActive]);
+
+    const lastHudTapRef = useRef(0);
+    const handleHudTap = () => {
+        const now = Date.now();
+        if (now - lastHudTapRef.current <= 320) {
+            lastHudTapRef.current = 0;
+            setHudActive(false);
+            return;
+        }
+        lastHudTapRef.current = now;
+    };
+
     const floating = useLiteFloatingControls(
         model,
         'player',
@@ -80,14 +126,47 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
         () => {},
         () => setSubtitleOpen(true),
         () => setLyricStyleOpen(true),
+        () => setSleepOpen(true),
     );
 
+    // 点空白的行为分两种：胶囊展开着（或面板开着）时，这一下只用来收起；胶囊本来就收着，
+    // 才把整套界面藏起来。Folia 自己在 window 的 pointerdown 捕获里就会把展开收回去，
+    // 所以要在它之前记下状态：父组件的 useLayoutEffect 早于子组件的 useEffect 注册。
+    const capsuleAtPress = useRef('none');
+    const panelAtPress = useRef(false);
+    const panelOpenRef = useRef(panelOpen);
+    panelOpenRef.current = panelOpen;
+
+    useLayoutEffect(() => {
+        const onPointerDown = () => {
+            capsuleAtPress.current = document.documentElement.getAttribute('data-capsule') ?? 'none';
+            panelAtPress.current = panelOpenRef.current;
+        };
+        window.addEventListener('pointerdown', onPointerDown, true);
+        return () => window.removeEventListener('pointerdown', onPointerDown, true);
+    }, []);
+
+    const handleSurfaceClick = () => {
+        const capsuleState = capsuleAtPress.current;
+        capsuleAtPress.current = 'none';
+        if (capsuleState === 'expanded' || capsuleState === 'quick') return;
+        if (panelAtPress.current) {
+            panelAtPress.current = false;
+            setPanelOpen(false);
+            return;
+        }
+        setUiHidden(hidden => !hidden);
+    };
+
     return (
-        <div className="lite-player absolute inset-0 overflow-hidden">
+        <div
+            className={`lite-player absolute inset-0 overflow-hidden${hudActive ? ' hud-active' : ''}`}
+            style={hudActive ? { transform: 'scaleX(-1)' } : undefined}
+        >
             <div
-                className={`absolute inset-0 z-0${uiHidden ? ' cursor-none' : ''}`}
+                className={`absolute inset-0 z-0${uiHidden || hudActive ? ' cursor-none' : ''}`}
                 data-testid="player-visual-surface"
-                onClick={() => setUiHidden(hidden => !hidden)}
+                onClick={hudActive ? undefined : handleSurfaceClick}
             >
                 <PlayerBottomBarLayoutContext.Provider value>
                     <VisualizerRenderer
@@ -119,28 +198,46 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
                         showSubtitleTranslation={!typography.hideTranslationSubtitle}
                         subtitleContentMode={typography.subtitleContentMode}
                         subtitleUpcomingLyricsBlur={typography.subtitleUpcomingLyricsBlur}
-                        isPlayerChromeHidden={uiHidden}
-                        onBack={uiHidden ? undefined : onBackToWall}
-                        isPanelOpen={panelOpen && !uiHidden}
-                        alwaysShowBackButton={!uiHidden}
-                        onLyricLineSeek={uiHidden ? undefined : time => control('seek', Math.round(time * 1000))}
+                        isPlayerChromeHidden={uiHidden || hudActive}
+                        onBack={uiHidden || hudActive ? undefined : onBackToWall}
+                        isPanelOpen={panelOpen && !uiHidden && !hudActive}
+                        alwaysShowBackButton={!uiHidden && !hudActive}
+                        onLyricLineSeek={uiHidden || hudActive ? undefined : time => control('seek', Math.round(time * 1000))}
                     />
                 </PlayerBottomBarLayoutContext.Provider>
             </div>
 
-            {!uiHidden && floating && <FloatingPlayerControls {...floating} />}
-            {!uiHidden && (
+            {!uiHidden && !hudActive && floating && <FloatingPlayerControls {...floating} />}
+            {!uiHidden && !hudActive && sleepLabel && (
+                <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+88px)] right-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/70 backdrop-blur-md">
+                    <Timer size={12} />
+                    {sleepLabel}
+                </div>
+            )}
+            {!uiHidden && !hudActive && (
                 <LitePanel
                     model={model}
                     isOpen={panelOpen}
                     onToggle={() => setPanelOpen(open => !open)}
+                    onOpenSubtitleSettings={() => setSubtitleOpen(true)}
+                    onStartHud={() => setHudActive(true)}
                 />
             )}
-            {subtitleOpen && (
+            {subtitleOpen && !hudActive && (
                 <LiteSubtitleSettings theme={model.theme} onClose={() => setSubtitleOpen(false)} />
             )}
-            {lyricStyleOpen && (
+            {lyricStyleOpen && !hudActive && (
                 <LiteVisualizerPicker theme={model.theme} onClose={() => setLyricStyleOpen(false)} />
+            )}
+            {sleepOpen && !hudActive && (
+                <LiteSleepTimer theme={model.theme} onClose={() => setSleepOpen(false)} />
+            )}
+            {hudActive && (
+                <div
+                    data-testid="hud-layer"
+                    className="absolute inset-0 z-[400]"
+                    onPointerUp={handleHudTap}
+                />
             )}
         </div>
     );

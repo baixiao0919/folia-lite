@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
+import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
+import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
+import { control } from '../bridge';
 import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
+import { useLiteAssets } from './useLiteAssets';
 import LitePermissionGate from './LitePermissionGate';
 import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
@@ -22,6 +27,18 @@ const readPageFromUrl = (): Page => (
 export default function LiteApp() {
     const model = useLiteModel();
     const [page, setPage] = useState<Page>(START_PAGE);
+
+    // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
+    useLiteAssets();
+
+    // 睡眠定时：到点让原生暂停当前播放（外部播放器不能退出 App，只能暂停）。
+    const sleepTimer = useSleepTimerStore(useShallow(selectSleepTimerSnapshot));
+    useSleepTimer({
+        enabled: sleepTimer.sleepTimerEnabled,
+        hours: sleepTimer.sleepTimerHours,
+        minutes: sleepTimer.sleepTimerMinutes,
+        onExpireFallback: () => control('pause'),
+    });
 
     // 底部胶囊/面板按窗口宽度在紧凑档和桌面档之间切，原版靠这个 hook 写进 store。
     useBottomLayoutTracking();

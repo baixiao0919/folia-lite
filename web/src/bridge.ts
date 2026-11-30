@@ -40,6 +40,8 @@ type NativeBridge = {
     setPref?: (key: string, value: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
     copyText?: (text: string) => void;
+    resumeSystemPlayback?: () => boolean;
+    setHudMode?: (enabled: boolean) => void;
     openPermission?: (kind: string) => void;
     startSearch?: (query: string) => number;
     pollSearch?: (token: number) => string;
@@ -138,6 +140,21 @@ export function copyText(text: string) {
         return;
     }
     navigator.clipboard?.writeText(text).catch(() => {});
+}
+
+/** 没有歌曲时让系统恢复上次播放；返回是否找到了可恢复的会话 / 发出了播放键。 */
+export function resumeSystemPlayback(): boolean {
+    if (!bridge?.resumeSystemPlayback) return false;
+    try {
+        return Boolean(bridge.resumeSystemPlayback());
+    } catch (_) {
+        return false;
+    }
+}
+
+/** HUD 投影的窗口状态：开时亮度拉满并保持常亮，关时恢复。 */
+export function setHudMode(enabled: boolean) {
+    if (bridge?.setHudMode) bridge.setHudMode(enabled);
 }
 
 export function openPermission(kind: 'notification') {

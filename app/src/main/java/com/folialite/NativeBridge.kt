@@ -50,6 +50,15 @@ class NativeBridge(private val activity: MainActivity) {
         clipboard.setPrimaryClip(ClipData.newPlainText("Folia-Lite", text))
     }
 
+    /** 电台墙空卡：让系统恢复上次播放，返回是否真的找到了可恢复的会话 / 发出了播放键。 */
+    @JavascriptInterface
+    fun resumeSystemPlayback(): Boolean = MediaRepo.resumeSystemPlayback()
+
+    @JavascriptInterface
+    fun setHudMode(enabled: Boolean) {
+        activity.setHudMode(enabled)
+    }
+
     @JavascriptInterface
     fun openPermission(kind: String) {
         if (kind == "notification") activity.openNotificationAccess()
