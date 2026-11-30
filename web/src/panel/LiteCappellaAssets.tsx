@@ -17,6 +17,16 @@ import {
 
 const SLOTS = 5;
 
+/** Folia 的 tuning 守卫只看 stored pack 的数量；原生文件不经过 IndexedDB，用这个占位让它承认已有表情包。 */
+function nativeEmojiSentinel() {
+    return [{
+        id: 'native-emoji-pack',
+        name: '自定义表情包',
+        mimeType: 'image/png',
+        blob: new Blob([''], { type: 'image/png' }),
+    }];
+}
+
 function toImages(items: CappellaAsset[]) {
     return items.map(item => ({
         id: item.path,
@@ -49,6 +59,7 @@ export default function LiteCappellaAssets() {
     const emojiImages = useVisualizerAssetStore(state => state.cappellaCustomEmojiImages);
     const setAvatarImages = useVisualizerAssetStore(state => state.setCappellaCustomAvatarImages);
     const setEmojiImages = useVisualizerAssetStore(state => state.setCappellaCustomEmojiImages);
+    const setStoredEmojiPack = useVisualizerAssetStore(state => state.setStoredCappellaEmojiPack);
     const tuning = useVisualizerTunings().cappella;
     const setTuning = useVisualizerSettingsStore(state => state.handleSetCappellaTuning);
     const [message, setMessage] = useState('');
@@ -58,7 +69,11 @@ export default function LiteCappellaAssets() {
         const next = items ?? cappellaAssets(kind) ?? [];
         const images = toImages(next);
         if (kind === 'avatars') setAvatarImages(images);
-        else setEmojiImages(images);
+        else {
+            setEmojiImages(images);
+            // 同步给 tuning 守卫；原生路径没有 IndexedDB 记录。
+            setStoredEmojiPack(images.length ? nativeEmojiSentinel() : []);
+        }
     };
 
     useEffect(() => {

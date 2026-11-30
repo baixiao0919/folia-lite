@@ -49,6 +49,17 @@ export function useLiteAssets() {
                     getState().setCappellaCustomEmojiImages(
                         emojis.map(item => ({ id: item.path, name: item.name, url: cappellaAssetUrl(item.path) })),
                     );
+                    // Folia 的「表情包来源=自定义」守卫只检查这个数组的长度。
+                    getState().setStoredCappellaEmojiPack(
+                        emojis.length
+                            ? [{
+                                id: 'native-emoji-pack',
+                                name: '自定义表情包',
+                                mimeType: 'image/png',
+                                blob: new Blob([''], { type: 'image/png' }),
+                            }]
+                            : [],
+                    );
                 }
                 if (!cancelled) {
                     getState().setIsLoadingCappellaCustomAvatarPack(false);
