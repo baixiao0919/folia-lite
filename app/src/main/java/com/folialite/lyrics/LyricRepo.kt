@@ -1,4 +1,4 @@
-package com.folialite.lyrics
+﻿package com.folialite.lyrics
 
 import android.content.Context
 import android.os.Handler
@@ -215,31 +215,52 @@ object LyricRepo {
                 notifyListeners()
                 return@execute
             }
-            // 每个来源各取最像的两首：原版是按来源顺序找逐字歌词，不能只按全局分数截前 8，
-            // 否则酷狗的 KRC 逐字结果可能因为分数靠后根本没机会被取到。
+            // 每个来源各取最像的两首：先按可信度（matchScore）排，逐字只在同分时优先。
+            // 以前逐字排在最前面，75 分的逐字会盖过 100 分的精确匹配，背景里就会出现错歌词。
             val sourceOrder = listOf("网易云音乐", "QQ 音乐", "酷狗音乐", "LRCLIB")
             val grouped = results.filter { it.title.isNotBlank() }.groupBy { it.source }
             val orderedSources = sourceOrder.filter { grouped.containsKey(it) } +
                 grouped.keys.filter { it !in sourceOrder }
-            val ranked = orderedSources.flatMap { source ->
+            val scored = orderedSources.flatMap { source ->
                 (grouped[source] ?: emptyList())
+                    .map { it to matchScore(it, track) }
+                    .filter { it.second.reliable }
                     .sortedWith(
-                        compareByDescending<LyricCandidate> { it.wordLevel }
-                            .thenByDescending { matchScore(it, track).score },
+                        compareByDescending<Pair<LyricCandidate, MatchScore>> { it.second.score }
+                            .thenByDescending { it.first.wordLevel },
                     )
-                    .filter { matchScore(it, track).reliable }
                     .take(2)
+            }.sortedWith(
+                compareByDescending<Pair<LyricCandidate, MatchScore>> { it.second.score }
+                    .thenByDescending { it.first.wordLevel },
+            )
+            // 有满分候选时只考虑满分的：只有可信度（标题/歌手/专辑/时长）全部对得上，才轮到逐字优先。
+            val perfect = scored.filter { it.second.score >= 100 }
+            val ranked = if (perfect.isNotEmpty()) perfect else scored
+            if (ranked.isEmpty()) {
+                status = "未找到歌词"
+                matching = false
+                revision++
+                notifyListeners()
+                return@execute
             }
-            for (candidate in ranked) {
-                val result = fetchCandidate(ctx, candidate)
-                if (result == null || result.lines.size < 2) continue
-                if (result.wordLevel) {
+            val topScore = ranked.first().second.score
+            var bestResult: LyricDoc? = null
+            var bestResultScore = -1
+            for ((candidate, match) in ranked) {
+                val result = fetchCandidate(ctx, candidate) ?: continue
+                if (result.lines.size < 2) continue
+                // 逐字结果只有在它属于最可信的一档时才直接采用；低分逐字先留着，继续找更高分的。
+                if (result.wordLevel && (match.score >= 100 || match.score == topScore)) {
                     setDoc(ctx, result, track.key, false)
                     return@execute
                 }
-                if (fallback == null) fallback = result
+                if (match.score > bestResultScore) {
+                    bestResult = result
+                    bestResultScore = match.score
+                }
             }
-            val picked = fallback
+            val picked = bestResult
             if (picked != null) {
                 setDoc(ctx, picked, track.key, false)
                 return@execute
@@ -684,7 +705,7 @@ object LyricRepo {
     private fun writeCache(ctx: Context, track: Track, result: LyricDoc) {
         runCatching {
             val json = JSONObject().apply {
-                put("version", 3)
+                put("version", 4)
                 put("trackTitle", track.title)
                 put("trackArtist", track.artist)
                 put("trackAlbum", track.album)
@@ -705,7 +726,7 @@ object LyricRepo {
         if (!file.exists()) return null
         val json = JSONObject(file.readText())
         // 旧版缓存没有歌曲身份；宁可删掉重拉，也不能把上一首/错匹配的歌词再放出来。
-        if (json.optInt("version") != 3 || !cacheMatchesTrack(json, track)) {
+        if (json.optInt("version") != 4 || !cacheMatchesTrack(json, track)) {
             file.delete()
             return null
         }
@@ -839,3 +860,4 @@ object LyricRepo {
         return currentDoc.lines.isNotEmpty() && positionMs <= currentDoc.endMs + 5000
     }
 }
+

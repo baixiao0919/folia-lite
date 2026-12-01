@@ -1,4 +1,4 @@
-﻿import path from 'path';
+import path from 'path';
 import { fileURLToPath } from 'url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -144,13 +144,13 @@ export default defineConfig({
         watch: { ignored: ['**/*.tmpdir/**'] },
     },
     define: {
-        __APP_VERSION__: JSON.stringify('1.0.7'),
+        __APP_VERSION__: JSON.stringify('1.1.1'),
         __BUILD_COMMIT__: JSON.stringify('lite'),
         __BUILD_REPO__: JSON.stringify('folia-lite'),
         __BUILD_KIND__: JSON.stringify('lite'),
         __COMMIT_HASH__: JSON.stringify('lite'),
         __GIT_BRANCH__: JSON.stringify('lite'),
-        __APP_VERSION_LABEL__: JSON.stringify('1.0.7'),
+        __APP_VERSION_LABEL__: JSON.stringify('1.1.1'),
         __BUILD_HOST__: JSON.stringify(''),
     },
     build: {
