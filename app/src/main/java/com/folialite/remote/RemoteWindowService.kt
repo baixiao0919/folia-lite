@@ -43,12 +43,33 @@ import org.json.JSONObject
 class RemoteWindowService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
+    private var visibilityAnimator: android.animation.ValueAnimator? = null
     private val appFilterListener: () -> Unit = {
         handler.post {
-            webView?.visibility = if (com.folialite.AppVisibility.isAllowed(
-                    com.folialite.AppVisibility.REMOTE,
-                    com.folialite.overlay.ForegroundApps.currentPackage(this@RemoteWindowService),
-                )) android.view.View.VISIBLE else android.view.View.GONE
+            val allowed = com.folialite.AppVisibility.isAllowed(
+                com.folialite.AppVisibility.REMOTE,
+                com.folialite.overlay.ForegroundApps.currentPackage(this@RemoteWindowService),
+            )
+            animateWindowVisible(allowed)
+        }
+    }
+
+    private fun animateWindowVisible(show: Boolean) {
+        val view = webView ?: return
+        val target = if (show) 1f else 0f
+        if (show) {
+            view.visibility = android.view.View.VISIBLE
+        }
+        visibilityAnimator?.cancel()
+        visibilityAnimator = android.animation.ValueAnimator.ofFloat(view.alpha, target).apply {
+            duration = 260L
+            addUpdateListener { view.alpha = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!show) view.visibility = android.view.View.GONE
+                }
+            })
+            start()
         }
     }
     private var params: WindowManager.LayoutParams? = null
