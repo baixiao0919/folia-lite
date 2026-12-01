@@ -34,6 +34,14 @@ class OverlayBridge(
     }
 
     @JavascriptInterface
+    fun listMods(): String = com.folialite.ModStore.listJson(context)
+
+    @JavascriptInterface
+    fun setModEnabled(id: String, enabled: Boolean) {
+        com.folialite.ModStore.setEnabled(context, id, enabled)
+    }
+
+    @JavascriptInterface
     fun themeCache(): String = Prefs.activeThemeJson.orEmpty()
 
     @JavascriptInterface

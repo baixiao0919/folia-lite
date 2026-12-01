@@ -6,7 +6,8 @@ type Props = { registration: LiteModRegistration };
 
 /** Minimal renderer for a mod's declared settings schema (number / boolean / select / text). */
 export default function LiteModSettingsPanel({ registration }: Props) {
-    const fields = (registration.def.settings as LiteModSettingField[] | undefined) ?? [];
+    const rawFields = registration.def.settings;
+    const fields = Array.isArray(rawFields) ? rawFields as LiteModSettingField[] : [];
     const values = useLiteModValues(registration.mode, fields);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const customPanel = typeof registration.def.settingsPanel === 'function';
@@ -14,7 +15,9 @@ export default function LiteModSettingsPanel({ registration }: Props) {
         const container = panelRef.current;
         if (!customPanel || !container) return undefined;
         container.replaceChildren();
-        const dispose = (registration.def.settingsPanel as (container: HTMLElement, ctx: unknown) => void | (() => void))(
+        let dispose: void | (() => void);
+        try {
+        dispose = (registration.def.settingsPanel as (container: HTMLElement, ctx: unknown) => void | (() => void))(
             container,
             {
                 settings: {
@@ -28,7 +31,11 @@ export default function LiteModSettingsPanel({ registration }: Props) {
                 isDaylight: false,
             },
         );
-        return () => { container.replaceChildren(); dispose?.(); };
+        } catch (error) {
+            console.warn('[LiteMod] settingsPanel failed', error);
+            container.textContent = '模组设置加载失败';
+        }
+        return () => { container.replaceChildren(); if (typeof dispose === 'function') dispose(); };
     }, [customPanel, registration.mode, fields.length]);
     if (fields.length === 0) return null;
     if (customPanel) {

@@ -13,6 +13,7 @@ import LiteLyricsTab from './LiteLyricsTab';
 import LiteAboutTab from './LiteAboutTab';
 import LiteAiTab from './LiteAiTab';
 import LiteModsTab from './LiteModsTab';
+import LiteErrorBoundary from './LiteErrorBoundary';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
@@ -98,12 +99,14 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
             >
                 {tab === 'ai' && <LiteAiTab controller={model.themeController} model={model} />}
                 {tab === 'settings' && (
-                    <LiteSettingsTab
-                        model={model}
-                        onOpenSubtitleSettings={onOpenSubtitleSettings}
-                        onStartHud={onStartHud}
-                        onOpenSleepTimer={onOpenSleepTimer}
-                    />
+                    <LiteErrorBoundary>
+                        <LiteSettingsTab
+                            model={model}
+                            onOpenSubtitleSettings={onOpenSubtitleSettings}
+                            onStartHud={onStartHud}
+                            onOpenSleepTimer={onOpenSleepTimer}
+                        />
+                    </LiteErrorBoundary>
                 )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
                 {tab === 'about' && <LiteAboutTab model={model} />}
