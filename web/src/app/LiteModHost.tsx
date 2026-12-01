@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiteModel } from '../app/useLiteModel';
 import { getLiteModValues } from './liteModSettings';
 import {
@@ -82,35 +82,67 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
 const useMount = (model: LiteModel, registration: LiteModRegistration, withTime: boolean) => {
     const ref = useRef<HTMLDivElement | null>(null);
     const modelRef = useRef(model);
+    const [error, setError] = useState('');
     modelRef.current = model;
     useEffect(() => {
         const container = ref.current;
         if (!container) return undefined;
         let disposed = false;
-        let cleanup: void | (() => void);
+        let cleanup: (() => void) | null = null;
         const context = baseContext(model, modelRef, registration);
-        const mount = registration.def.mount as (container: HTMLElement, ctx: unknown) => void | (() => void);
+        const mount = registration.def.mount as (container: HTMLElement, ctx: unknown) => unknown;
+        setError('');
         try {
-            cleanup = mount(container, withTime ? context : { ...context, lyricTime: undefined });
-        } catch (error) {
-            console.warn(`[LiteMod] ${registration.mode} mount failed`, error);
+            const result = mount(container, withTime ? context : { ...context, lyricTime: undefined });
+            if (typeof result === 'function') {
+                cleanup = result as () => void;
+            } else if (result && typeof (result as Promise<unknown>).then === 'function') {
+                (result as Promise<unknown>)
+                    .then(value => {
+                        if (!disposed && typeof value === 'function') cleanup = value as () => void;
+                    })
+                    .catch(reason => {
+                        console.warn(`[LiteMod] ${registration.mode} mount rejected`, reason);
+                        if (!disposed) setError('模组挂载失败');
+                    });
+            }
+        } catch (reason) {
+            console.warn(`[LiteMod] ${registration.mode} mount failed`, reason);
+            setError('模组渲染失败');
         }
         return () => {
             disposed = true;
+            try {
+                cleanup?.();
+            } catch (reason) {
+                console.warn(`[LiteMod] ${registration.mode} cleanup failed`, reason);
+            }
             container.replaceChildren();
-            if (!disposed) return;
-            cleanup?.();
         };
     }, [model.song?.id, model.lines.length, registration.mode, withTime]);
-    return ref;
+    return { ref, error };
 };
 
 export const ModVisualizerHost = ({ model, registration }: HostProps) => {
-    const ref = useMount(model, registration, true);
-    return <div ref={ref} data-lite-mod={registration.mode} className="absolute inset-0 z-0 overflow-hidden" />;
+    const { ref, error } = useMount(model, registration, true);
+    return (
+        <div className="absolute inset-0 z-0 overflow-hidden" style={{ background: 'var(--bg-color)' }}>
+            <div ref={ref} data-lite-mod={registration.mode} className="absolute inset-0" />
+            {error && (
+                <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-[12px] text-white/55">
+                    {error}：{registration.label}
+                </div>
+            )}
+        </div>
+    );
 };
 
 export const ModBackgroundHost = ({ model, registration }: HostProps) => {
-    const ref = useMount(model, registration, false);
-    return <div ref={ref} data-lite-mod-background={registration.mode} className="pointer-events-none absolute inset-0 z-0 overflow-hidden" />;
+    const { ref, error } = useMount(model, registration, false);
+    return (
+        <div data-lite-mod-background={registration.mode} className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            <div ref={ref} className="absolute inset-0" />
+            {error && <div className="absolute inset-x-0 bottom-6 text-center text-[10px] text-white/35">{error}</div>}
+        </div>
+    );
 };

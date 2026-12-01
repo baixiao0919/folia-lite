@@ -46,9 +46,9 @@ const register = (kind: LiteModRegistration['kind'], modId: string) => (def: Rec
     return { id: mode, unregister: () => { registrations.delete(mode); notify(); } };
 };
 
-const deny = (name: string) => () => {
-    throw new Error(`${name} 在 Lite 模组沙箱中不可用：只允许注册歌词动画和背景`);
-};
+// 沙箱只允许注册；其它成员返回 undefined，而不是在属性探测（typeof folium.lyrics?.segmentWords）
+// 时直接抛错，否则模组会在 mount 前就被中断。
+const deny = (_name: string) => () => undefined;
 
 /** 受限 Folium：只暴露 visualizers / backgrounds 两个注册表。 */
 const makeFolium = (modId: string) => {
