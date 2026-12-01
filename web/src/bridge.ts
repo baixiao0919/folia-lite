@@ -63,6 +63,7 @@ type NativeBridge = {
     setKeepScreenOn?: (enabled: boolean) => void;
     setSystemBarsVisible?: (visible: boolean) => void;
     setLockScreenVisualizer?: (enabled: boolean) => void;
+    exitLockScreen?: () => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
@@ -207,6 +208,14 @@ export function setSystemBarsVisible(visible: boolean) {
 export function setLockScreenVisualizer(enabled: boolean) {
     try {
         bridge?.setLockScreenVisualizer?.(enabled);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function exitLockScreen() {
+    try {
+        bridge?.exitLockScreen?.();
     } catch (_) {
         // ignore
     }

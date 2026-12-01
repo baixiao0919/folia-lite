@@ -4,7 +4,7 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, ignoreUpdate, reloadOverlay } from '../bridge';
+import { control, checkForUpdate, exitLockScreen, ignoreUpdate, reloadOverlay } from '../bridge';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
@@ -28,6 +28,7 @@ import LitePlayerPage from '../pages/LitePlayerPage';
 type Page = 'wall' | 'player';
 
 const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall';
+const LOCK_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 
 const readPageFromUrl = (): Page => (
     new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall'
@@ -117,6 +118,10 @@ export default function LiteApp() {
     };
 
     const backToWall = () => {
+        if (LOCK_MODE) {
+            exitLockScreen();
+            return;
+        }
         const state = window.history.state as { foliaPage?: Page } | null;
         if (state?.foliaPage === 'player') window.history.back();
         else navigate('wall', true);
@@ -163,7 +168,7 @@ export default function LiteApp() {
 
     return (
         <div
-            className="lite-app fixed inset-0 overflow-hidden font-sans"
+            className={`lite-app fixed inset-0 overflow-hidden font-sans${LOCK_MODE ? ' lite-lock-app' : ''}`}
             style={{
                 ...themeStyle,
                 backgroundColor: 'var(--bg-color)',

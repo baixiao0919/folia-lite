@@ -5,6 +5,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebChromeClient
@@ -22,6 +23,8 @@ import com.folialite.overlay.OverlayBridge
 /** Full-screen visualizer shown above the keyguard. Back exits to the lockscreen. */
 class LockScreenActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    private var downX = 0f
+    private var downY = 0f
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -74,8 +77,11 @@ class LockScreenActivity : AppCompatActivity() {
                     assetLoader.shouldInterceptRequest(request.url)
                         ?: super.shouldInterceptRequest(view, request)
             }
-            addJavascriptInterface(OverlayBridge(this@LockScreenActivity), "FoliaNative")
-            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=overlay&mode=overlay&lock=1")
+            addJavascriptInterface(
+                OverlayBridge(this@LockScreenActivity) { finish() },
+                "FoliaNative",
+            )
+            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=stage&lock=1")
         }
 
         val root = FrameLayout(this).apply {
@@ -89,27 +95,47 @@ class LockScreenActivity : AppCompatActivity() {
             )
         }
         val back = Button(this).apply {
-            text = "‹"
-            textSize = 26f
+            text = "退出"
+            textSize = 13f
             setTextColor(Color.WHITE)
             contentDescription = "退出锁屏"
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 20 * resources.displayMetrics.density
                 setColor(0x66000000)
                 setStroke(1, 0x33FFFFFF)
             }
             setOnClickListener { finish() }
         }
-        val backSize = (44 * resources.displayMetrics.density).toInt()
+        val backWidth = (64 * resources.displayMetrics.density).toInt()
+        val backHeight = (38 * resources.displayMetrics.density).toInt()
         val margin = (20 * resources.displayMetrics.density).toInt()
         root.addView(
             back,
-            FrameLayout.LayoutParams(backSize, backSize, Gravity.TOP or Gravity.START).apply {
+            FrameLayout.LayoutParams(backWidth, backHeight, Gravity.TOP or Gravity.START).apply {
                 topMargin = margin
                 leftMargin = margin
             },
         )
         setContentView(root)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.rawX
+                downY = ev.rawY
+            }
+            MotionEvent.ACTION_UP -> {
+                val dx = ev.rawX - downX
+                val dy = ev.rawY - downY
+                val threshold = 110 * resources.displayMetrics.density
+                if (dy < -threshold && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) {
+                    finish()
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onResume() {

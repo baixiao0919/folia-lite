@@ -10,7 +10,10 @@ import com.folialite.media.MediaRepo
 import org.json.JSONObject
 
 /** 悬浮窗 WebView 只需要读状态和歌词；不挂 Activity，也不做面板/权限操作。 */
-class OverlayBridge(private val context: Context) {
+class OverlayBridge(
+    private val context: Context,
+    private val onExitLockScreen: (() -> Unit)? = null,
+) {
     @JavascriptInterface
     fun state(): String = StateJson.build(context)
 
@@ -37,6 +40,11 @@ class OverlayBridge(private val context: Context) {
 
     @JavascriptInterface
     fun videoAsset(): String = com.folialite.VideoStore.currentJson(context)
+
+    @JavascriptInterface
+    fun exitLockScreen() {
+        onExitLockScreen?.invoke()
+    }
 
     @JavascriptInterface
     fun setThemeCache(json: String) {

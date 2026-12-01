@@ -101,6 +101,11 @@ body {
     background-color: #19191c !important;
 }
 
+/* 锁屏是完整播放界面：原生「退出」按钮替代返回主页按钮。 */
+.lite-lock-app button.absolute[aria-label='返回主页'] {
+    display: none !important;
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;
