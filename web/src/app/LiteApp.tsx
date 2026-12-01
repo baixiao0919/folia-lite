@@ -197,7 +197,7 @@ export default function LiteApp() {
             ) : page === 'wall' ? (
                 <LiteWallPage model={model} onOpenPlayer={() => navigate('player')} />
             ) : (
-                <LitePlayerPage model={model} onBackToWall={backToWall} />
+                <LitePlayerPage model={model} onBackToWall={backToWall} lockMode={LOCK_MODE} />
             )}
             {updateDialog && (
                 <LiteUpdateDialog

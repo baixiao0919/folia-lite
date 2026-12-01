@@ -105,6 +105,10 @@ body {
 .lite-lock-app button.absolute[aria-label='返回主页'] {
     display: none !important;
 }
+/* 锁屏不显示胶囊上方的快捷键行，也不显示控制面板入口。 */
+.lite-lock-app .pointer-events-auto.pb-3 {
+    display: none !important;
+}
 
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {

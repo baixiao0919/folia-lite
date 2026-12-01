@@ -28,11 +28,12 @@ import LiteSleepTimer from '../panel/LiteSleepTimer';
 type Props = {
     model: LiteModel;
     onBackToWall: () => void;
+    lockMode?: boolean;
 };
 
 const NO_LINES: Line[] = [];
 
-export default function LitePlayerPage({ model, onBackToWall }: Props) {
+export default function LitePlayerPage({ model, onBackToWall, lockMode = false }: Props) {
     const [panelOpen, setPanelOpen] = useState(false);
     const [subtitleOpen, setSubtitleOpen] = useState(false);
     const [lyricStyleOpen, setLyricStyleOpen] = useState(false);
@@ -243,6 +244,7 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
                     onOpenSubtitleSettings={() => setSubtitleOpen(true)}
                     onStartHud={() => setHudActive(true)}
                     onOpenSleepTimer={() => setSleepOpen(true)}
+                    hidePanelHandle={lockMode}
                 />
             )}
             {subtitleOpen && !hudActive && (
