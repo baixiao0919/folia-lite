@@ -85,15 +85,14 @@ object ModStore {
             return JSONObject().put("ok", false).put("error", it.message ?: "导入失败")
         }
 
-        var manifestId = ""
-        runCatching {
+        val staging = File(context.cacheDir, "mod-staging-${System.nanoTime()}").apply { mkdirs() }
+        return try {
             ZipInputStream(temp.inputStream()).use { zip ->
-                val targetRoot = root(context)
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name.replace('\\', '/')
                     if (name.startsWith("/") || name.contains("..")) continue
-                    val file = File(targetRoot, name)
+                    val file = File(staging, name)
                     if (entry.isDirectory) {
                         file.mkdirs()
                     } else {
@@ -102,25 +101,21 @@ object ModStore {
                     }
                 }
             }
-            // Find a mod.json one or two directories down (zip may contain a wrapper folder).
-            val manifests = root(context).walkTopDown().filter { it.isFile && it.name == "mod.json" }.toList()
-            val manifest = manifests.firstOrNull() ?: error("mod.json 不存在")
+            val manifest = staging.walkTopDown().firstOrNull { it.isFile && it.name == "mod.json" }
+                ?: error("mod.json 不存在")
             val json = JSONObject(manifest.readText())
-            manifestId = json.optString("id", manifest.parentFile?.name.orEmpty())
-            if (manifestId.isBlank()) error("mod.json 缺少 id")
-            // Normalize to mods/<dir> when the zip had a wrapper folder.
-            val dir = manifest.parentFile!!
-            if (dir.parentFile != root(context)) {
-                val target = File(root(context), manifestId)
-                if (target.exists()) target.deleteRecursively()
-                dir.copyRecursively(target, overwrite = true)
-                dir.deleteRecursively()
-            }
-        }.onFailure {
+            val id = json.optString("id", manifest.parentFile?.name.orEmpty())
+            if (id.isBlank()) error("mod.json 缺少 id")
+            val source = manifest.parentFile!!
+            val target = File(root(context), id)
+            if (target.exists()) target.deleteRecursively()
+            source.copyRecursively(target, overwrite = true)
+            JSONObject().put("ok", true).put("id", id)
+        } catch (error: Exception) {
+            JSONObject().put("ok", false).put("error", error.message ?: "解压失败")
+        } finally {
             temp.delete()
-            return JSONObject().put("ok", false).put("error", it.message ?: "解压失败")
+            staging.deleteRecursively()
         }
-        temp.delete()
-        return JSONObject().put("ok", true).put("id", manifestId)
     }
 }
