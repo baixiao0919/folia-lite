@@ -22,6 +22,8 @@ export default function LiteRemotePage({ model }: Props) {
     const [scale, setScale] = useState(1);
     const [remoteRev, setRemoteRev] = useState(0);
     const [lockVisible, setLockVisible] = useState(false);
+    const locked = Boolean(model.state.remoteWindowLocked);
+    const designHeight = locked ? 124 : DESIGN_HEIGHT;
     const backgroundMode = model.state.remoteWindowBackground || 'default';
     const cardColor = model.state.remoteWindowColor || '#111114';
     const cardOpacity = Math.min(1, Math.max(0.2, Number(model.state.remoteWindowOpacity) || 0.95));
@@ -63,7 +65,7 @@ export default function LiteRemotePage({ model }: Props) {
         const update = () => {
             const width = stageRef.current?.clientWidth ?? window.innerWidth;
             const height = stageRef.current?.clientHeight ?? window.innerHeight;
-            setScale(Math.max(0.2, Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT)));
+            setScale(Math.max(0.2, Math.min(width / DESIGN_WIDTH, height / designHeight)));
         };
         update();
         const observer = new ResizeObserver(update);
@@ -73,7 +75,7 @@ export default function LiteRemotePage({ model }: Props) {
             observer.disconnect();
             window.removeEventListener('resize', update);
         };
-    }, []);
+    }, [designHeight]);
 
     // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
     useEffect(() => {
@@ -154,11 +156,11 @@ export default function LiteRemotePage({ model }: Props) {
             style={{ background: 'transparent' }}
         >
             <div
-                className="lite-remote-design"
+                className={`lite-remote-design${locked ? ' lite-remote-locked' : ''}`}
                 data-remote-bg={backgroundMode}
                 style={{
                     width: DESIGN_WIDTH,
-                    height: DESIGN_HEIGHT,
+                    height: designHeight,
                     transform: `scale(${scale})`,
                     opacity: backgroundMode === 'transparent' ? cardOpacity : 1,
                     '--lite-remote-bg': cardBackground,

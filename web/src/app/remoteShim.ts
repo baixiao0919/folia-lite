@@ -177,7 +177,7 @@ export const installRemoteShim = () => {
                 // 长时间不操作才进入 idle，让上游的封面展开逻辑有机会出现。
                 pointerTimer = window.setTimeout(() => {
                     pointerListeners.forEach(listener => listener(false));
-                }, 8000);
+                }, 2500);
             };
             const leave = () => {
                 // A real mouse leaving still restores idle immediately.

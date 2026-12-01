@@ -42,7 +42,7 @@ class RemoteWindowService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var params: WindowManager.LayoutParams? = null
-    private var unlockView: android.view.View? = null
+    private var unlockView: android.widget.TextView? = null
     private var unlockParams: WindowManager.LayoutParams? = null
     private lateinit var windowManager: WindowManager
     private val themeReceiver = object : BroadcastReceiver() {
@@ -131,7 +131,8 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
         val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * (176f / 594f)).toInt().coerceAtLeast((48 * density).toInt())
+        val height = (width * (if (Prefs.remoteWindowLocked) 124f else 176f) / 594f)
+            .toInt().coerceAtLeast((48 * density).toInt())
         val params = WindowManager.LayoutParams(
             width,
             height,
@@ -163,6 +164,8 @@ class RemoteWindowService : Service() {
         } else {
             params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
+        val ratio = if (locked) 124f else 176f
+        params.height = (params.width * ratio / 594f).toInt()
         runCatching { windowManager.updateViewLayout(view, params) }
         if (locked) {
             ensureUnlockView()
@@ -171,6 +174,7 @@ class RemoteWindowService : Service() {
             unlockView = null
             unlockParams = null
         }
+        clampWindow()
         updateUnlockPosition()
     }
 
@@ -178,10 +182,17 @@ class RemoteWindowService : Service() {
         if (unlockView != null) return
         val density = resources.displayMetrics.density
         val size = (36 * density).toInt()
-        // 透明触控块盖在原来的锁定按钮位置上：看起来还是原按钮，点它解锁。
-        val button = android.view.View(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "解锁妙控窗"
+        // 锁定后整窗穿透，只保留右下角这个可见的解锁块。
+        val button = android.widget.TextView(this).apply {
+            text = "🔒"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x99000000.toInt())
+                setStroke((1 * density).toInt(), 0x55FFFFFF)
+            }
             setOnClickListener {
                 Prefs.remoteWindowLocked = false
                 applyLockState()
@@ -213,9 +224,10 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val right = metrics.widthPixels / 2 + params.x + params.width / 2
         val top = metrics.heightPixels - params.y - params.height
-        // 页面里的锁定按钮在卡片右上角（right-2/top-2，约 32dp）。
+        // 右下角解锁块，避开底部触摸穿透区。
         lp.x = (right - lp.width - (8 * density).toInt()).coerceIn(0, metrics.widthPixels - lp.width)
-        lp.y = (top + (10 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
+        lp.y = (top + params.height - lp.height - (8 * density).toInt())
+            .coerceIn(0, metrics.heightPixels - lp.height)
         runCatching { windowManager.updateViewLayout(button, lp) }
     }
 
@@ -226,7 +238,8 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
         val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * (176f / 594f)).toInt().coerceAtLeast((48 * density).toInt())
+        val height = (width * (if (Prefs.remoteWindowLocked) 124f else 176f) / 594f)
+            .toInt().coerceAtLeast((48 * density).toInt())
         params.width = width
         params.height = height
         clampWindow()

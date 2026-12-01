@@ -165,16 +165,29 @@ html.lite-remote body {
     box-shadow: none;
 }
 
-/* 妙控窗只保留歌词、标题、封面和作者；所有控制/进度/工具 UI 都隐藏。 */
-.lite-remote-design .remote-deck,
-.lite-remote-design .remote-line,
-.lite-remote-design .remote-tools,
-.lite-remote-design .remote-ring,
-.lite-remote-design .remote-key {
+/* 妙控窗锁定后才隐藏播放控制/进度，并把底部空白收掉；未锁定恢复原版控制条。 */
+.lite-remote-design.lite-remote-locked .remote-deck,
+.lite-remote-design.lite-remote-locked .remote-line,
+.lite-remote-design.lite-remote-locked .remote-tools,
+.lite-remote-design.lite-remote-locked .remote-ring {
     display: none !important;
 }
 
-/* 队列/导出/窗口设置属于桌面端，Android 妙控窗里直接隐藏；红心按钮也不要。 */
+.lite-remote-design.lite-remote-locked {
+    height: 124px !important;
+}
+
+.lite-remote-design.lite-remote-locked .remote-window,
+.lite-remote-design.lite-remote-locked .remote-card,
+.lite-remote-design.lite-remote-locked .remote-paper {
+    height: 124px !important;
+}
+
+.lite-remote-design.lite-remote-locked .remote-card {
+    margin-top: -62px !important;
+}
+
+/* 队列/导出/窗口设置属于桌面端，Android 妙控窗里直接隐藏；红心/循环也不要。 */
 .lite-remote-design .remote-key[aria-expanded],
 .lite-remote-design .remote-key[data-liked],
 .lite-remote-design .remote-key[aria-pressed] {
