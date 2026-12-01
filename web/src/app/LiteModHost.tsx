@@ -144,8 +144,8 @@ const useMount = (model: LiteModel, registration: LiteModRegistration, withTime:
 export const ModVisualizerHost = ({ model, registration }: HostProps) => {
     const { ref, error } = useMount(model, registration, true);
     return (
-        <div className="absolute inset-0 z-0 overflow-hidden" style={{ background: 'var(--bg-color)' }}>
-            <div ref={ref} data-lite-mod={registration.mode} className="absolute inset-0" />
+        <div className="absolute inset-0 z-0 overflow-hidden" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'var(--bg-color)' }}>
+            <div ref={ref} data-lite-mod={registration.mode} className="absolute inset-0" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
             {error && (
                 <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-[12px] text-white/55">
                     {error}：{registration.label}
@@ -158,8 +158,8 @@ export const ModVisualizerHost = ({ model, registration }: HostProps) => {
 export const ModBackgroundHost = ({ model, registration }: HostProps) => {
     const { ref, error } = useMount(model, registration, false);
     return (
-        <div data-lite-mod-background={registration.mode} className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-            <div ref={ref} className="absolute inset-0" />
+        <div data-lite-mod-background={registration.mode} className="pointer-events-none absolute inset-0 z-0 overflow-hidden" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+            <div ref={ref} className="absolute inset-0" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
             {error && <div className="absolute inset-x-0 bottom-6 text-center text-[10px] text-white/35">{error}</div>}
         </div>
     );
