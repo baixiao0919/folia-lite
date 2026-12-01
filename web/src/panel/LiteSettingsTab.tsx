@@ -658,59 +658,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                 ))}
                             </div>
                         </PanelRow>
-                        <PanelRow label="妙控窗歌词">
-                            <div className="flex gap-1.5">
-                                {[1, 2].map(pairs => (
-                                    <button
-                                        key={pairs}
-                                        type="button"
-                                        onClick={() => applyRemoteOptions({ pairs })}
-                                        className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
-                                            remotePairs === pairs
-                                                ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
-                                                : 'bg-[var(--st-fill2)] text-[color:var(--st-t2)]'
-                                        }`}
-                                    >
-                                        {pairs} 行
-                                    </button>
-                                ))}
-                            </div>
-                        </PanelRow>
-                        <PanelRow label="歌词行内容" hint="第 1 对 / 第 2 对">
-                            <div className="grid grid-cols-2 gap-1.5">
-                                {[0, 1, 2, 3].map(index => (
-                                    (index < 2 || remotePairs === 2) && (
-                                        <select
-                                            key={index}
-                                            value={remoteRows[index] || (index % 2 === 0 ? 'original' : 'auto')}
-                                            onChange={event => {
-                                                const next = [...remoteRows];
-                                                next[index] = event.target.value;
-                                                applyRemoteOptions({ rows: next });
-                                            }}
-                                            className="h-7 min-w-0 rounded-lg border border-[var(--st-line)] bg-[var(--st-fill2)] px-1 text-[10px] text-[color:var(--st-t1)]"
-                                        >
-                                            {(index % 2 === 0
-                                                ? [
-                                                    ['original', '原文'],
-                                                    ['translation', '翻译'],
-                                                    ['romanization', '音译'],
-                                                ]
-                                                : [
-                                                    ['auto', '自动'],
-                                                    ['translation', '翻译'],
-                                                    ['romanization', '音译'],
-                                                    ['original', '原文'],
-                                                    ['none', '无'],
-                                                ]
-                                            ).map(([value, label]) => (
-                                                <option key={value} value={value}>{label}</option>
-                                            ))}
-                                        </select>
-                                    )
-                                ))}
-                            </div>
-                        </PanelRow>
                         <PanelRow label="锁定妙控窗" hint="锁定时窗口触摸穿透，右上角保留解锁按钮">
                             <Toggle
                                 checked={remoteLocked}

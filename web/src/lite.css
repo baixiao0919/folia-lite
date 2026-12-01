@@ -171,27 +171,12 @@ html.lite-remote body {
     box-shadow: none;
 }
 
-/* 妙控窗锁定后才隐藏播放控制/进度，并把底部空白收掉；未锁定恢复原版控制条。 */
+/* 锁定后只隐藏控制条，整张卡片等比缩放到窗口内；解锁恢复完整控件。 */
 .lite-remote-design.lite-remote-locked .remote-deck,
 .lite-remote-design.lite-remote-locked .remote-line,
 .lite-remote-design.lite-remote-locked .remote-tools,
 .lite-remote-design.lite-remote-locked .remote-ring {
     display: none !important;
-}
-
-.lite-remote-design.lite-remote-locked {
-    height: 160px !important;
-}
-
-.lite-remote-design.lite-remote-locked .remote-window {
-    height: 176px !important;
-    transform: scale(0.9091);
-    transform-origin: top center;
-}
-
-.lite-remote-design.lite-remote-locked .remote-card,
-.lite-remote-design.lite-remote-locked .remote-paper {
-    height: 176px !important;
 }
 
 /* 队列/导出/窗口设置属于桌面端，Android 妙控窗里直接隐藏；红心/循环也不要。 */

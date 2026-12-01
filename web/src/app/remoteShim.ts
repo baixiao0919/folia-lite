@@ -84,8 +84,9 @@ const buildSnapshot = (): Snapshot => {
         lyricOffsetMs: state.offset,
         subtitleContentMode: 'translation',
         remoteLyricLayout: {
-            pairs: state.remoteLyricPairs === 1 ? 1 : 2,
-            rows,
+            // 单行模式：下一句在正在唱的这句下面，而不是右下角。
+            pairs: 1,
+            rows: ['original', 'original', 'original', 'none'],
         },
         isLiked: false,
         canLike: false,

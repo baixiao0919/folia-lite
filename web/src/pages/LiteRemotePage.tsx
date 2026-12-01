@@ -64,7 +64,7 @@ export default function LiteRemotePage({ model }: Props) {
         const update = () => {
             const width = stageRef.current?.clientWidth ?? window.innerWidth;
             const height = stageRef.current?.clientHeight ?? window.innerHeight;
-            setScale(Math.max(0.2, Math.min(width / DESIGN_WIDTH, height / designHeight)));
+            setScale(Math.max(0.2, height / designHeight));
         };
         update();
         const observer = new ResizeObserver(update);

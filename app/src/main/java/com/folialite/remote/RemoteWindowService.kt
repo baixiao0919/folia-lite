@@ -132,8 +132,9 @@ class RemoteWindowService : Service() {
         val metrics = resources.displayMetrics
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
-        val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * (if (Prefs.remoteWindowLocked) 160f else 176f) / 594f)
+        val width = (baseWidth * Prefs.remoteWindowScale * (if (Prefs.remoteWindowLocked) 0.75f else 1f))
+            .toInt().coerceAtMost((metrics.widthPixels * 0.98f).toInt())
+        val height = (width * 176f / 594f)
             .toInt().coerceAtLeast((48 * density).toInt())
         val params = WindowManager.LayoutParams(
             width,
@@ -166,7 +167,9 @@ class RemoteWindowService : Service() {
         } else {
             params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
-        val ratio = if (locked) 160f else 176f
+        val ratio = 176f
+        val baseWidth = minOf((resources.displayMetrics.widthPixels * 0.9f).toInt(), (760 * resources.displayMetrics.density).toInt())
+        params.width = (baseWidth * Prefs.remoteWindowScale * (if (locked) 0.75f else 1f)).toInt()
         params.height = (params.width * ratio / 594f).toInt()
         runCatching { windowManager.updateViewLayout(view, params) }
         if (locked) {
@@ -247,8 +250,9 @@ class RemoteWindowService : Service() {
         val metrics = resources.displayMetrics
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
-        val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * (if (Prefs.remoteWindowLocked) 160f else 176f) / 594f)
+        val width = (baseWidth * Prefs.remoteWindowScale * (if (Prefs.remoteWindowLocked) 0.75f else 1f))
+            .toInt().coerceAtMost((metrics.widthPixels * 0.98f).toInt())
+        val height = (width * 176f / 594f)
             .toInt().coerceAtLeast((48 * density).toInt())
         params.width = width
         params.height = height
