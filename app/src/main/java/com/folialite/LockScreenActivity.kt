@@ -177,6 +177,7 @@ class LockScreenActivity : AppCompatActivity() {
             },
         )
         setContentView(root)
+        FullscreenCutout.apply(this, web)
         ContextCompat.registerReceiver(
             this,
             themeReceiver,

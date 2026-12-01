@@ -176,6 +176,7 @@ class MainActivity : AppCompatActivity() {
             loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=wall")
         }
         setContentView(web)
+        FullscreenCutout.apply(this, web)
         ContextCompat.registerReceiver(
             this,
             themeReceiver,
@@ -299,6 +300,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (::web.isInitialized) {
             web.requestLayout()
+            FullscreenCutout.apply(this, web)
         }
         // 改系统栏布局会让部分 ROM 清掉窗口标志，重挂一次常亮。
         applyKeepScreenOn()
