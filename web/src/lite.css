@@ -125,6 +125,19 @@ body {
     }
 }
 
+/* 妙控窗的悬浮窗只保留圆角卡片，窗口外必须完全透明。 */
+html.lite-remote,
+html.lite-remote body,
+html.lite-remote #root {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+html.lite-remote body {
+    margin: 0;
+    overflow: hidden;
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;

@@ -119,6 +119,13 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.aiLyricMatchEnabled === b.aiLyricMatchEnabled
         && a.aiLyricPackages === b.aiLyricPackages
         && a.remoteWindowEnabled === b.remoteWindowEnabled
+        && a.remoteWindowOpacity === b.remoteWindowOpacity
+        && a.remoteWindowColor === b.remoteWindowColor
+        && a.remoteWindowScale === b.remoteWindowScale
+        && a.remoteWindowBackground === b.remoteWindowBackground
+        && a.remoteExpandCover === b.remoteExpandCover
+        && a.remoteTextShade === b.remoteTextShade
+        && a.remoteLyricPairs === b.remoteLyricPairs
         && a.lastMusicPackage === b.lastMusicPackage
         && a.fixedWakeEnabled === b.fixedWakeEnabled
         && a.fixedWakePackage === b.fixedWakePackage

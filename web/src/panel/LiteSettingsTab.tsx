@@ -39,7 +39,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setSystemBarsVisible, setUiScale } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowOptions, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
@@ -92,6 +92,41 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
     const [lockScreenVisualizer, setLockScreenVisualizerState] = useState(Boolean(model.state.lockScreenVisualizer));
     const [remoteWindowEnabled, setRemoteWindowState] = useState(Boolean(model.state.remoteWindowEnabled));
+    const [remoteOpacity, setRemoteOpacityState] = useState(Number(model.state.remoteWindowOpacity ?? 0.95));
+    const [remoteColor, setRemoteColorState] = useState(model.state.remoteWindowColor || '#111114');
+    const [remoteScale, setRemoteScaleState] = useState(Number(model.state.remoteWindowScale ?? 1));
+    const [remoteBackground, setRemoteBackgroundState] = useState(model.state.remoteWindowBackground || 'default');
+    const [remoteExpandCover, setRemoteExpandCoverState] = useState(model.state.remoteExpandCover !== false);
+    const [remoteTextShade, setRemoteTextShadeState] = useState(Boolean(model.state.remoteTextShade));
+    const [remotePairs, setRemotePairsState] = useState(model.state.remoteLyricPairs === 1 ? 1 : 2);
+    const applyRemoteOptions = (patch: Partial<{
+        opacity: number;
+        color: string;
+        scale: number;
+        background: string;
+        expandCover: boolean;
+        textShade: boolean;
+        pairs: number;
+    }> = {}) => {
+        const next = {
+            opacity: remoteOpacity,
+            color: remoteColor,
+            scale: remoteScale,
+            background: remoteBackground,
+            expandCover: remoteExpandCover,
+            textShade: remoteTextShade,
+            pairs: remotePairs,
+            ...patch,
+        };
+        setRemoteOpacityState(next.opacity);
+        setRemoteColorState(next.color);
+        setRemoteScaleState(next.scale);
+        setRemoteBackgroundState(next.background);
+        setRemoteExpandCoverState(next.expandCover);
+        setRemoteTextShadeState(next.textShade);
+        setRemotePairsState(next.pairs);
+        setRemoteWindowOptions(next);
+    };
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
     const [uiScalePending, setUiScalePending] = useState<{ preview: number; persist: number } | null>(null);
     const [uiScaleCountdown, setUiScaleCountdown] = useState(5);
@@ -143,6 +178,23 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setRemoteWindowState(Boolean(model.state.remoteWindowEnabled));
     }, [model.state.remoteWindowEnabled]);
+    useEffect(() => {
+        setRemoteOpacityState(Number(model.state.remoteWindowOpacity ?? 0.95));
+        setRemoteColorState(model.state.remoteWindowColor || '#111114');
+        setRemoteScaleState(Number(model.state.remoteWindowScale ?? 1));
+        setRemoteBackgroundState(model.state.remoteWindowBackground || 'default');
+        setRemoteExpandCoverState(model.state.remoteExpandCover !== false);
+        setRemoteTextShadeState(Boolean(model.state.remoteTextShade));
+        setRemotePairsState(model.state.remoteLyricPairs === 1 ? 1 : 2);
+    }, [
+        model.state.remoteWindowOpacity,
+        model.state.remoteWindowColor,
+        model.state.remoteWindowScale,
+        model.state.remoteWindowBackground,
+        model.state.remoteExpandCover,
+        model.state.remoteTextShade,
+        model.state.remoteLyricPairs,
+    ]);
     useEffect(() => {
         setUiScaleState(Number(model.state.uiScale ?? 0));
     }, [model.state.uiScale]);
@@ -529,6 +581,94 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         }}
                     />
                 </PanelRow>
+                {remoteWindowEnabled && (
+                    <>
+                        <PanelRow label="妙控窗透明度">
+                            <div className="w-[150px]">
+                                <Slider
+                                    value={remoteOpacity}
+                                    min={0.2}
+                                    max={1}
+                                    step={0.05}
+                                    onChange={value => applyRemoteOptions({ opacity: value })}
+                                    format={value => `${Math.round(value * 100)}%`}
+                                />
+                            </div>
+                        </PanelRow>
+                        <PanelRow label="妙控窗颜色">
+                            <input
+                                type="color"
+                                value={remoteColor}
+                                onChange={event => applyRemoteOptions({ color: event.target.value })}
+                                className="h-8 w-12 cursor-pointer rounded-lg border border-[var(--st-line)] bg-transparent"
+                            />
+                        </PanelRow>
+                        <PanelRow label="妙控窗大小" hint="自由缩放 50%–160%">
+                            <div className="w-[150px]">
+                                <Slider
+                                    value={remoteScale}
+                                    min={0.5}
+                                    max={1.6}
+                                    step={0.05}
+                                    onChange={value => applyRemoteOptions({ scale: value })}
+                                    format={value => `${Math.round(value * 100)}%`}
+                                />
+                            </div>
+                        </PanelRow>
+                        <PanelRow label="妙控窗背景">
+                            <div className="flex gap-1.5">
+                                {[
+                                    { value: 'default', label: '默认' },
+                                    { value: 'cover', label: '封面' },
+                                    { value: 'transparent', label: '透明' },
+                                ].map(item => (
+                                    <button
+                                        key={item.value}
+                                        type="button"
+                                        onClick={() => applyRemoteOptions({ background: item.value })}
+                                        className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                                            remoteBackground === item.value
+                                                ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                                : 'bg-[var(--st-fill2)] text-[color:var(--st-t2)]'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </PanelRow>
+                        <PanelRow label="妙控窗歌词">
+                            <div className="flex gap-1.5">
+                                {[1, 2].map(pairs => (
+                                    <button
+                                        key={pairs}
+                                        type="button"
+                                        onClick={() => applyRemoteOptions({ pairs })}
+                                        className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                                            remotePairs === pairs
+                                                ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                                : 'bg-[var(--st-fill2)] text-[color:var(--st-t2)]'
+                                        }`}
+                                    >
+                                        {pairs} 行
+                                    </button>
+                                ))}
+                            </div>
+                        </PanelRow>
+                        <PanelRow label="展开封面">
+                            <Toggle
+                                checked={remoteExpandCover}
+                                onChange={value => applyRemoteOptions({ expandCover: value })}
+                            />
+                        </PanelRow>
+                        <PanelRow label="文字底衬">
+                            <Toggle
+                                checked={remoteTextShade}
+                                onChange={value => applyRemoteOptions({ textShade: value })}
+                            />
+                        </PanelRow>
+                    </>
+                )}
                 <PanelRow label="始终显示状态栏和导航栏" hint="关闭时保持沉浸式全屏">
                     <Toggle
                         checked={showSystemBars}

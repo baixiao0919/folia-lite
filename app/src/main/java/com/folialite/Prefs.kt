@@ -146,4 +146,32 @@ object Prefs {
     var remoteWindowEnabled: Boolean
         get() = sp.getBoolean("remote_window_enabled", false)
         set(value) = sp.edit().putBoolean("remote_window_enabled", value).apply()
+
+    var remoteWindowOpacity: Float
+        get() = sp.getFloat("remote_window_opacity", 0.95f)
+        set(value) = sp.edit().putFloat("remote_window_opacity", value.coerceIn(0.2f, 1f)).apply()
+
+    var remoteWindowColor: String
+        get() = sp.getString("remote_window_color", "#111114") ?: "#111114"
+        set(value) = sp.edit().putString("remote_window_color", value).apply()
+
+    var remoteWindowScale: Float
+        get() = sp.getFloat("remote_window_scale", 1f)
+        set(value) = sp.edit().putFloat("remote_window_scale", value.coerceIn(0.5f, 1.6f)).apply()
+
+    var remoteWindowBackground: String
+        get() = sp.getString("remote_window_background", "default") ?: "default"
+        set(value) = sp.edit().putString("remote_window_background", value).apply()
+
+    var remoteExpandCover: Boolean
+        get() = sp.getBoolean("remote_expand_cover", true)
+        set(value) = sp.edit().putBoolean("remote_expand_cover", value).apply()
+
+    var remoteTextShade: Boolean
+        get() = sp.getBoolean("remote_text_shade", false)
+        set(value) = sp.edit().putBoolean("remote_text_shade", value).apply()
+
+    var remoteLyricPairs: Int
+        get() = sp.getInt("remote_lyric_pairs", 2).coerceIn(1, 2)
+        set(value) = sp.edit().putInt("remote_lyric_pairs", value.coerceIn(1, 2)).apply()
 }

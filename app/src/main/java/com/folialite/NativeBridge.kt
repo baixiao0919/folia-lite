@@ -94,6 +94,28 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setRemoteWindowStyle(opacity: Float, color: String) {
+        Prefs.remoteWindowOpacity = opacity
+        if (color.matches(Regex("#[0-9a-fA-F]{6}"))) Prefs.remoteWindowColor = color
+    }
+
+    @JavascriptInterface
+    fun setRemoteWindowOptions(json: String) {
+        runCatching {
+            val value = org.json.JSONObject(json)
+            Prefs.remoteWindowOpacity = value.optDouble("opacity", Prefs.remoteWindowOpacity.toDouble()).toFloat()
+            value.optString("color").takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }?.let { Prefs.remoteWindowColor = it }
+            Prefs.remoteWindowScale = value.optDouble("scale", Prefs.remoteWindowScale.toDouble()).toFloat()
+            value.optString("background").takeIf { it in setOf("default", "cover", "transparent") }
+                ?.let { Prefs.remoteWindowBackground = it }
+            if (value.has("expandCover")) Prefs.remoteExpandCover = value.optBoolean("expandCover")
+            if (value.has("textShade")) Prefs.remoteTextShade = value.optBoolean("textShade")
+            if (value.has("pairs")) Prefs.remoteLyricPairs = value.optInt("pairs", Prefs.remoteLyricPairs)
+        }
+        com.folialite.remote.RemoteWindowService.refreshStyle(activity)
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {

@@ -32,6 +32,7 @@ import com.folialite.overlay.OverlayBridge
  */
 class RemoteWindowService : Service() {
     private var webView: WebView? = null
+    private var params: WindowManager.LayoutParams? = null
     private lateinit var windowManager: WindowManager
 
     override fun onCreate() {
@@ -61,6 +62,7 @@ class RemoteWindowService : Service() {
     private fun createWindow() {
         val view = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -90,7 +92,8 @@ class RemoteWindowService : Service() {
         }
         val metrics = resources.displayMetrics
         val density = metrics.density
-        val width = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
+        val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
+        val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
         val height = (width * 0.46f).toInt().coerceAtLeast((170 * density).toInt())
         val params = WindowManager.LayoutParams(
             width,
@@ -104,10 +107,63 @@ class RemoteWindowService : Service() {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = (28 * density).toInt()
         }
+        this.params = params
         webView = view
         runCatching { windowManager.addView(view, params) }
+        installDrag(view, params, density)
         instance = this
         running = true
+    }
+
+    private fun applyScale() {
+        val view = webView ?: return
+        val params = params ?: return
+        val metrics = resources.displayMetrics
+        val density = metrics.density
+        val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
+        val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
+        val height = (width * 0.46f).toInt().coerceAtLeast((170 * density).toInt())
+        params.width = width
+        params.height = height
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    /** 拖动卡片移动悬浮窗；点击仍然交给 WebView，不影响播放按钮。 */
+    private fun installDrag(
+        view: WebView,
+        params: WindowManager.LayoutParams,
+        density: Float,
+    ) {
+        var startX = 0
+        var startY = 0
+        var downRawX = 0f
+        var downRawY = 0f
+        var dragging = false
+        val threshold = 10 * density
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    dragging = false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!dragging && kotlin.math.hypot(dx, dy) > threshold) dragging = true
+                    if (dragging) {
+                        params.x = startX + dx.toInt()
+                        params.y = startY - dy.toInt()
+                        runCatching { windowManager.updateViewLayout(view, params) }
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            false
+        }
     }
 
     private val assetLoader by lazy {
@@ -169,6 +225,10 @@ class RemoteWindowService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, RemoteWindowService::class.java))
+        }
+
+        fun refreshStyle(context: Context) {
+            instance?.applyScale()
         }
     }
 }

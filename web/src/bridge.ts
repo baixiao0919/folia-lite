@@ -29,6 +29,13 @@ export type StateData = {
     aiLyricMatchEnabled?: boolean;
     aiLyricPackages?: string;
     remoteWindowEnabled?: boolean;
+    remoteWindowOpacity?: number;
+    remoteWindowColor?: string;
+    remoteWindowScale?: number;
+    remoteWindowBackground?: string;
+    remoteExpandCover?: boolean;
+    remoteTextShade?: boolean;
+    remoteLyricPairs?: number;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -77,6 +84,8 @@ type NativeBridge = {
     setForceLandscape?: (enabled: boolean, main: boolean, overlay: boolean, lock: boolean) => void;
     setAiLyricMatch?: (enabled: boolean, packagesJson: string) => void;
     setRemoteWindow?: (enabled: boolean) => void;
+    setRemoteWindowStyle?: (opacity: number, color: string) => void;
+    setRemoteWindowOptions?: (json: string) => void;
     exitLockScreen?: () => void;
     closeRemoteWindow?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
@@ -163,6 +172,13 @@ const demoState: StateData = {
     aiLyricMatchEnabled: false,
     aiLyricPackages: '[]',
     remoteWindowEnabled: false,
+    remoteWindowOpacity: 0.95,
+    remoteWindowColor: '#111114',
+    remoteWindowScale: 1,
+    remoteWindowBackground: 'default',
+    remoteExpandCover: true,
+    remoteTextShade: false,
+    remoteLyricPairs: 2,
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -278,6 +294,30 @@ export function setAiLyricMatch(enabled: boolean, packages: string[]) {
 export function setRemoteWindow(enabled: boolean) {
     try {
         bridge?.setRemoteWindow?.(enabled);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setRemoteWindowStyle(opacity: number, color: string) {
+    try {
+        bridge?.setRemoteWindowStyle?.(opacity, color);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setRemoteWindowOptions(options: {
+    opacity: number;
+    color: string;
+    scale: number;
+    background: string;
+    expandCover: boolean;
+    textShade: boolean;
+    pairs: number;
+}) {
+    try {
+        bridge?.setRemoteWindowOptions?.(JSON.stringify(options));
     } catch (_) {
         // ignore
     }
