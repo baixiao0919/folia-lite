@@ -122,6 +122,7 @@ body {
     display: none !important;
 }
 .lite-overlay-stage [data-visualizer-background],
+.lite-overlay-stage video,
 .lite-overlay-stage [class*='vignette'],
 .lite-overlay-stage [class*='Vignette'] {
     display: none !important;

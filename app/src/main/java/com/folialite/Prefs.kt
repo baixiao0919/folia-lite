@@ -96,4 +96,9 @@ object Prefs {
     var alwaysShowSystemBars: Boolean
         get() = sp.getBoolean("always_show_system_bars", false)
         set(value) = sp.edit().putBoolean("always_show_system_bars", value).apply()
+
+    /** 锁屏时把可视化界面显示在锁屏之上。 */
+    var lockScreenVisualizer: Boolean
+        get() = sp.getBoolean("lock_screen_visualizer", false)
+        set(value) = sp.edit().putBoolean("lock_screen_visualizer", value).apply()
 }

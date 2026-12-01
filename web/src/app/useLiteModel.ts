@@ -107,6 +107,7 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.offset === b.offset
         && a.keepScreenOn === b.keepScreenOn
         && a.systemBarsAlwaysVisible === b.systemBarsAlwaysVisible
+        && a.lockScreenVisualizer === b.lockScreenVisualizer
         && a.lastMusicPackage === b.lastMusicPackage
         && a.fixedWakeEnabled === b.fixedWakeEnabled
         && a.fixedWakePackage === b.fixedWakePackage

@@ -53,6 +53,12 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setLockScreenVisualizer(enabled: Boolean) {
+        Prefs.lockScreenVisualizer = enabled
+        if (enabled) LockScreenService.start(activity) else LockScreenService.stop(activity)
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {

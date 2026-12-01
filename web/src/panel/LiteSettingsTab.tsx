@@ -38,7 +38,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
@@ -88,6 +88,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [backgroundParamsOpen, setBackgroundParamsOpen] = useState(false);
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
     const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
+    const [lockScreenVisualizer, setLockScreenVisualizerState] = useState(Boolean(model.state.lockScreenVisualizer));
     const knownApps = model.state.knownMusicApps ?? [];
     const [fixedWake, setFixedWake] = useState(Boolean(model.state.fixedWakeEnabled));
     const [fixedPackage, setFixedPackage] = useState(
@@ -117,6 +118,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setShowSystemBars(Boolean(model.state.systemBarsAlwaysVisible));
     }, [model.state.systemBarsAlwaysVisible]);
+    useEffect(() => {
+        setLockScreenVisualizerState(Boolean(model.state.lockScreenVisualizer));
+    }, [model.state.lockScreenVisualizer]);
     useEffect(() => {
         setFixedWake(Boolean(model.state.fixedWakeEnabled));
     }, [model.state.fixedWakeEnabled]);
@@ -387,6 +391,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         onChange={value => {
                             setKeepAwake(value);
                             setKeepScreenOn(value);
+                        }}
+                    />
+                </PanelRow>
+                <PanelRow label="锁屏显示可视化" hint="锁屏时全屏显示可视化，左上角返回退出">
+                    <Toggle
+                        checked={lockScreenVisualizer}
+                        onChange={value => {
+                            setLockScreenVisualizerState(value);
+                            setLockScreenVisualizer(value);
                         }}
                     />
                 </PanelRow>

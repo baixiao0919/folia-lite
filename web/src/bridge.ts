@@ -18,6 +18,7 @@ export type StateData = {
     offset: number;
     keepScreenOn: boolean;
     systemBarsAlwaysVisible?: boolean;
+    lockScreenVisualizer?: boolean;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -61,6 +62,7 @@ type NativeBridge = {
     setPref?: (key: string, value: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
     setSystemBarsVisible?: (visible: boolean) => void;
+    setLockScreenVisualizer?: (enabled: boolean) => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
@@ -126,6 +128,7 @@ const demoState: StateData = {
     offset: 0,
     keepScreenOn: false,
     systemBarsAlwaysVisible: false,
+    lockScreenVisualizer: false,
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -196,6 +199,14 @@ export function setKeepScreenOn(enabled: boolean) {
 export function setSystemBarsVisible(visible: boolean) {
     try {
         bridge?.setSystemBarsVisible?.(visible);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setLockScreenVisualizer(enabled: boolean) {
+    try {
+        bridge?.setLockScreenVisualizer?.(enabled);
     } catch (_) {
         // ignore
     }
