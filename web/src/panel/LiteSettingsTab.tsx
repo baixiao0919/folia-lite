@@ -637,8 +637,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </PanelRow>
             </SettingsSection>
 
-            <SettingsSection title="更多设置" defaultOpen={false}>
-            <div className="mt-1 border-t border-[var(--st-line)] pt-1">
+            <SettingsSection title="播放与屏幕">
             <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">播放与屏幕</div>
                 <PanelRow label="保持屏幕常亮" hint="播放时不让屏幕自动熄灭">
                     <Toggle
@@ -658,6 +657,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         }}
                     />
                 </PanelRow>
+            </SettingsSection>
+
+            <SettingsSection title="妙控窗与显示">
                 <PanelRow label="妙控窗" hint="小尺寸悬浮播放控制卡，按手机宽度等比缩小">
                     <Toggle
                         checked={remoteWindowEnabled}
@@ -865,6 +867,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     </div>
                 </PanelRow>
             <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">悬浮窗与唤醒</div>
+            </SettingsSection>
+
+            <SettingsSection title="悬浮窗与唤醒">
                 <PanelRow
                     label="悬浮窗"
                     hint={overlayEnabled
@@ -974,6 +979,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     </div>
                 )}
             <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">性能与歌词</div>
+            </SettingsSection>
+
+            <SettingsSection title="性能与歌词">
                 <PanelRow label="限制帧率" hint="降低动画帧率，省电、降温">
                     <Toggle
                         checked={frameRateLimited}
@@ -1018,7 +1026,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     </div>
                 </PanelRow>
                 {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
-            </div>
             </SettingsSection>
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />

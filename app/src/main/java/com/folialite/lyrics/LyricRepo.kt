@@ -1,7 +1,10 @@
 package com.folialite.lyrics
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.folialite.AiClient
+import com.folialite.AppLog
 import com.folialite.Prefs
 import com.folialite.media.MediaRepo
 import com.folialite.media.Track
@@ -28,6 +31,8 @@ object LyricRepo {
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private var appContext: Context? = null
     private var trackListener: (() -> Unit)? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingClear: Runnable? = null
 
     @Volatile var doc: LyricDoc? = null
         private set
@@ -57,11 +62,24 @@ object LyricRepo {
         val listener = {
             val track = MediaRepo.current
             if (track == null) {
-                currentTrack = null
-                if (doc != null) clear("等待播放")
+                // 通知会话在部分 ROM 上会短暂消失再回来；立刻清 matchedKey 会导致同一首歌反复重匹配。
+                if (doc != null && pendingClear == null) {
+                    val runnable = Runnable {
+                        pendingClear = null
+                        if (MediaRepo.current == null) {
+                            currentTrack = null
+                            clear("等待播放")
+                        }
+                    }
+                    pendingClear = runnable
+                    mainHandler.postDelayed(runnable, 2600)
+                }
             } else {
+                pendingClear?.let { mainHandler.removeCallbacks(it) }
+                pendingClear = null
                 currentTrack = track
                 if (track.key != matchedKey) {
+                    AppLog.add("lyric", "track changed -> matchAuto key=${track.key} title=${track.title}")
                     matchAuto(track)
                 }
             }
@@ -84,6 +102,7 @@ object LyricRepo {
     }
 
     private fun clear(reason: String) {
+        AppLog.add("lyric", "clear: $reason")
         doc = null
         manual = false
         status = reason
@@ -94,6 +113,7 @@ object LyricRepo {
 
     private fun matchAuto(track: Track) {
         val ctx = appContext ?: return
+        AppLog.add("lyric", "matchAuto start title=${track.title} key=${track.key}")
         matchedKey = track.key
         val saved = manualFor(track.key)
         if (saved != null) {
@@ -128,6 +148,7 @@ object LyricRepo {
         val aiEligible = aiLyricEligible(track)
         // AI 平台在通知到达时就显示 AI 状态，不能先显示普通匹配再等 AI。
         status = if (aiEligible) "AI 正在为你挑选歌词…" else "匹配中…"
+        AppLog.add("lyric", "autoSearch query=${track.title} / ${track.artist} ai=$aiEligible")
         doc = null
         revision++
         notifyListeners()
@@ -145,6 +166,7 @@ object LyricRepo {
             // 3. 在线平台：用时长的先试；先拿到的逐字歌词直接胜出，逐行的留作兜底。
             val query = "${track.title} ${track.artist}".trim()
             val results = ArrayList(searchAll(query, track.durationMs))
+            AppLog.add("lyric", "searchAll results=${results.size}")
 
             // AI 歌词匹配：只对用户勾选的视频/媒体平台生效，先让 AI 清洗标题再让 AI 从候选里挑。
             if (aiEligible) {
@@ -437,6 +459,7 @@ object LyricRepo {
         // 手动匹配是用户明确选的，不让自动结果覆盖。
         if (!manualMatch && manual) return
         val clean = decodeDoc(result)
+        AppLog.add("lyric", "setDoc source=${clean.source} lines=${clean.lines.size} manual=$manualMatch")
         // 空歌词/只有一行不能覆盖当前歌词，否则手动选择会把屏幕清空。
         if (clean.lines.size < 2) {
             status = "该来源没有歌词"
@@ -478,6 +501,7 @@ object LyricRepo {
 
     fun search(context: Context, query: String): List<LyricCandidate> {
         val ctx = context.applicationContext
+        AppLog.add("lyric", "manual search query=$query")
         val results = ArrayList<LyricCandidate>()
         val duration = MediaRepo.current?.durationMs ?: 0
         val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource(), LrclibSource()).map { source ->
@@ -536,6 +560,7 @@ object LyricRepo {
 
     fun applyCandidate(context: Context, candidateId: String): Boolean {
         val ctx = context.applicationContext
+        AppLog.add("lyric", "manual apply id=$candidateId")
         val cached = synchronized(candidateCache) { candidateCache[candidateId] }
         val candidate = cached ?: when {
             candidateId.startsWith("netease:") -> LyricCandidate(candidateId, "网易云音乐", "", "")

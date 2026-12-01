@@ -338,6 +338,14 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun logs(): String = AppLog.json()
+
+    @JavascriptInterface
+    fun clearLogs() {
+        AppLog.clear()
+    }
+
+    @JavascriptInterface
     fun openUrl(url: String) {
         runCatching {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
