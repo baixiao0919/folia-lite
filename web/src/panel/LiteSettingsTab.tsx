@@ -45,6 +45,7 @@ import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteModRegistrations } from '../app/LiteModHost';
+import LiteModSettingsPanel from './LiteModSettingsPanel';
 import SceneRow from '@/components/scenes/settings/SceneRow';
 import SceneWindow from '@/components/scenes/settings/SceneWindow';
 
@@ -403,6 +404,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const modVisualizers = mods.filter(item => item.kind === 'visualizer');
     const modBackgrounds = mods.filter(item => item.kind === 'background');
     const styleEntry = getVisualizerRegistryEntry(visualizerMode);
+    const modStyleRegistration = modVisualizers.find(item => item.mode === visualizerMode);
+    const modBackgroundRegistration = modBackgrounds.find(item => item.mode === resolvedBackgroundMode);
     const styleOptions = useMemo(
         () => [
             ...VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
@@ -666,6 +669,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </div>
             )}
 
+                {modStyleRegistration && <LiteModSettingsPanel registration={modStyleRegistration} />}
+                {modBackgroundRegistration && <LiteModSettingsPanel registration={modBackgroundRegistration} />}
                 <PanelRow label="字幕设置" hint="底部字幕的行数、内容、背景、透明度与字号">
                     <PanelIconButton label="打开字幕设置" onClick={onOpenSubtitleSettings}>
                         <Captions size={15} />

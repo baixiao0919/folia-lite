@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { LiteModel } from '../app/useLiteModel';
+import { getLiteModValues } from './liteModSettings';
 import {
     getLiteModRegistrations,
     loadLiteMods,
@@ -17,7 +18,7 @@ type HostProps = {
     registration: LiteModRegistration;
 };
 
-const baseContext = (model: LiteModel, modelRef: { current: LiteModel }) => {
+const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registration: LiteModRegistration) => {
     const listeners = new Set<(time: number) => void>();
     const onChangeListeners = new Set<() => void>();
     const lyricTime = {
@@ -40,7 +41,7 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }) => {
         getTheme: () => ({ ...model.theme, isDaylight: false }),
         getSubtitleTheme: () => model.theme,
         getCoverUrl: () => model.coverUrl,
-        getSettings: () => ({}),
+        getSettings: () => getLiteModValues(registration.mode, (registration.def.settings as never[]) ?? []),
         getDisplay: () => ({
             showText: true,
             lyricsFontScale: 1,
@@ -87,7 +88,7 @@ const useMount = (model: LiteModel, registration: LiteModRegistration, withTime:
         if (!container) return undefined;
         let disposed = false;
         let cleanup: void | (() => void);
-        const context = baseContext(model, modelRef);
+        const context = baseContext(model, modelRef, registration);
         const mount = registration.def.mount as (container: HTMLElement, ctx: unknown) => void | (() => void);
         try {
             cleanup = mount(container, withTime ? context : { ...context, lyricTime: undefined });
