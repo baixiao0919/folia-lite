@@ -134,13 +134,24 @@ export function useLiteTheme(
     useEffect(() => {
         (window as unknown as { __foliaThemePushed?: (raw: string) => void }).__foliaThemePushed = raw => {
             try {
-                const parsed = JSON.parse(raw) as DualTheme;
-                const normalized = applyStoredAnimationIntensityToDualTheme(sanitizeDualTheme(parsed));
+                const parsed = JSON.parse(raw) as Partial<DualTheme> & {
+                    dual?: DualTheme;
+                    mode?: ThemeMode;
+                    songKey?: string;
+                };
+                // persist() 广播的是 { dual, mode, songKey }，手动/历史消息可能是裸 DualTheme。
+                const dual = parsed.dual ?? (parsed as DualTheme);
+                if (!dual.light || !dual.dark) return;
+                const normalized = applyStoredAnimationIntensityToDualTheme(sanitizeDualTheme(dual));
                 setDualTheme(normalized);
-                setMode('ai');
+                setMode(parsed.mode === 'custom' ? 'custom' : 'ai');
                 setCachedName(normalized.dark.name || 'AI 主题');
                 setSongHasCache(true);
-                const serialized = JSON.stringify({ dual: normalized, mode: 'ai', songKey });
+                const serialized = JSON.stringify({
+                    dual: normalized,
+                    mode: parsed.mode === 'custom' ? 'custom' : 'ai',
+                    songKey: parsed.songKey ?? songKey,
+                });
                 localStorage.setItem(ACTIVE_THEME_KEY, serialized);
             } catch {
                 // 广播内容不合法就忽略，等下一次同步。

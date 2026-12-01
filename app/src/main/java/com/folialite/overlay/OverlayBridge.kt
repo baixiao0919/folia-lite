@@ -55,7 +55,6 @@ class OverlayBridge(
     @JavascriptInterface
     fun saveAiTheme(songKey: String, json: String) {
         com.folialite.AiThemeStore.save(songKey, json)
-        com.folialite.ThemePush.push(context, json)
     }
 
     @JavascriptInterface

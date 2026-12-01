@@ -169,7 +169,6 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun saveAiTheme(songKey: String, json: String) {
         AiThemeStore.save(songKey, json)
-        ThemePush.push(activity, json)
     }
 
     @JavascriptInterface
