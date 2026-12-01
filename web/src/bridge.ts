@@ -28,6 +28,7 @@ export type StateData = {
     forceLandscapeLock?: boolean;
     aiLyricMatchEnabled?: boolean;
     aiLyricPackages?: string;
+    remoteWindowEnabled?: boolean;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -75,7 +76,9 @@ type NativeBridge = {
     setUiScale?: (scale: number) => void;
     setForceLandscape?: (enabled: boolean, main: boolean, overlay: boolean, lock: boolean) => void;
     setAiLyricMatch?: (enabled: boolean, packagesJson: string) => void;
+    setRemoteWindow?: (enabled: boolean) => void;
     exitLockScreen?: () => void;
+    closeRemoteWindow?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
     chooseRandomVisualizerMode?: (songKey: string, modesJson: string, current: string) => string;
     cachedAiTheme?: (songKey: string) => string;
@@ -159,6 +162,7 @@ const demoState: StateData = {
     forceLandscapeLock: false,
     aiLyricMatchEnabled: false,
     aiLyricPackages: '[]',
+    remoteWindowEnabled: false,
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -266,6 +270,22 @@ export function setForceLandscape(
 export function setAiLyricMatch(enabled: boolean, packages: string[]) {
     try {
         bridge?.setAiLyricMatch?.(enabled, JSON.stringify(packages));
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setRemoteWindow(enabled: boolean) {
+    try {
+        bridge?.setRemoteWindow?.(enabled);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function closeRemoteWindow() {
+    try {
+        bridge?.closeRemoteWindow?.();
     } catch (_) {
         // ignore
     }

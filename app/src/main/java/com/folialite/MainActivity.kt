@@ -181,6 +181,9 @@ class MainActivity : AppCompatActivity() {
         applySystemBars()
         OverlayService.setAppForeground(true)
         if (Prefs.overlayEnabled && Settings.canDrawOverlays(this)) OverlayService.start(this)
+        if (Prefs.remoteWindowEnabled && Settings.canDrawOverlays(this)) {
+            com.folialite.remote.RemoteWindowService.start(this)
+        }
         if (Prefs.lockScreenVisualizer) LockScreenService.start(this)
         applyKeepScreenOn()
         if (::web.isInitialized) {

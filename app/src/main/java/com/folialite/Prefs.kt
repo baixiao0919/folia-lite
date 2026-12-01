@@ -142,4 +142,8 @@ object Prefs {
     var aiLyricPackages: String
         get() = sp.getString("ai_lyric_packages", "[]") ?: "[]"
         set(value) = sp.edit().putString("ai_lyric_packages", value).apply()
+
+    var remoteWindowEnabled: Boolean
+        get() = sp.getBoolean("remote_window_enabled", false)
+        set(value) = sp.edit().putBoolean("remote_window_enabled", value).apply()
 }

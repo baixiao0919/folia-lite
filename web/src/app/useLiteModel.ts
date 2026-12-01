@@ -118,6 +118,7 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.forceLandscapeLock === b.forceLandscapeLock
         && a.aiLyricMatchEnabled === b.aiLyricMatchEnabled
         && a.aiLyricPackages === b.aiLyricPackages
+        && a.remoteWindowEnabled === b.remoteWindowEnabled
         && a.lastMusicPackage === b.lastMusicPackage
         && a.fixedWakeEnabled === b.fixedWakeEnabled
         && a.fixedWakePackage === b.fixedWakePackage

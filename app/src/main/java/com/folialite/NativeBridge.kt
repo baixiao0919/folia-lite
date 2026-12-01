@@ -80,6 +80,20 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setRemoteWindow(enabled: Boolean) {
+        Prefs.remoteWindowEnabled = enabled
+        if (enabled) {
+            if (!android.provider.Settings.canDrawOverlays(activity)) {
+                activity.openOverlayPermission()
+            } else {
+                com.folialite.remote.RemoteWindowService.start(activity)
+            }
+        } else {
+            com.folialite.remote.RemoteWindowService.stop(activity)
+        }
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {

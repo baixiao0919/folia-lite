@@ -65,6 +65,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating lyric stage overlay" />
         </service>
+        <service
+            android:name=".remote.RemoteWindowService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="compact playback remote control overlay" />
+        </service>
 
         <service
             android:name=".media.MediaNotificationListener"

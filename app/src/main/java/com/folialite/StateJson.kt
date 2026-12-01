@@ -42,6 +42,7 @@ object StateJson {
             put("forceLandscapeLock", Prefs.forceLandscapeLock)
             put("aiLyricMatchEnabled", Prefs.aiLyricMatchEnabled)
             put("aiLyricPackages", Prefs.aiLyricPackages)
+            put("remoteWindowEnabled", Prefs.remoteWindowEnabled)
             put("knownMusicApps", Prefs.knownMusicApps())
             put("lastMusicPackage", Prefs.lastMusicPackage ?: "")
             put("fixedWakeEnabled", Prefs.fixedWakeEnabled)

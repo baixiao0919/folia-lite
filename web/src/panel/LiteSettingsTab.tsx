@@ -39,7 +39,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible, setUiScale } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
@@ -91,6 +91,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
     const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
     const [lockScreenVisualizer, setLockScreenVisualizerState] = useState(Boolean(model.state.lockScreenVisualizer));
+    const [remoteWindowEnabled, setRemoteWindowState] = useState(Boolean(model.state.remoteWindowEnabled));
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
     const [uiScalePending, setUiScalePending] = useState<{ preview: number; persist: number } | null>(null);
     const [uiScaleCountdown, setUiScaleCountdown] = useState(5);
@@ -139,6 +140,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setLockScreenVisualizerState(Boolean(model.state.lockScreenVisualizer));
     }, [model.state.lockScreenVisualizer]);
+    useEffect(() => {
+        setRemoteWindowState(Boolean(model.state.remoteWindowEnabled));
+    }, [model.state.remoteWindowEnabled]);
     useEffect(() => {
         setUiScaleState(Number(model.state.uiScale ?? 0));
     }, [model.state.uiScale]);
@@ -513,6 +517,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         onChange={value => {
                             setLockScreenVisualizerState(value);
                             setLockScreenVisualizer(value);
+                        }}
+                    />
+                </PanelRow>
+                <PanelRow label="妙控窗" hint="小尺寸悬浮播放控制卡，按手机宽度等比缩小">
+                    <Toggle
+                        checked={remoteWindowEnabled}
+                        onChange={value => {
+                            setRemoteWindowState(value);
+                            setRemoteWindow(value);
                         }}
                     />
                 </PanelRow>

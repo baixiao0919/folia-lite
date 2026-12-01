@@ -20,6 +20,7 @@ import { useLiteVideoBackground } from './liteVideoBackground';
 import LitePermissionGate from './LitePermissionGate';
 import LiteStatusToast from './LiteStatusToast';
 import LiteUpdateDialog from './LiteUpdateDialog';
+import LiteRemotePage from '../pages/LiteRemotePage';
 import ThemeQuickEditorHost from '@/components/panelTab/ThemeQuickEditor';
 import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
@@ -32,6 +33,7 @@ type Page = 'wall' | 'player';
 
 const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall';
 const LOCK_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
+const REMOTE_MODE = new URLSearchParams(window.location.search).get('page') === 'remote';
 
 const readPageFromUrl = (): Page => (
     new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall'
@@ -90,7 +92,7 @@ export default function LiteApp() {
     // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
     useLiteAssets();
     useLiteVideoBackground();
-    useLiteUiScale(model.state.uiScale);
+    useLiteUiScale(REMOTE_MODE ? 1 : model.state.uiScale);
 
     useEffect(() => {
         if (LOCK_MODE) {
@@ -186,6 +188,10 @@ export default function LiteApp() {
             event.stopPropagation();
         }
     };
+
+    if (REMOTE_MODE) {
+        return <LiteRemotePage model={model} />;
+    }
 
     return (
         <div

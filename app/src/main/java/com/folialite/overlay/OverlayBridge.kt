@@ -14,6 +14,7 @@ class OverlayBridge(
     private val context: Context,
     private val onExitLockScreen: (() -> Unit)? = null,
     private val onLockScreenChromeVisible: ((Boolean) -> Unit)? = null,
+    private val onCloseRemoteWindow: (() -> Unit)? = null,
 ) {
     @JavascriptInterface
     fun state(): String = StateJson.build(context)
@@ -70,6 +71,11 @@ class OverlayBridge(
     @JavascriptInterface
     fun setLockScreenChromeVisible(visible: Boolean) {
         onLockScreenChromeVisible?.invoke(visible)
+    }
+
+    @JavascriptInterface
+    fun closeRemoteWindow() {
+        onCloseRemoteWindow?.invoke()
     }
 
     @JavascriptInterface
