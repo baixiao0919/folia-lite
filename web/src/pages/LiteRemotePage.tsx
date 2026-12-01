@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Lock, LockOpen } from 'lucide-react';
 import RemoteControlApp from '@/components/remote/RemoteControlApp';
 import '../app/remoteShim';
 import { installRemoteShim } from '../app/remoteShim';
-import { setRemoteWindowLocked, readNativeThemeCache } from '../bridge';
+import { readNativeThemeCache } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 type Props = {
@@ -147,21 +146,13 @@ export default function LiteRemotePage({ model }: Props) {
                     width: DESIGN_WIDTH,
                     height: designHeight,
                     transform: `scale(${scale})`,
-                    opacity: backgroundMode === 'transparent' ? cardOpacity : 1,
                     '--lite-remote-bg': cardBackground,
                     '--lite-remote-width': `${DESIGN_WIDTH}px`,
+                    '--lite-remote-opacity': cardOpacity,
                 } as CSSProperties}
             >
                 <RemoteControlApp key={remoteRev} />
             </div>
-            <button
-                type="button"
-                aria-label={locked ? '解锁妙控窗' : '锁定妙控窗'}
-                onClick={() => setRemoteWindowLocked(!locked)}
-                className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white/65 backdrop-blur"
-            >
-                {locked ? <Lock size={15} /> : <LockOpen size={15} />}
-            </button>
         </div>
     );
 }

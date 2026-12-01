@@ -162,6 +162,12 @@ html.lite-remote body {
     width: var(--lite-remote-width, 594px);
 }
 
+/* 透明度也要作用到封面，而不是只改卡片底色。 */
+.lite-remote-design .remote-cover,
+.lite-remote-design .remote-wash {
+    opacity: var(--lite-remote-opacity, 1);
+}
+
 .lite-remote-design .remote-window[data-bg='default'] .remote-paper {
     background: var(--lite-remote-bg) !important;
 }

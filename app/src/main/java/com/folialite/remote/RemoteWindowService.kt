@@ -173,7 +173,10 @@ class RemoteWindowService : Service() {
         params.height = (params.width * ratio / 594f).toInt()
         runCatching { windowManager.updateViewLayout(view, params) }
         if (locked) {
-            ensureUnlockView()
+            // 锁定后整窗穿透；不再放任何解锁触控块，统一回 App 设置里解锁。
+            unlockView?.let { runCatching { windowManager.removeView(it) } }
+            unlockView = null
+            unlockParams = null
         } else {
             unlockView?.let { runCatching { windowManager.removeView(it) } }
             unlockView = null
