@@ -199,12 +199,11 @@ export function useLiteVideoBackground() {
             const asset = nativeVideoAsset();
             if (asset?.path) {
                 useVideoLayerSettingsStore.getState().setVideoLayerUrl(videoAssetUrl(asset.path));
-                // 私有视频本身就意味着要选视频背景；即使旧版本没写选择标记也恢复。
-                useVisualizerSettingsStore.getState().handleSetVisualizerBackgroundMode(LITE_VIDEO_BACKGROUND_MODE);
             } else {
                 localStorage.removeItem(VIDEO_PRIVATE_FILE_KEY);
             }
         }
+        // 只有真正选择过视频背景才恢复；私有视频还在不代表当前背景还是视频。
         if (localStorage.getItem(VIDEO_BACKGROUND_SELECTED_KEY) === 'true') {
             useVisualizerSettingsStore.getState().handleSetVisualizerBackgroundMode(LITE_VIDEO_BACKGROUND_MODE);
         }

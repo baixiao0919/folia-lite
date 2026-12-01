@@ -152,6 +152,12 @@ class LockScreenActivity : AppCompatActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        // 上一次锁屏实例可能还停在旧背景；重新进入时重建页面，读取当前设置。
+        recreate()
+    }
+
     override fun onResume() {
         super.onResume()
         maybeFinishIfUnlocked()
