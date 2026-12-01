@@ -14,7 +14,7 @@ import type { LiteModel } from './useLiteModel';
 // 播放条、面板的贴靠）。Lite 不跑原版播放引擎，就把桥的数据写进这些 store，让原版组件
 // 看到的世界和它在原版里看到的一样；视图（墙面/播放页）也写进去，Lattice 的点击守卫靠它。
 
-export function useFoliaSync(model: LiteModel, view: AppView): void {
+export function useFoliaSync(model: LiteModel, view: AppView, lockMode = false): void {
     // 图省事的地方：Lite 只有两页，播放页就是原版的 player，墙面就是原版的 lattice。
     useEffect(() => {
         useAppViewStore.getState().setView(view);
@@ -40,9 +40,11 @@ export function useFoliaSync(model: LiteModel, view: AppView): void {
         usePlayerChromeSettingsStore.setState({
             playerControlSlotPrimary: 'prev',
             playerControlSlotSecondary: 'next',
-            playerCapsuleIsland: ['subtitles', 'lyric-style', 'sleep-timer', 'add-to-playlist'],
+            playerCapsuleIsland: lockMode
+                ? []
+                : ['subtitles', 'lyric-style', 'sleep-timer', 'add-to-playlist'],
         });
-    }, []);
+    }, [lockMode]);
 
     // 原版组件读到的「正在播放」。
     useEffect(() => {

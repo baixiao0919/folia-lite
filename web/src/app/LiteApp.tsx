@@ -97,7 +97,6 @@ export default function LiteApp() {
             usePlayerChromeSettingsStore.setState({ playerCapsuleIsland: [] });
         }
     }, []);
-
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const randomModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
@@ -122,7 +121,7 @@ export default function LiteApp() {
     // 底部胶囊/面板按窗口宽度在紧凑档和桌面档之间切，原版靠这个 hook 写进 store。
     useBottomLayoutTracking();
     // 原版组件读自己的 store：这里把桥的数据同步进去，并把当前视图写对。
-    useFoliaSync(model, page === 'player' ? 'player' : 'lattice');
+    useFoliaSync(model, page === 'player' ? 'player' : 'lattice', LOCK_MODE);
 
     // 原版歌词匹配窗口的预览读这个全局时钟；Lite 也要挂上，预览才会停在当前播放位置。
     useEffect(() => {
