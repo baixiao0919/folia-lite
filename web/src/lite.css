@@ -165,8 +165,9 @@ html.lite-remote body {
     box-shadow: none;
 }
 
-/* 队列/导出/窗口设置属于桌面端，Android 妙控窗里直接隐藏。 */
-.lite-remote-design .remote-key[aria-expanded] {
+/* 队列/导出/窗口设置属于桌面端，Android 妙控窗里直接隐藏；红心按钮也不要。 */
+.lite-remote-design .remote-key[aria-expanded],
+.lite-remote-design .remote-key[data-liked] {
     display: none !important;
 }
 

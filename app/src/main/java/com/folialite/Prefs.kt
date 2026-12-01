@@ -174,4 +174,13 @@ object Prefs {
     var remoteLyricPairs: Int
         get() = sp.getInt("remote_lyric_pairs", 2).coerceIn(1, 2)
         set(value) = sp.edit().putInt("remote_lyric_pairs", value.coerceIn(1, 2)).apply()
+
+    var remoteWindowLocked: Boolean
+        get() = sp.getBoolean("remote_window_locked", false)
+        set(value) = sp.edit().putBoolean("remote_window_locked", value).apply()
+
+    var remoteLyricRows: String
+        get() = sp.getString("remote_lyric_rows", "[\"original\",\"auto\",\"original\",\"none\"]")
+            ?: "[\"original\",\"auto\",\"original\",\"none\"]"
+        set(value) = sp.edit().putString("remote_lyric_rows", value).apply()
 }

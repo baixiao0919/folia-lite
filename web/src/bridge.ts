@@ -36,6 +36,8 @@ export type StateData = {
     remoteExpandCover?: boolean;
     remoteTextShade?: boolean;
     remoteLyricPairs?: number;
+    remoteWindowLocked?: boolean;
+    remoteLyricRows?: string;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -86,6 +88,7 @@ type NativeBridge = {
     setRemoteWindow?: (enabled: boolean) => void;
     setRemoteWindowStyle?: (opacity: number, color: string) => void;
     setRemoteWindowOptions?: (json: string) => void;
+    setRemoteWindowLocked?: (locked: boolean) => void;
     exitLockScreen?: () => void;
     closeRemoteWindow?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
@@ -179,6 +182,8 @@ const demoState: StateData = {
     remoteExpandCover: true,
     remoteTextShade: false,
     remoteLyricPairs: 2,
+    remoteWindowLocked: false,
+    remoteLyricRows: '["original","auto","original","none"]',
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -315,9 +320,18 @@ export function setRemoteWindowOptions(options: {
     expandCover: boolean;
     textShade: boolean;
     pairs: number;
+    rows?: string[];
 }) {
     try {
         bridge?.setRemoteWindowOptions?.(JSON.stringify(options));
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setRemoteWindowLocked(locked: boolean) {
+    try {
+        bridge?.setRemoteWindowLocked?.(locked);
     } catch (_) {
         // ignore
     }

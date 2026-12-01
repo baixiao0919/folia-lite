@@ -22,6 +22,16 @@ const buildSnapshot = (): Snapshot => {
     const state = readState();
     const lyric = readLyric();
     const track = state.track;
+    const rows = (() => {
+        try {
+            const parsed = JSON.parse(state.remoteLyricRows ?? '[]');
+            return Array.isArray(parsed) && parsed.length >= 4
+                ? parsed
+                : ['original', 'auto', 'original', 'none'];
+        } catch {
+            return ['original', 'auto', 'original', 'none'];
+        }
+    })();
     const remoteLyrics = {
         ...lyric,
         lines: lyric.lines.map(line => ({
@@ -75,7 +85,7 @@ const buildSnapshot = (): Snapshot => {
         subtitleContentMode: 'translation',
         remoteLyricLayout: {
             pairs: state.remoteLyricPairs === 1 ? 1 : 2,
-            rows: ['original', 'auto', 'original', 'none'],
+            rows,
         },
         isLiked: false,
         canLike: false,

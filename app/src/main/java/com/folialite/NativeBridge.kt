@@ -113,8 +113,14 @@ class NativeBridge(private val activity: MainActivity) {
             if (value.has("expandCover")) Prefs.remoteExpandCover = value.optBoolean("expandCover")
             if (value.has("textShade")) Prefs.remoteTextShade = value.optBoolean("textShade")
             if (value.has("pairs")) Prefs.remoteLyricPairs = value.optInt("pairs", Prefs.remoteLyricPairs)
+            value.optJSONArray("rows")?.let { Prefs.remoteLyricRows = it.toString() }
         }
         com.folialite.remote.RemoteWindowService.refreshStyle(activity)
+    }
+
+    @JavascriptInterface
+    fun setRemoteWindowLocked(locked: Boolean) {
+        Prefs.remoteWindowLocked = locked
     }
 
     @JavascriptInterface

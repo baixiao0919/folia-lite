@@ -153,6 +153,7 @@ class RemoteWindowService : Service() {
                     dragging = false
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
+                    if (Prefs.remoteWindowLocked) return@setOnTouchListener false
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
                     if (!dragging && kotlin.math.hypot(dx, dy) > threshold) dragging = true

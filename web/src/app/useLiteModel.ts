@@ -126,6 +126,8 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.remoteExpandCover === b.remoteExpandCover
         && a.remoteTextShade === b.remoteTextShade
         && a.remoteLyricPairs === b.remoteLyricPairs
+        && a.remoteWindowLocked === b.remoteWindowLocked
+        && a.remoteLyricRows === b.remoteLyricRows
         && a.lastMusicPackage === b.lastMusicPackage
         && a.fixedWakeEnabled === b.fixedWakeEnabled
         && a.fixedWakePackage === b.fixedWakePackage

@@ -99,6 +99,16 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [remoteExpandCover, setRemoteExpandCoverState] = useState(model.state.remoteExpandCover !== false);
     const [remoteTextShade, setRemoteTextShadeState] = useState(Boolean(model.state.remoteTextShade));
     const [remotePairs, setRemotePairsState] = useState(model.state.remoteLyricPairs === 1 ? 1 : 2);
+    const [remoteRows, setRemoteRowsState] = useState<string[]>(() => {
+        try {
+            const parsed = JSON.parse(model.state.remoteLyricRows ?? '[]');
+            return Array.isArray(parsed) && parsed.length >= 4
+                ? parsed.slice(0, 4).map(String)
+                : ['original', 'auto', 'original', 'none'];
+        } catch {
+            return ['original', 'auto', 'original', 'none'];
+        }
+    });
     const applyRemoteOptions = (patch: Partial<{
         opacity: number;
         color: string;
@@ -107,6 +117,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         expandCover: boolean;
         textShade: boolean;
         pairs: number;
+        rows: string[];
     }> = {}) => {
         const next = {
             opacity: remoteOpacity,
@@ -116,6 +127,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             expandCover: remoteExpandCover,
             textShade: remoteTextShade,
             pairs: remotePairs,
+            rows: remoteRows,
             ...patch,
         };
         setRemoteOpacityState(next.opacity);
@@ -125,6 +137,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setRemoteExpandCoverState(next.expandCover);
         setRemoteTextShadeState(next.textShade);
         setRemotePairsState(next.pairs);
+        setRemoteRowsState(next.rows);
         setRemoteWindowOptions(next);
     };
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
@@ -186,6 +199,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setRemoteExpandCoverState(model.state.remoteExpandCover !== false);
         setRemoteTextShadeState(Boolean(model.state.remoteTextShade));
         setRemotePairsState(model.state.remoteLyricPairs === 1 ? 1 : 2);
+        try {
+            const parsed = JSON.parse(model.state.remoteLyricRows ?? '[]');
+            if (Array.isArray(parsed) && parsed.length >= 4) setRemoteRowsState(parsed.slice(0, 4).map(String));
+        } catch {
+            // keep current
+        }
     }, [
         model.state.remoteWindowOpacity,
         model.state.remoteWindowColor,
@@ -194,6 +213,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         model.state.remoteExpandCover,
         model.state.remoteTextShade,
         model.state.remoteLyricPairs,
+        model.state.remoteLyricRows,
     ]);
     useEffect(() => {
         setUiScaleState(Number(model.state.uiScale ?? 0));
@@ -652,6 +672,41 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                     >
                                         {pairs} 行
                                     </button>
+                                ))}
+                            </div>
+                        </PanelRow>
+                        <PanelRow label="歌词行内容" hint="第 1 对 / 第 2 对">
+                            <div className="grid grid-cols-2 gap-1.5">
+                                {[0, 1, 2, 3].map(index => (
+                                    (index < 2 || remotePairs === 2) && (
+                                        <select
+                                            key={index}
+                                            value={remoteRows[index] || (index % 2 === 0 ? 'original' : 'auto')}
+                                            onChange={event => {
+                                                const next = [...remoteRows];
+                                                next[index] = event.target.value;
+                                                applyRemoteOptions({ rows: next });
+                                            }}
+                                            className="h-7 min-w-0 rounded-lg border border-[var(--st-line)] bg-[var(--st-fill2)] px-1 text-[10px] text-[color:var(--st-t1)]"
+                                        >
+                                            {(index % 2 === 0
+                                                ? [
+                                                    ['original', '原文'],
+                                                    ['translation', '翻译'],
+                                                    ['romanization', '音译'],
+                                                ]
+                                                : [
+                                                    ['auto', '自动'],
+                                                    ['translation', '翻译'],
+                                                    ['romanization', '音译'],
+                                                    ['original', '原文'],
+                                                    ['none', '无'],
+                                                ]
+                                            ).map(([value, label]) => (
+                                                <option key={value} value={value}>{label}</option>
+                                            ))}
+                                        </select>
+                                    )
                                 ))}
                             </div>
                         </PanelRow>
