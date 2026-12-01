@@ -15,6 +15,7 @@ import android.util.Base64
 import android.util.LruCache
 import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
+import com.folialite.AppLog
 import com.folialite.Prefs
 import com.folialite.media.MediaNotificationListener.Companion.component
 import org.json.JSONArray
@@ -296,10 +297,32 @@ object MediaRepo {
             return
         }
 
-        // 歌曲身份只按「包名 + 标题」：某些 ROM/车机会在播放中改写艺术家、专辑或附加后缀，
-        // 以前这些字段一变 key 就变，歌词会重新匹配并把已经匹配好的结果冲掉。
-        // 标题相同就视为同一首，忽略其它元数据抖动。
-        val key = "${chosen.packageName}|${title.trim().lowercase()}"
+        // 网易云等会把「当前歌词行」写进 METADATA_KEY_TITLE，标题每换一句就变。
+        // 因此身份不能再看标题：优先用包名 + 歌手 + 专辑 + 时长桶，标题只做显示。
+        val normalizedArtist = artist.trim().lowercase()
+        val normalizedAlbum = album.trim().lowercase()
+        val durationBucket = if (duration > 0) duration / 5000 else 0L
+        val key = when {
+            normalizedArtist.isNotBlank() ->
+                "${chosen.packageName}|a:$normalizedArtist|b:$normalizedAlbum|d:$durationBucket"
+            normalizedAlbum.isNotBlank() ->
+                "${chosen.packageName}|b:$normalizedAlbum|d:$durationBucket"
+            else -> "${chosen.packageName}|t:${title.trim().lowercase()}"
+        }
+        // 网易云的 artist 字段常是「真实歌名 - 歌手」；标题只是歌词行时用它恢复显示歌名。
+        val displayTitle = if (
+            chosen.packageName == "com.netease.cloudmusic" &&
+            artist.contains(" - ") &&
+            title.trim() != artist.substringBefore(" - ").trim()
+        ) {
+            artist.substringBefore(" - ").trim()
+        } else {
+            title
+        }
+        AppLog.add(
+            "media",
+            "meta title=$title display=$displayTitle artist=$artist album=$album duration=$duration key=$key",
+        )
         // 同一首歌从暂停/无会话状态恢复时 current 是空的，但 lastTrackKey 可能还留着上一轮的 key：
         // 只比 key 会把它当成「同一首」而不重建 current，界面就一直显示没有播放。
         if (key != lastTrackKey || current == null) {
@@ -309,7 +332,7 @@ object MediaRepo {
             coverCache.get(key)
             current = Track(
                 key = key,
-                title = title,
+                title = displayTitle,
                 artist = artist,
                 album = album,
                 durationMs = duration,
@@ -319,12 +342,14 @@ object MediaRepo {
             durationMs = duration
             notifyListeners()
         } else {
-            // 封面经常比歌名晚到（通知先发元数据，图过一会儿才补）：同一首歌里只要还没有封面，
-            // 每次轮询都重试一次，拿到了就换上；拿到了就不再查。
+            // 同一首歌里标题可能被歌词行替换：保持 key 不变，只更新显示字段，绝不重新匹配。
             val track = current
             if (track != null) {
                 val lateCover = if (track.coverUrl == null) coverFor(key, meta) else null
                 current = track.copy(
+                    title = if (displayTitle.isNotBlank()) displayTitle else track.title,
+                    artist = artist.ifBlank { track.artist },
+                    album = album.ifBlank { track.album },
                     durationMs = if (duration > 0) duration else track.durationMs,
                     coverUrl = lateCover ?: track.coverUrl,
                 )
