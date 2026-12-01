@@ -76,11 +76,6 @@ export default function LiteRemotePage({ model }: Props) {
         };
     }, [designHeight]);
 
-    useEffect(() => {
-        setDesignWidth(desiredWidth);
-        setRemoteWindowContentWidth(desiredWidth, designHeight);
-    }, [desiredWidth, designHeight]);
-
     // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
     useEffect(() => {
         // If the broadcast was missed (window opened later), ask Kotlin for the active theme.
