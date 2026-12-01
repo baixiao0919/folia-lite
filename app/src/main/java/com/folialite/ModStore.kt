@@ -16,10 +16,14 @@ object ModStore {
         val external = context.getExternalFilesDir(null)
         val dir = File(external ?: context.filesDir, "mods")
         val internal = File(context.filesDir, "mods")
-        if (!dir.exists() && internal.exists()) {
-            runCatching { internal.copyRecursively(dir, overwrite = true) }
-        }
         dir.mkdirs()
+        // 老版本装在私有目录；外部目录可能已存在但为空，必须逐个补迁，不能只看根目录是否存在。
+        internal.listFiles()?.forEach { old ->
+            val target = File(dir, old.name)
+            if (!target.exists()) {
+                runCatching { old.copyRecursively(target, overwrite = false) }
+            }
+        }
         return dir
     }
 

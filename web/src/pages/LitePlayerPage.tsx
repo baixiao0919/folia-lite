@@ -19,7 +19,7 @@ import LitePanel from '../panel/LitePanel';
 import LiteSubtitleSettings from '../panel/LiteSubtitleSettings';
 import LiteVisualizerPicker from '../panel/LiteVisualizerPicker';
 import LiteSleepTimer from '../panel/LiteSleepTimer';
-import { ModBackgroundHost, ModVisualizerHost, useLiteModRegistrations } from '../app/LiteModHost';
+import { ModBackgroundHost, ModVisualizerHost, useLiteModRegistrations, useLiteModRegistry } from '../app/LiteModHost';
 
 // src/pages/LitePlayerPage.tsx
 // 精简版的播放页：整页就是原版的歌词页——可视化铺满、返回按钮由原版 chrome 画在左上、
@@ -57,6 +57,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     const mods = useLiteModRegistrations();
+    useLiteModRegistry(mods);
     const modVisualizer = mods.find(item => item.kind === 'visualizer' && item.mode === mode);
     const modBackground = mods.find(item => item.kind === 'background' && item.mode === background.mode);
     const effectiveBackground = modBackground ? { ...background, mode: undefined, transparent: true } : background;

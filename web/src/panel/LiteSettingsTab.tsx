@@ -46,7 +46,7 @@ import LiteAppFilter from './LiteAppFilter';
 import { getAppFilter, setAppFilter } from '../bridge';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
-import { useLiteModRegistrations } from '../app/LiteModHost';
+import { useLiteModRegistrations, useLiteModRegistry } from '../app/LiteModHost';
 import SceneRow from '@/components/scenes/settings/SceneRow';
 import SceneWindow from '@/components/scenes/settings/SceneWindow';
 
@@ -410,6 +410,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const resolvedBackgroundMode = resolveVisualizerBackgroundMode(backgroundMode, visualizerMode);
 
     const mods = useLiteModRegistrations();
+    useLiteModRegistry(mods);
     const modVisualizers = mods.filter(item => item.kind === 'visualizer');
     const modBackgrounds = mods.filter(item => item.kind === 'background');
     const styleEntry = getVisualizerRegistryEntry(visualizerMode);
@@ -721,14 +722,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         }}
                     />
                 </PanelRow>
-                {remoteWindowEnabled && (
-                    <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
-                        <div className="flex items-center gap-2">
-                            <button type="button" onClick={() => { setRemoteOnlyApps(true); setAppPickerKind('remote'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
-                            <Toggle checked={remoteOnlyApps} onChange={value => { setRemoteOnlyApps(value); setAppFilter('remote', value, getAppFilter('remote').packages); }} />
-                        </div>
-                    </PanelRow>
-                )}
+                <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
+                    <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => { setRemoteOnlyApps(true); setAppFilterKind('remote'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
+                        <Toggle checked={remoteOnlyApps} onChange={value => { setRemoteOnlyApps(value); setAppFilter('remote', value, getAppFilter('remote').packages); }} />
+                    </div>
+                </PanelRow>
                 {remoteWindowEnabled && (
                     <>
                         <PanelRow label="妙控窗透明度">
@@ -941,6 +940,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         onChange={value => applyOverlay(value, overlayAllApps, overlayOpacity)}
                     />
                 </PanelRow>
+                <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
+                    <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => { setOverlayOnlyApps(true); setAppPickerKind('overlay'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
+                        <Toggle checked={overlayOnlyApps} onChange={value => { setOverlayOnlyApps(value); setAppFilter('overlay', value, getAppFilter('overlay').packages); }} />
+                    </div>
+                </PanelRow>
                 {overlayEnabled && (
                     <>
                         {!model.state.overlayPermission && (
@@ -976,12 +981,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                 </button>
                             </div>
                         )}
-                        <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
-                            <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => { setOverlayOnlyApps(true); setAppPickerKind('overlay'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
-                                <Toggle checked={overlayOnlyApps} onChange={value => { setOverlayOnlyApps(value); setAppFilter('overlay', value, getAppFilter('overlay').packages); }} />
-                            </div>
-                        </PanelRow>
                         <PanelRow label="悬浮窗透明度" hint={`${Math.round(overlayOpacity * 100)}%`}>
                             <div className="w-[150px]">
                                 <Slider

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiteModel } from '../app/useLiteModel';
+import { appendVisualizerEntry, removeVisualizerEntry } from '@/components/visualizer/registry';
+import type { VisualizerSharedProps } from '@/components/visualizer/definition';
 import { getLiteModValues } from './liteModSettings';
 import {
     getLiteModRegistrations,
@@ -103,6 +105,112 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
             getSpectrum: () => null,
         },
     };
+};
+
+const ModStyleStage = ({ registration, props }: { registration: LiteModRegistration; props: VisualizerSharedProps }) => {
+    const ref = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+        const container = ref.current;
+        if (!container) return undefined;
+        let cleanup: (() => void) | null = null;
+        const timeOn = (listener: (time: number) => void) => {
+            const stop = props.currentTime.on('change', listener);
+            return stop;
+        };
+        const ctx = {
+            lines: props.lines,
+            song: {
+                id: props.seed == null ? '' : String(props.seed),
+                title: props.songTitle ?? '',
+                artist: props.songArtist ?? '',
+                album: props.songAlbum ?? '',
+            },
+            staticMode: Boolean(props.staticMode),
+            staticLineIndex: props.currentLineIndex,
+            lyricTime: { get: () => props.currentTime.get(), on: (_e: string, f: (time: number) => void) => timeOn(f), onLyricTime: timeOn },
+            currentTime: { get: () => props.currentTime.get(), on: (_e: string, f: (time: number) => void) => timeOn(f) },
+            onLyricTime: timeOn,
+            getLineIndex: () => props.currentLineIndex,
+            getDuration: () => props.duration ?? 0,
+            isPaused: () => Boolean(props.paused),
+            getTheme: () => props.theme,
+            getSubtitleTheme: () => props.subtitleTheme ?? props.theme,
+            getCoverUrl: () => props.coverUrl ?? null,
+            getSettings: () => ({}),
+            getSurface: () => ({ hostBackground: false, transparent: false }),
+            getDisplay: () => ({
+                showText: props.showText !== false,
+                lyricsFontScale: props.lyricsFontScale ?? 1,
+                subtitleFontScale: props.subtitleFontScale ?? 1,
+                subtitleOverlayOpacity: props.subtitleOverlayOpacity ?? 0.8,
+                subtitleOverlayBackground: Boolean(props.subtitleOverlayBackground),
+                subtitleUpcomingLyricsBlur: Boolean(props.subtitleUpcomingLyricsBlur),
+                showHarmonySubtitle: false,
+                harmonySubtitleBackground: false,
+                showSubtitleTranslation: props.showSubtitleTranslation !== false,
+                hideTranslationSubtitle: Boolean(props.hideTranslationSubtitle),
+                subtitleContentMode: props.subtitleContentMode ?? 'translation',
+                isPlayerChromeHidden: Boolean(props.isPlayerChromeHidden),
+                isPanelOpen: Boolean(props.isPanelOpen),
+                visualizerOpacity: props.visualizerOpacity ?? 1,
+            }),
+            onChange: () => () => {},
+            subscribe: () => () => {},
+            onResize: (listener: () => void) => {
+                const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => listener()) : null;
+                observer?.observe(container);
+                return () => observer?.disconnect();
+            },
+            onFrame: (listener: () => void) => {
+                let frame = 0;
+                const tick = () => { listener(); frame = requestAnimationFrame(tick); };
+                frame = requestAnimationFrame(tick);
+                return () => cancelAnimationFrame(frame);
+            },
+            every: (ms: number, listener: () => void) => {
+                const timer = window.setInterval(listener, ms);
+                return () => window.clearInterval(timer);
+            },
+            onDispose: () => {},
+            audio: {
+                getPower: () => props.audioPower.get(),
+                getBands: () => ({
+                    bass: props.audioBands.bass.get(), lowMid: props.audioBands.lowMid.get(),
+                    mid: props.audioBands.mid.get(), vocal: props.audioBands.vocal.get(), treble: props.audioBands.treble.get(),
+                }),
+                getSpectrum: () => null,
+            },
+        };
+        try {
+            const result = registration.def.mount as (c: HTMLElement, x: unknown) => unknown;
+            const value = result(container, ctx);
+            if (typeof value === 'function') cleanup = value as () => void;
+        } catch (error) {
+            console.warn('[LiteMod] registry mount failed', error);
+        }
+        return () => { cleanup?.(); container.replaceChildren(); };
+    }, [registration.mode, props.lines.length, props.seed]);
+    return <div ref={ref} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />;
+};
+
+/** 把模组动画补进原版注册表：预览、随机池、切换提示都走同一套。 */
+export const useLiteModRegistry = (registrations: LiteModRegistration[]) => {
+    useEffect(() => {
+        const modes: string[] = [];
+        registrations.filter(item => item.kind === 'visualizer').forEach((item, index) => {
+            const ok = appendVisualizerEntry({
+                mode: item.mode as never,
+                order: 1000 + index,
+                labelKey: `liteMod.${item.mode}`,
+                labelFallback: item.label,
+                previewSeed: item.mode,
+                previewStartOffset: 0,
+                render: props => <ModStyleStage registration={item} props={props} />,
+            });
+            if (ok) modes.push(item.mode);
+        });
+        return () => modes.forEach(mode => removeVisualizerEntry(mode as never));
+    }, [registrations]);
 };
 
 const useMount = (model: LiteModel, registration: LiteModRegistration, withTime: boolean) => {

@@ -50,6 +50,7 @@ export default function LiteOverlayApp() {
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     const mods = useLiteModRegistrations();
+    useLiteModRegistry(mods);
     const modVisualizer = mods.find(item => item.kind === 'visualizer' && item.mode === mode);
     const modBackground = mods.find(item => item.kind === 'background' && item.mode === background.mode);
     const effectiveBackground = modBackground ? { ...background, mode: undefined, transparent: true } : background;
