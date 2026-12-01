@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { X } from 'lucide-react';
 import RemoteControlApp from '@/components/remote/RemoteControlApp';
 import '../app/remoteShim';
+import { installRemoteShim } from '../app/remoteShim';
 import { closeRemoteWindow } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
@@ -14,6 +15,9 @@ const DESIGN_HEIGHT = 176;
 
 /** Hosts the upstream remote window unchanged, scaled into the Android overlay. */
 export default function LiteRemotePage({ model }: Props) {
+    // Must only install the Electron shim on the remote page; a global window.electron makes the
+    // player VisualizerShell think it is running in the desktop app and crash.
+    installRemoteShim();
     const stageRef = useRef<HTMLDivElement | null>(null);
     const [scale, setScale] = useState(1);
     const [remoteRev, setRemoteRev] = useState(0);

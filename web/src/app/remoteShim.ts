@@ -22,6 +22,21 @@ const buildSnapshot = (): Snapshot => {
     const state = readState();
     const lyric = readLyric();
     const track = state.track;
+    const remoteLyrics = {
+        ...lyric,
+        lines: lyric.lines.map(line => ({
+            startTime: line.s / 1000,
+            endTime: line.e / 1000,
+            fullText: line.t,
+            translation: line.tr,
+            romanization: line.ro,
+            words: (line.w?.length ? line.w : [{ t: line.t, s: line.s, e: line.e }]).map(word => ({
+                text: word.t,
+                startTime: word.s / 1000,
+                endTime: word.e / 1000,
+            })),
+        })),
+    };
     return {
         hasTrack: Boolean(track),
         trackKey: track?.key ?? null,
@@ -55,7 +70,7 @@ const buildSnapshot = (): Snapshot => {
         playerChromeVisibilityMode: 'auto-hide',
         exportState: { status: 'idle', progress: 0, countdown: 0, error: null },
         isDaylight: false,
-        lyrics: lyric,
+        lyrics: remoteLyrics,
         lyricOffsetMs: state.offset,
         subtitleContentMode: 'translation',
         remoteLyricLayout: {
@@ -88,7 +103,7 @@ const stopTimer = () => {
 const pointerListeners = new Set<(inside: boolean) => void>();
 let pointerTimer: number | undefined;
 
-const install = () => {
+export const installRemoteShim = () => {
     const target = window as unknown as { electron?: Record<string, unknown> };
     if (target.electron?.__foliaLiteRemote) return;
     const bridge = {
@@ -174,5 +189,3 @@ const install = () => {
     };
     target.electron = { ...(target.electron ?? {}), ...bridge };
 };
-
-install();
