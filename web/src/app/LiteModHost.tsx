@@ -35,6 +35,7 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         staticMode: false,
         staticLineIndex: -1,
         lyricTime,
+        onLyricTime: (listener: (time: number) => void) => lyricTime.onLyricTime(listener),
         getLineIndex: () => modelRef.current.currentLineIndex,
         getDuration: () => modelRef.current.duration,
         isPaused: () => modelRef.current.playerState !== 'PLAYING',
