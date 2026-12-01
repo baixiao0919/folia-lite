@@ -53,6 +53,25 @@ export function useLiteAssets() {
                     localStorage.removeItem('lite_video_private_file');
                     useVideoLayerSettingsStore.getState().setVideoLayerUrl('');
                 }
+            } else if (kind === 'cappella') {
+                const avatars = nativeCappellaAssets('avatars') ?? [];
+                const emojis = nativeCappellaAssets('emoji') ?? [];
+                getState().setCappellaCustomAvatarImages(
+                    avatars.map(item => ({ id: item.path, name: item.name, url: cappellaAssetUrl(item.path) })),
+                );
+                getState().setCappellaCustomEmojiImages(
+                    emojis.map(item => ({ id: item.path, name: item.name, url: cappellaAssetUrl(item.path) })),
+                );
+                getState().setStoredCappellaEmojiPack(
+                    emojis.length
+                        ? [{
+                            id: 'native-emoji-pack',
+                            name: '自定义表情包',
+                            mimeType: 'image/png',
+                            blob: new Blob([''], { type: 'image/png' }),
+                        }]
+                        : [],
+                );
             }
         };
         return () => {

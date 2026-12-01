@@ -145,6 +145,7 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun clearCappellaAssets(kind: String) {
         CappellaStore.clear(activity, kind)
+        AssetPush.push(activity, "cappella", "{}")
     }
 
     @JavascriptInterface

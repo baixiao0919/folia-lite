@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         pendingCappellaCallback = null
         if (kind == null || callbackId == null) return@registerForActivityResult
         val json = CappellaStore.importUris(this, kind, uris.orEmpty())
+        AssetPush.push(this, "cappella", json.toString())
         evaluateJs(
             "window.__foliaCappellaPicked && window.__foliaCappellaPicked(" +
                 "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json.toString())})",
