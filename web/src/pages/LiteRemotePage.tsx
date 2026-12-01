@@ -91,16 +91,39 @@ export default function LiteRemotePage({ model }: Props) {
         if (theme.accentColor) root.style.setProperty('--remote-sung', theme.accentColor);
         const colors = theme.wordColors ?? [];
         const paint = () => {
-            root.querySelectorAll<HTMLElement>('.remote-lyric__word, .remote-lyric__whole').forEach(node => {
-                const text = node.textContent ?? '';
-                const hit = colors.find(entry => entry.word && text.includes(entry.word));
-                if (hit) {
-                    node.style.setProperty('--remote-sung', hit.color);
-                    node.style.setProperty('--remote-unsung', hit.color);
-                } else {
+            const lines = root.querySelectorAll<HTMLElement>('.remote-lyric__hero');
+            lines.forEach(line => {
+                const nodes = Array.from(line.querySelectorAll<HTMLElement>('.remote-lyric__word, .remote-lyric__gap'));
+                const ranges: Array<{ node: HTMLElement; start: number; end: number }> = [];
+                let text = '';
+                nodes.forEach(node => {
+                    const value = node.textContent ?? '';
+                    ranges.push({ node, start: text.length, end: text.length + value.length });
+                    text += value;
+                });
+                nodes.forEach(node => {
                     node.style.removeProperty('--remote-sung');
                     node.style.removeProperty('--remote-unsung');
-                }
+                });
+                colors.forEach(entry => {
+                    if (!entry.word || !entry.color) return;
+                    const needle = entry.word.toLowerCase();
+                    const haystack = text.toLowerCase();
+                    let from = 0;
+                    while (from <= haystack.length - needle.length) {
+                        const start = haystack.indexOf(needle, from);
+                        if (start < 0) break;
+                        const end = start + needle.length;
+                        // 中文关键词可能被拆到多个逐字 span 里：按整行字符范围给重叠的 span 上色。
+                        ranges.forEach(range => {
+                            if (range.start < end && range.end > start && range.node.textContent) {
+                                range.node.style.setProperty('--remote-sung', entry.color);
+                                range.node.style.setProperty('--remote-unsung', entry.color);
+                            }
+                        });
+                        from = start + Math.max(1, needle.length);
+                    }
+                });
             });
         };
         paint();
@@ -122,6 +145,7 @@ export default function LiteRemotePage({ model }: Props) {
                     width: DESIGN_WIDTH,
                     height: DESIGN_HEIGHT,
                     transform: `scale(${scale})`,
+                    opacity: backgroundMode === 'transparent' ? cardOpacity : 1,
                     '--lite-remote-bg': cardBackground,
                 } as CSSProperties}
             >

@@ -121,6 +121,7 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun setRemoteWindowLocked(locked: Boolean) {
         Prefs.remoteWindowLocked = locked
+        com.folialite.remote.RemoteWindowService.applyLockState(activity)
     }
 
     @JavascriptInterface

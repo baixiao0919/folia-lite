@@ -39,7 +39,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowOptions, setSystemBarsVisible, setUiScale } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
@@ -99,8 +99,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [remoteExpandCover, setRemoteExpandCoverState] = useState(model.state.remoteExpandCover !== false);
     const [remoteTextShade, setRemoteTextShadeState] = useState(Boolean(model.state.remoteTextShade));
     const [remotePairs, setRemotePairsState] = useState(model.state.remoteLyricPairs === 1 ? 1 : 2);
-    const [remoteRows, setRemoteRowsState] = useState<string[]>(() => {
-        try {
+    const [remoteRows, setRemoteRowsState] = useState<string[]>(() => {        try {
             const parsed = JSON.parse(model.state.remoteLyricRows ?? '[]');
             return Array.isArray(parsed) && parsed.length >= 4
                 ? parsed.slice(0, 4).map(String)
@@ -109,8 +108,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             return ['original', 'auto', 'original', 'none'];
         }
     });
-    const applyRemoteOptions = (patch: Partial<{
-        opacity: number;
+    const [remoteLocked, setRemoteLockedState] = useState(Boolean(model.state.remoteWindowLocked));
+    const applyRemoteOptions = (patch: Partial<{        opacity: number;
         color: string;
         scale: number;
         background: string;
@@ -199,6 +198,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setRemoteExpandCoverState(model.state.remoteExpandCover !== false);
         setRemoteTextShadeState(Boolean(model.state.remoteTextShade));
         setRemotePairsState(model.state.remoteLyricPairs === 1 ? 1 : 2);
+        setRemoteLockedState(Boolean(model.state.remoteWindowLocked));
         try {
             const parsed = JSON.parse(model.state.remoteLyricRows ?? '[]');
             if (Array.isArray(parsed) && parsed.length >= 4) setRemoteRowsState(parsed.slice(0, 4).map(String));
@@ -213,6 +213,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         model.state.remoteExpandCover,
         model.state.remoteTextShade,
         model.state.remoteLyricPairs,
+        model.state.remoteWindowLocked,
         model.state.remoteLyricRows,
     ]);
     useEffect(() => {
@@ -709,6 +710,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                     )
                                 ))}
                             </div>
+                        </PanelRow>
+                        <PanelRow label="锁定妙控窗" hint="锁定时窗口触摸穿透，右上角保留解锁按钮">
+                            <Toggle
+                                checked={remoteLocked}
+                                onChange={value => {
+                                    setRemoteLockedState(value);
+                                    setRemoteWindowLocked(value);
+                                }}
+                            />
                         </PanelRow>
                         <PanelRow label="展开封面">
                             <Toggle

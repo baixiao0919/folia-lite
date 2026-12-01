@@ -74,6 +74,12 @@ class OverlayBridge(
     }
 
     @JavascriptInterface
+    fun setRemoteWindowLocked(locked: Boolean) {
+        com.folialite.Prefs.remoteWindowLocked = locked
+        com.folialite.remote.RemoteWindowService.applyLockState(context)
+    }
+
+    @JavascriptInterface
     fun closeRemoteWindow() {
         onCloseRemoteWindow?.invoke()
     }

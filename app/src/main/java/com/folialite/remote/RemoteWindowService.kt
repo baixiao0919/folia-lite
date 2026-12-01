@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -41,6 +42,8 @@ class RemoteWindowService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var unlockView: android.widget.TextView? = null
+    private var unlockParams: WindowManager.LayoutParams? = null
     private lateinit var windowManager: WindowManager
     private val themeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -78,6 +81,8 @@ class RemoteWindowService : Service() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(themeReceiver) }
+        unlockView?.let { runCatching { windowManager.removeView(it) } }
+        unlockView = null
         webView?.let { view ->
             runCatching { windowManager.removeView(view) }
             view.destroy()
@@ -143,8 +148,76 @@ class RemoteWindowService : Service() {
         webView = view
         runCatching { windowManager.addView(view, params) }
         installDrag(view, params, density)
+        applyLockState()
         instance = this
         running = true
+    }
+
+    /** 锁定时整个小窗触摸穿透，只保留右上角一个可点的解锁块。 */
+    private fun applyLockState() {
+        val view = webView ?: return
+        val params = params ?: return
+        val locked = Prefs.remoteWindowLocked
+        params.flags = if (locked) {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        runCatching { windowManager.updateViewLayout(view, params) }
+        if (locked) {
+            ensureUnlockView()
+        } else {
+            unlockView?.let { runCatching { windowManager.removeView(it) } }
+            unlockView = null
+            unlockParams = null
+        }
+        updateUnlockPosition()
+    }
+
+    private fun ensureUnlockView() {
+        if (unlockView != null) return
+        val density = resources.displayMetrics.density
+        val size = (42 * density).toInt()
+        val button = android.widget.TextView(this).apply {
+            text = "🔒"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x99000000.toInt())
+                setStroke((1 * density).toInt(), 0x55FFFFFF)
+            }
+            setOnClickListener {
+                Prefs.remoteWindowLocked = false
+                applyLockState()
+            }
+        }
+        val lp = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        runCatching { windowManager.addView(button, lp) }
+        unlockView = button
+        unlockParams = lp
+    }
+
+    private fun updateUnlockPosition() {
+        val params = params ?: return
+        val lp = unlockParams ?: return
+        val button = unlockView ?: return
+        val metrics = resources.displayMetrics
+        val density = metrics.density
+        val right = metrics.widthPixels / 2 + params.x + params.width / 2
+        val top = metrics.heightPixels - params.y - params.height
+        lp.x = (right - lp.width - (6 * density).toInt()).coerceIn(0, metrics.widthPixels - lp.width)
+        lp.y = (top + (6 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
+        runCatching { windowManager.updateViewLayout(button, lp) }
     }
 
     private fun applyScale() {
@@ -159,6 +232,7 @@ class RemoteWindowService : Service() {
         params.height = height
         clampWindow()
         runCatching { windowManager.updateViewLayout(view, params) }
+        updateUnlockPosition()
     }
 
     private fun clampWindow() {
@@ -172,6 +246,7 @@ class RemoteWindowService : Service() {
         // gravity=bottom: y is the gap from the bottom edge.
         params.y = params.y.coerceIn(0, maxY)
         runCatching { windowManager.updateViewLayout(view, params) }
+        updateUnlockPosition()
     }
 
     /** 拖动卡片移动悬浮窗；点击仍然交给 WebView，不影响播放按钮。 */
@@ -185,10 +260,13 @@ class RemoteWindowService : Service() {
         var downRawX = 0f
         var downRawY = 0f
         var dragging = false
+        var dragAllowed = false
         val threshold = 10 * density
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
+                    // 底部是进度条和按钮区：从那里拖动应该是 seek/点按，不能带着窗口跑。
+                    dragAllowed = event.y < view.height * 0.62f
                     startX = params.x
                     startY = params.y
                     downRawX = event.rawX
@@ -196,6 +274,7 @@ class RemoteWindowService : Service() {
                     dragging = false
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!dragAllowed) return@setOnTouchListener false
                     if (Prefs.remoteWindowLocked) return@setOnTouchListener false
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
@@ -207,6 +286,7 @@ class RemoteWindowService : Service() {
                         params.x = (startX + dx.toInt()).coerceIn(-maxX, maxX)
                         params.y = (startY - dy.toInt()).coerceIn(0, maxY)
                         runCatching { windowManager.updateViewLayout(view, params) }
+                        updateUnlockPosition()
                     }
                 }
                 android.view.MotionEvent.ACTION_UP,
@@ -280,6 +360,12 @@ class RemoteWindowService : Service() {
         fun refreshStyle(context: Context) {
             instance?.handler?.post {
                 instance?.applyScale()
+            }
+        }
+
+        fun applyLockState(context: Context) {
+            instance?.handler?.post {
+                instance?.applyLockState()
             }
         }
     }
