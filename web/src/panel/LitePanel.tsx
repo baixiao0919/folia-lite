@@ -94,7 +94,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                     />
                 )}
             >
-                {tab === 'ai' && <LiteAiTab controller={model.themeController} />}
+                {tab === 'ai' && <LiteAiTab controller={model.themeController} model={model} />}
                 {tab === 'settings' && (
                     <LiteSettingsTab
                         model={model}

@@ -1,6 +1,7 @@
 package com.folialite.lyrics
 
 import android.content.Context
+import com.folialite.AiClient
 import com.folialite.Prefs
 import com.folialite.media.MediaRepo
 import com.folialite.media.Track
@@ -10,7 +11,9 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -138,16 +141,37 @@ object LyricRepo {
             }
             // 3. 在线平台：用时长的先试；先拿到的逐字歌词直接胜出，逐行的留作兜底。
             val query = "${track.title} ${track.artist}".trim()
-            val results = ArrayList<LyricCandidate>()
-            val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource()).map { source ->
-                Thread {
-                    runCatching {
-                        val found = source.search(query, track.durationMs)
-                        synchronized(results) { results.addAll(found) }
+            val results = ArrayList(searchAll(query, track.durationMs))
+
+            // AI 歌词匹配：只对用户勾选的视频/媒体平台生效，先让 AI 清洗标题再让 AI 从候选里挑。
+            if (aiLyricEligible(track)) {
+                status = "AI 正在为你挑选歌词…"
+                notifyListeners()
+                val cleaned = aiExtractTrack(track)
+                if (cleaned.notSong) {
+                    status = "这个不是歌曲，无法匹配"
+                    matching = false
+                    revision++
+                    notifyListeners()
+                    return@execute
+                }
+                val searchTrack = cleaned.track ?: track
+                val aiQuery = "${searchTrack.title} ${searchTrack.artist}".trim()
+                if (aiQuery.isNotBlank() && aiQuery != query) {
+                    results.addAll(searchAll(aiQuery, track.durationMs))
+                }
+                val aiCandidate = aiChooseCandidate(searchTrack, results)
+                if (aiCandidate != null) {
+                    val aiDoc = fetchCandidate(ctx, aiCandidate)
+                    if (aiDoc != null && aiDoc.lines.size >= 2) {
+                        setDoc(ctx, aiDoc, track.key, false)
+                        return@execute
                     }
-                }.also { it.start() }
+                }
+                status = "匹配中…"
+                notifyListeners()
             }
-            tasks.forEach { it.join(20000) }
+
             if (results.isEmpty()) {
                 // 离线时在线搜索全失败：磁盘里哪怕只有逐行缓存也要用，不能直接当没找到。
                 val cached = fallback
@@ -195,6 +219,102 @@ object LyricRepo {
             revision++
             notifyListeners()
         }
+    }
+
+    private fun searchAll(query: String, durationMs: Long): List<LyricCandidate> {
+        val results = ArrayList<LyricCandidate>()
+        val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource()).map { source ->
+            Thread {
+                runCatching {
+                    val found = source.search(query, durationMs)
+                    synchronized(results) { results.addAll(found) }
+                }
+            }.also { it.start() }
+        }
+        tasks.forEach { it.join(20000) }
+        return synchronized(results) { results.toList() }
+    }
+
+    private fun aiLyricEligible(track: Track): Boolean {
+        if (!Prefs.aiLyricMatchEnabled || Prefs.aiApiKey.isBlank()) return false
+        return runCatching {
+            val packages = JSONArray(Prefs.aiLyricPackages)
+            (0 until packages.length()).any { packages.optString(it) == track.packageName }
+        }.getOrDefault(false)
+    }
+
+    private fun aiPrompt(prompt: String, timeoutMs: Long = 75_000): String? {
+        val latch = CountDownLatch(1)
+        var content: String? = null
+        AiClient.generate(prompt) { result ->
+            if (result.ok) content = result.content
+            latch.countDown()
+        }
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        return content?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun jsonObjectFrom(raw: String): JSONObject? {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrNull()
+    }
+
+    private data class AiExtraction(val track: Track?, val notSong: Boolean = false)
+
+    private fun aiExtractTrack(track: Track): AiExtraction {
+        val prompt = """
+            你是音乐元数据提取器。下面是一条视频/音乐媒体通知的标题和歌手信息，
+            标题里可能混有视频标题、UP 主、MV、4K、翻唱、纯音乐等噪音。
+            请判断它是否是一首歌曲。如果只是普通视频、vlog、影视片段、直播、游戏等非歌曲内容，
+            返回 {"title":"","reason":"not_song"}。
+            如果是歌曲，请提取真正的歌曲名和歌手，只输出 JSON：
+            {"title":"歌曲名","artist":"歌手","reason":"song"}。
+            如果无法确定歌曲名，title 留空、reason 留空。
+            媒体标题：${track.title}
+            媒体歌手：${track.artist}
+        """.trimIndent()
+        val json = aiPrompt(prompt)?.let(::jsonObjectFrom) ?: return AiExtraction(null)
+        val reason = json.optString("reason").lowercase()
+        val title = json.optString("title").trim()
+        if (reason == "not_song") {
+            return AiExtraction(null, notSong = true)
+        }
+        if (title.isBlank()) return AiExtraction(null)
+        return AiExtraction(
+            track.copy(
+                title = title,
+                artist = json.optString("artist").trim().ifBlank { track.artist },
+            ),
+        )
+    }
+
+    private fun aiChooseCandidate(track: Track, candidates: List<LyricCandidate>): LyricCandidate? {
+        if (candidates.isEmpty()) return null
+        val list = JSONArray()
+        candidates.take(25).forEach { candidate ->
+            list.put(
+                JSONObject().apply {
+                    put("id", candidate.id)
+                    put("title", candidate.title)
+                    put("artist", candidate.artist)
+                    put("album", candidate.album)
+                    put("source", candidate.source)
+                    put("durationMs", candidate.durationMs)
+                },
+            )
+        }
+        val prompt = """
+            你是歌词匹配器。播放的是歌曲《${track.title}》歌手「${track.artist}」。
+            下面是从多个平台搜到的候选歌词。匹配率可能只有 40-60%，但歌名/歌词通常大体一致。
+            请从中挑出最可能属于这首歌的一条。只输出 JSON：{"id":"候选 id"}；
+            如果都不像，输出 {"id":""}。
+            候选：$list
+        """.trimIndent()
+        val id = aiPrompt(prompt)?.let(::jsonObjectFrom)?.optString("id").orEmpty()
+        if (id.isBlank()) return null
+        return candidates.firstOrNull { it.id == id }
     }
 
     private data class MatchScore(val score: Int, val reliable: Boolean)

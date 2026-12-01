@@ -74,6 +74,12 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setAiLyricMatch(enabled: Boolean, packagesJson: String) {
+        Prefs.aiLyricMatchEnabled = enabled
+        Prefs.aiLyricPackages = packagesJson
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {

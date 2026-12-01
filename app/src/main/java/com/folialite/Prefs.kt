@@ -134,4 +134,12 @@ object Prefs {
     var forceLandscapeLock: Boolean
         get() = sp.getBoolean("force_landscape_lock", false)
         set(value) = sp.edit().putBoolean("force_landscape_lock", value).apply()
+
+    var aiLyricMatchEnabled: Boolean
+        get() = sp.getBoolean("ai_lyric_match_enabled", false)
+        set(value) = sp.edit().putBoolean("ai_lyric_match_enabled", value).apply()
+
+    var aiLyricPackages: String
+        get() = sp.getString("ai_lyric_packages", "[]") ?: "[]"
+        set(value) = sp.edit().putString("ai_lyric_packages", value).apply()
 }

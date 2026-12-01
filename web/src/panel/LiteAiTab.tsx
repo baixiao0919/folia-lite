@@ -6,20 +6,48 @@ import { PanelRow } from '@/components/panelTab/shell/PanelRow';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { Segmented } from '@/components/modal/settings/kit';
 import type { LiteThemeController } from '../app/useLiteTheme';
+import type { LiteModel } from '../app/useLiteModel';
 import type { ThemeGenerationSource } from '@/services/themePreferences';
-import { aiSettings, setAiSettings } from '../bridge';
+import { aiSettings, setAiSettings, setAiLyricMatch } from '../bridge';
 
 type Props = {
     controller: LiteThemeController;
+    model: LiteModel;
 };
 
 // 播放页面板的 AI 页：AI 主题编辑器入口、主题缓存、自动切换/生成设置。
-export default function LiteAiTab({ controller }: Props) {
+export default function LiteAiTab({ controller, model }: Props) {
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [aiLyricEnabled, setAiLyricEnabled] = useState(Boolean(model.state.aiLyricMatchEnabled));
+    const [aiLyricPackages, setAiLyricPackages] = useState<string[]>(() => {
+        try {
+            const parsed = JSON.parse(model.state.aiLyricPackages ?? '[]');
+            return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+        } catch {
+            return [];
+        }
+    });
+    useEffect(() => {
+        setAiLyricEnabled(Boolean(model.state.aiLyricMatchEnabled));
+        try {
+            const parsed = JSON.parse(model.state.aiLyricPackages ?? '[]');
+            if (Array.isArray(parsed)) {
+                setAiLyricPackages(parsed.filter((item): item is string => typeof item === 'string'));
+            }
+        } catch {
+            // keep current
+        }
+    }, [model.state.aiLyricMatchEnabled, model.state.aiLyricPackages]);
     const sourceOptions = [
         { value: 'ai', label: 'AI 主题' },
         { value: 'cover', label: '封面取色' },
     ];
+    const apps = model.state.knownMusicApps ?? [];
+    const applyAiLyric = (enabled: boolean, packages: string[]) => {
+        setAiLyricEnabled(enabled);
+        setAiLyricPackages(packages);
+        setAiLyricMatch(enabled, packages);
+    };
 
     return (
         <div className="px-1 pb-3">
@@ -61,6 +89,54 @@ export default function LiteAiTab({ controller }: Props) {
                 {controller.aiError && (
                     <div className="mt-2 rounded-lg bg-red-500/15 px-2.5 py-2 text-[10px] leading-4 text-red-300">
                         {controller.aiError}
+                    </div>
+                )}
+            </div>
+
+            <div className="mb-3 rounded-2xl border border-[var(--st-line)] bg-[var(--st-fill)] px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-[color:var(--st-t1)]">AI 歌词匹配</div>
+                        <div className="mt-0.5 text-[10px] leading-4 text-[color:var(--st-t2)]">
+                            只对勾选的媒体/视频平台生效；AI 会清洗标题并挑选歌词。
+                        </div>
+                    </div>
+                    <Toggle
+                        checked={aiLyricEnabled}
+                        onChange={value => applyAiLyric(value, aiLyricPackages)}
+                    />
+                </div>
+                {aiLyricEnabled && (
+                    <div className="mt-3 border-t border-[var(--st-line)] pt-2">
+                        <div className="mb-1.5 text-[10px] text-[color:var(--st-t2)]">生效平台（通知来源）</div>
+                        {apps.length === 0 ? (
+                            <div className="text-[10px] text-[color:var(--st-t3)]">还没有记录到媒体应用，先播放一次。</div>
+                        ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                                {apps.map(app => {
+                                    const selected = aiLyricPackages.includes(app.package);
+                                    return (
+                                        <button
+                                            key={app.package}
+                                            type="button"
+                                            onClick={() => {
+                                                const next = selected
+                                                    ? aiLyricPackages.filter(pkg => pkg !== app.package)
+                                                    : [...aiLyricPackages, app.package];
+                                                applyAiLyric(true, next);
+                                            }}
+                                            className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                                                selected
+                                                    ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                                    : 'bg-[var(--st-fill2)] text-[color:var(--st-t2)]'
+                                            }`}
+                                        >
+                                            {app.label || app.package}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

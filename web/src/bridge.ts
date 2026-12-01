@@ -24,6 +24,8 @@ export type StateData = {
     forceLandscapeMain?: boolean;
     forceLandscapeOverlay?: boolean;
     forceLandscapeLock?: boolean;
+    aiLyricMatchEnabled?: boolean;
+    aiLyricPackages?: string;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -70,6 +72,7 @@ type NativeBridge = {
     setLockScreenVisualizer?: (enabled: boolean) => void;
     setUiScale?: (scale: number) => void;
     setForceLandscape?: (enabled: boolean, main: boolean, overlay: boolean, lock: boolean) => void;
+    setAiLyricMatch?: (enabled: boolean, packagesJson: string) => void;
     exitLockScreen?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
     chooseRandomVisualizerMode?: (songKey: string, modesJson: string, current: string) => string;
@@ -150,6 +153,8 @@ const demoState: StateData = {
     forceLandscapeMain: false,
     forceLandscapeOverlay: false,
     forceLandscapeLock: false,
+    aiLyricMatchEnabled: false,
+    aiLyricPackages: '[]',
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -249,6 +254,14 @@ export function setForceLandscape(
 ) {
     try {
         bridge?.setForceLandscape?.(enabled, main, overlay, lock);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setAiLyricMatch(enabled: boolean, packages: string[]) {
+    try {
+        bridge?.setAiLyricMatch?.(enabled, JSON.stringify(packages));
     } catch (_) {
         // ignore
     }
