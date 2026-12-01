@@ -14,6 +14,7 @@ import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
+import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
 
 const LOCK_SCREEN_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 import type { Line } from '@/types';
@@ -28,6 +29,18 @@ export default function LiteOverlayApp() {
     const model = useLiteModel();
     useLiteAssets();
     useLiteVideoBackground();
+
+    const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
+    const randomModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);
+    const randomVisualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const setRandomVisualizerMode = useVisualizerSettingsStore(state => state.handleSetVisualizerMode);
+    useLiteRandomVisualizerMode({
+        currentSong: model.song,
+        enabled: randomEnabled,
+        visualizerMode: randomVisualizerMode,
+        modes: randomModes,
+        setVisualizerMode: setRandomVisualizerMode,
+    });
     useFoliaSync(model, 'player');
 
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);

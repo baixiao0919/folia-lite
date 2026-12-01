@@ -158,6 +158,10 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     const theme = model.theme;
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const randomVisualizerEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
+    const randomVisualizerModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);
+    const toggleRandomVisualizer = useVisualizerSettingsStore(state => state.handleToggleRandomVisualizerModePerSong);
+    const setRandomVisualizerModes = useVisualizerSettingsStore(state => state.handleSetRandomVisualizerModes);
     const visualizerTunings = useVisualizerTunings();
     const backgroundConfig = useVisualizerBackgroundConfig();
     const isLoadingMonetBackground = useVisualizerAssetStore(state => state.isLoadingMonetBackgroundImage);
@@ -385,6 +389,41 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             )}
 
             <div className="mt-1 border-t border-[var(--st-line)] pt-1">
+                <PanelRow label="随机动画" hint="每首歌从选中的样式里随机一个（和原版一致）">
+                    <Toggle
+                        checked={randomVisualizerEnabled}
+                        onChange={value => toggleRandomVisualizer(value)}
+                    />
+                </PanelRow>
+                {randomVisualizerEnabled && (
+                    <div className="mb-2 px-2">
+                        <div className="mb-1.5 text-[10px] text-[color:var(--st-t2)]">随机池（点选包含的动画）</div>
+                        <div className="flex flex-wrap gap-1.5">
+                            {VISUALIZER_REGISTRY.map(entry => {
+                                const selected = randomVisualizerModes.includes(entry.mode);
+                                return (
+                                    <button
+                                        key={entry.mode}
+                                        type="button"
+                                        onClick={() => {
+                                            const next = selected
+                                                ? randomVisualizerModes.filter(mode => mode !== entry.mode)
+                                                : [...randomVisualizerModes, entry.mode];
+                                            setRandomVisualizerModes(next);
+                                        }}
+                                        className={`rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
+                                            selected
+                                                ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                                : 'bg-[var(--st-fill)] text-[color:var(--st-t2)]'
+                                        }`}
+                                    >
+                                        {getVisualizerModeLabel(entry.mode, translate)}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
                 <PanelRow label="保持屏幕常亮" hint="播放时不让屏幕自动熄灭">
                     <Toggle
                         checked={keepAwake}
