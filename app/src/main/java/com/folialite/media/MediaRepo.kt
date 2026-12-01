@@ -296,7 +296,10 @@ object MediaRepo {
             return
         }
 
-        val key = "${chosen.packageName}|$title|$artist|$album"
+        // 歌曲身份只按「包名 + 标题」：某些 ROM/车机会在播放中改写艺术家、专辑或附加后缀，
+        // 以前这些字段一变 key 就变，歌词会重新匹配并把已经匹配好的结果冲掉。
+        // 标题相同就视为同一首，忽略其它元数据抖动。
+        val key = "${chosen.packageName}|${title.trim().lowercase()}"
         // 同一首歌从暂停/无会话状态恢复时 current 是空的，但 lastTrackKey 可能还留着上一轮的 key：
         // 只比 key 会把它当成「同一首」而不重建 current，界面就一直显示没有播放。
         if (key != lastTrackKey || current == null) {
