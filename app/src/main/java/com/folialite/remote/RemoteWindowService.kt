@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import com.folialite.CappellaStore
 import com.folialite.FontStore
 import com.folialite.MainActivity
+import com.folialite.ModAssetHandler
 import com.folialite.ModStore
 import com.folialite.Prefs
 import com.folialite.R
@@ -333,7 +334,7 @@ class RemoteWindowService : Service() {
             .addPathHandler("/user/", WebViewAssetLoader.InternalStoragePathHandler(this, CappellaStore.root(this)))
             .addPathHandler("/video/", WebViewAssetLoader.InternalStoragePathHandler(this, VideoStore.root(this)))
             .addPathHandler("/font/", WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)))
-            .addPathHandler("/mods/", WebViewAssetLoader.InternalStoragePathHandler(this, ModStore.root(this)))
+            .addPathHandler("/mods/", ModAssetHandler(ModStore.root(this)))
             .build()
     }
 

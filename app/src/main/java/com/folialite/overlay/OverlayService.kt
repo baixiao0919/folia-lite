@@ -357,13 +357,7 @@ class OverlayService : Service() {
                     com.folialite.FontStore.root(this),
                 ),
             )
-            .addPathHandler(
-                "/mods/",
-                WebViewAssetLoader.InternalStoragePathHandler(
-                    this,
-                    com.folialite.ModStore.root(this),
-                ),
-            )
+            .addPathHandler("/mods/", com.folialite.ModAssetHandler(com.folialite.ModStore.root(this)))
             .build()
     }
 
