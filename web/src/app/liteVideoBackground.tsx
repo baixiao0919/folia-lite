@@ -20,6 +20,39 @@ const VIDEO_BACKGROUND_SELECTED_KEY = 'lite_video_background_selected';
 const VIDEO_PRIVATE_FILE_KEY = 'lite_video_private_file';
 const MAX_VIDEO_LABEL = '200 MB';
 
+/** 视频背景自己循环播放，不跟随歌曲时钟、不 seek，也不受播放/暂停影响。 */
+function LiteVideoBackgroundLayer() {
+    const video = useVideoLayerSettingsStore(useShallow(state => ({
+        url: state.videoLayerUrl,
+        opacity: state.videoLayerOpacity,
+        fit: state.videoLayerFit,
+    })));
+    useEffect(() => {
+        // 私有视频每次挂载都从原生当前文件取，避免重启后拿到过期的 localStorage URL。
+        if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) !== '1') return;
+        const asset = nativeVideoAsset();
+        if (asset?.path) {
+            const url = videoAssetUrl(asset.path);
+            if (video.url !== url) video.setUrl(url);
+        }
+    }, [video]);
+    if (!video.url) return null;
+    return (
+        <video
+            key={video.url}
+            src={video.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            aria-hidden
+            className="absolute inset-0 h-full w-full pointer-events-none"
+            style={{ opacity: video.opacity, objectFit: video.fit }}
+        />
+    );
+}
+
 function VideoBackgroundSettings() {
     const video = useVideoLayerSettingsStore(useShallow(state => ({
         url: state.videoLayerUrl,
@@ -148,7 +181,7 @@ appendVisualizerBackgroundEntry(defineVisualizerBackground({
             <path d="M10 9.2l5 2.8-5 2.8z" />
         </>
     ),
-    render: () => null,
+    render: () => <LiteVideoBackgroundLayer />,
     renderSettingsPanel: () => <VideoBackgroundSettings />,
 }));
 
@@ -173,8 +206,8 @@ export function useLiteVideoBackground() {
             const selected = useVisualizerSettingsStore.getState().visualizerBackgroundMode === LITE_VIDEO_BACKGROUND_MODE;
             localStorage.setItem(VIDEO_BACKGROUND_SELECTED_KEY, String(selected));
             const video = useVideoLayerSettingsStore.getState();
-            if (selected && !video.videoLayerEnabled) video.setVideoLayerEnabled(true);
-            if (!selected && video.videoLayerEnabled) video.setVideoLayerEnabled(false);
+            // 视频背景由 LiteVideoBackgroundLayer 自己播放；关掉原版视频层，避免两套视频。
+            if (video.videoLayerEnabled) video.setVideoLayerEnabled(false);
         };
         apply();
         return useVisualizerSettingsStore.subscribe(apply);
