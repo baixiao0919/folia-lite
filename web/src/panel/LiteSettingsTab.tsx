@@ -558,41 +558,34 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     />
                 </PanelRow>
                 {forceLandscape && (
-                    <>
-                        <PanelRow label="主界面横屏" hint="播放页、面板和墙面">
-                            <Toggle
-                                checked={forceLandscapeMain}
-                                onChange={value => applyForceLandscape(
-                                    true,
-                                    value,
-                                    forceLandscapeOverlay,
-                                    forceLandscapeLock,
-                                )}
-                            />
-                        </PanelRow>
-                        <PanelRow label="悬浮窗横屏" hint="悬浮窗舞台按横屏绘制">
-                            <Toggle
-                                checked={forceLandscapeOverlay}
-                                onChange={value => applyForceLandscape(
-                                    true,
-                                    forceLandscapeMain,
-                                    value,
-                                    forceLandscapeLock,
-                                )}
-                            />
-                        </PanelRow>
-                        <PanelRow label="锁屏横屏" hint="锁屏可视化强制横屏">
-                            <Toggle
-                                checked={forceLandscapeLock}
-                                onChange={value => applyForceLandscape(
-                                    true,
-                                    forceLandscapeMain,
-                                    forceLandscapeOverlay,
-                                    value,
-                                )}
-                            />
-                        </PanelRow>
-                    </>
+                    <div className="mb-2 px-2">
+                        <div className="mb-1.5 text-[10px] text-[color:var(--st-t2)]">应用到</div>
+                        <div className="flex flex-wrap gap-1.5">
+                            {[
+                                { key: 'main', label: '主界面', selected: forceLandscapeMain },
+                                { key: 'overlay', label: '悬浮窗', selected: forceLandscapeOverlay },
+                                { key: 'lock', label: '锁屏', selected: forceLandscapeLock },
+                            ].map(item => (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => applyForceLandscape(
+                                        true,
+                                        item.key === 'main' ? !item.selected : forceLandscapeMain,
+                                        item.key === 'overlay' ? !item.selected : forceLandscapeOverlay,
+                                        item.key === 'lock' ? !item.selected : forceLandscapeLock,
+                                    )}
+                                    className={`rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
+                                        item.selected
+                                            ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                            : 'bg-[var(--st-fill)] text-[color:var(--st-t2)]'
+                                    }`}
+                                >
+                                    {item.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 )}
                 <PanelRow
                     label="睡眠定时"
