@@ -85,6 +85,7 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.folialite.lyrics.LyricRepo.start(this)
         super.onCreate(savedInstanceState)
         applyForceLandscape()
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))

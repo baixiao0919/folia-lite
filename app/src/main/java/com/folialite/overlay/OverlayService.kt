@@ -84,6 +84,7 @@ class OverlayService : Service() {
     }
 
     override fun onCreate() {
+        com.folialite.lyrics.LyricRepo.start(this)
         super.onCreate()
         instance = this
         running = true

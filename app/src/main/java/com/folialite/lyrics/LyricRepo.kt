@@ -34,6 +34,7 @@ object LyricRepo {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingClear: Runnable? = null
     private var lastMatchAt = 0L
+    private var pendingTrack: Track? = null
 
     @Volatile var doc: LyricDoc? = null
         private set
@@ -123,6 +124,7 @@ object LyricRepo {
     private fun matchAuto(track: Track) {
         val ctx = appContext ?: return
         lastMatchAt = SystemClock.elapsedRealtime()
+        pendingTrack = track
         matchedKey = track.key
         val saved = manualFor(track.key)
         if (saved != null) {
@@ -481,6 +483,7 @@ object LyricRepo {
         }
         revision++
         val currentTrack = MediaRepo.current?.takeIf { it.key == trackKey }
+            ?: pendingTrack?.takeIf { it.key == trackKey }
         if (currentTrack != null) writeCache(ctx, currentTrack, clean)
         notifyListeners()
     }

@@ -60,6 +60,7 @@ class RemoteWindowService : Service() {
     }
 
     override fun onCreate() {
+        com.folialite.lyrics.LyricRepo.start(this)
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createChannel()
