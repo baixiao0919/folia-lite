@@ -246,6 +246,25 @@ html.lite-remote body {
     }
 }
 
+.lite-panel {
+    --st-t1: var(--text-primary);
+    --st-t2: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    --st-t3: color-mix(in srgb, var(--text-primary) 42%, transparent);
+    --st-line: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    --st-line2: color-mix(in srgb, var(--text-primary) 18%, transparent);
+    --st-fill: color-mix(in srgb, var(--text-primary) 9%, transparent);
+    --st-fill2: color-mix(in srgb, var(--text-primary) 15%, transparent);
+    --st-card: color-mix(in srgb, var(--text-primary) 6%, transparent);
+    --st-track: color-mix(in srgb, var(--text-primary) 26%, transparent);
+    --st-knob: var(--text-primary);
+    --st-raise: color-mix(in srgb, var(--text-primary) 20%, transparent);
+    --st-menu: color-mix(in srgb, var(--text-primary) 12%, transparent);
+    --st-win: var(--bg-color);
+    --st-pv: var(--bg-color);
+    --st-accent: var(--text-accent);
+    --st-on-accent: var(--text-on-accent);
+}
+
 [data-settings-anchor='vis-monet-audio'] {
     display: none !important;
 }
