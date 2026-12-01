@@ -164,12 +164,10 @@ object LyricRepo {
             // 1. 本地缓存：逐字的直接用；逐行的先留着，继续找有没有逐字的在线歌词。
             // AI 平台不能在这里直接“匹配成功”，否则会先闪成功再等 AI。
             var fallback: LyricDoc? = null
+            // 缓存命中就直接用，不再联网；在线只负责没有缓存的新歌。
             readCache(ctx, track)?.let { cached ->
-                if (cached.wordLevel && !aiEligible) {
-                    setDoc(ctx, cached, track.key, false)
-                    return@execute
-                }
-                fallback = cached
+                setDoc(ctx, cached, track.key, false)
+                return@execute
             }
             // 3. 在线平台：用时长的先试；先拿到的逐字歌词直接胜出，逐行的留作兜底。
             val query = "${track.title} ${track.artist}".trim()
@@ -739,16 +737,7 @@ object LyricRepo {
     }
 
     private fun cacheMatchesTrack(json: JSONObject, track: Track): Boolean {
-        val cachedTitle = normalize(json.optString("trackTitle"))
-        val title = normalize(track.title)
-        if (cachedTitle.isBlank() || title.isBlank() || cachedTitle != title) return false
-        val cachedArtist = normalize(json.optString("trackArtist"))
-        val artist = normalize(track.artist)
-        if (cachedArtist.isNotBlank() && artist.isNotBlank() &&
-            !cachedArtist.contains(artist) && !artist.contains(cachedArtist)
-        ) {
-            return false
-        }
+        // 缓存文件已经按稳定歌曲 key 命名；标题/歌手可能被播放器改成歌词行，不能拿来做命中条件。
         val cachedDuration = json.optLong("trackDuration")
         if (cachedDuration > 0 && track.durationMs > 0 &&
             abs(cachedDuration - track.durationMs) > 10_000
