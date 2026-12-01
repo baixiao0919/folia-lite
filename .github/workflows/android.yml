@@ -106,7 +106,7 @@ jobs:
             VERSION_NAME="1.0.7"
           fi
           # 单调递增，release / debug 都从这里取；本地构建仍用 gradle 里的默认值。
-          VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 20))
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
