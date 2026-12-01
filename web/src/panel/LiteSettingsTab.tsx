@@ -1088,13 +1088,14 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </PanelRow>
                 {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
             </SettingsSection>
-            {appFilterKind && (
+            {appFilterKind && createPortal(
                 <LiteAppFilter kind={appFilterKind} title={appFilterKind === 'overlay' ? '悬浮窗' : '妙控窗'} onClose={() => {
                     setAppFilter(appFilterKind, true, getAppFilter(appFilterKind).packages);
                     if (appFilterKind === 'overlay') setOverlayOnlyApps(getAppFilter('overlay').enabled);
                     else setRemoteOnlyApps(getAppFilter('remote').enabled);
                     setAppFilterKind(null);
-                }} />
+                }} />,
+                document.body,
             )}
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />

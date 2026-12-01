@@ -19,6 +19,17 @@ export default defineConfig({
     plugins: [
         react(),
         {
+            name: 'folia-lite-random-pool-ui',
+            transform(code: string, id: string) {
+                if (!id.replace(/\\/g, '/').endsWith('random/useRandomPool.ts')) return null;
+                return code
+                    .replace('.filter(entry => BUILTIN_MODES.has(entry.mode))', '.filter(entry => BUILTIN_MODES.has(entry.mode) || entry.mode.startsWith(\'mod:\'))')
+                    .replace('const allOn = modes.length === BUILTIN_VISUALIZER_MODES.length;', 'const allOn = modes.length === options.length;')
+                    .replace('setModes(BUILTIN_VISUALIZER_MODES);', "setModes(VISUALIZER_REGISTRY.filter(entry => BUILTIN_MODES.has(entry.mode) || entry.mode.startsWith('mod:')).map(entry => entry.mode));")
+                    .replace('total: BUILTIN_VISUALIZER_MODES.length', 'total: options.length');
+            },
+        },
+        {
             name: 'folia-lite-random-mod-modes',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('randomVisualizerModes.ts')) return null;
