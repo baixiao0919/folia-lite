@@ -357,6 +357,17 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun listApps(): String = AppVisibility.listJson(activity)
+
+    @JavascriptInterface
+    fun getAppFilter(kind: String): String = AppVisibility.get(activity, kind)
+
+    @JavascriptInterface
+    fun setAppFilter(kind: String, enabled: Boolean, packages: String) {
+        AppVisibility.set(activity, kind, enabled, packages)
+    }
+
+    @JavascriptInterface
     fun installMarketMod(url: String, sha256: String): String = ModMarketClient.install(activity, url, sha256)
 
     @JavascriptInterface

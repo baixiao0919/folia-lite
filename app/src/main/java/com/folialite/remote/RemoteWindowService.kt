@@ -43,6 +43,14 @@ import org.json.JSONObject
 class RemoteWindowService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
+    private val appFilterListener: () -> Unit = {
+        handler.post {
+            webView?.visibility = if (com.folialite.AppVisibility.isAllowed(
+                    com.folialite.AppVisibility.REMOTE,
+                    com.folialite.media.MediaRepo.current?.packageName,
+                )) android.view.View.VISIBLE else android.view.View.GONE
+        }
+    }
     private var params: WindowManager.LayoutParams? = null
     private var unlockView: android.view.View? = null
     private var unlockParams: WindowManager.LayoutParams? = null
@@ -65,6 +73,7 @@ class RemoteWindowService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createChannel()
         startForegroundCompat()
+        com.folialite.media.MediaRepo.addListener(appFilterListener)
         ContextCompat.registerReceiver(
             this,
             themeReceiver,
@@ -96,6 +105,7 @@ class RemoteWindowService : Service() {
         webView = null
         running = false
         instance = null
+        com.folialite.media.MediaRepo.removeListener(appFilterListener)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
@@ -161,6 +171,7 @@ class RemoteWindowService : Service() {
         applyLockState()
         instance = this
         running = true
+        appFilterListener()
     }
 
     /** 锁定时整个小窗触摸穿透，只保留右上角一个可点的解锁块。 */
@@ -391,6 +402,10 @@ class RemoteWindowService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, RemoteWindowService::class.java))
+        }
+
+        fun refreshVisibility() {
+            instance?.appFilterListener?.invoke()
         }
 
         fun refreshStyle(context: Context) {

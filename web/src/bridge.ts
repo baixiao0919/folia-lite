@@ -137,6 +137,9 @@ type NativeBridge = {
     removeMod?: (id: string) => void;
     installMarketMod?: (url: string, sha256: string) => string;
     setModEnabled?: (id: string, enabled: boolean) => void;
+    listApps?: () => string;
+    getAppFilter?: (kind: string) => string;
+    setAppFilter?: (kind: string, enabled: boolean, packages: string) => void;
     modsPath?: () => string;
     openModsFolder?: () => void;
     openUrl?: (url: string) => void;
@@ -843,6 +846,29 @@ export function listMods(): InstalledMod[] {
     } catch (_) {
         return [];
     }
+}
+
+export type AppFilter = { enabled: boolean; packages: string };
+
+export function listInstalledApps(): Array<{ package: string; label: string }> {
+    try {
+        const parsed = JSON.parse(bridge?.listApps?.() ?? '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+export function getAppFilter(kind: string): AppFilter {
+    try {
+        return JSON.parse(bridge?.getAppFilter?.(kind) ?? '{"enabled":false,"packages":""}') as AppFilter;
+    } catch {
+        return { enabled: false, packages: '' };
+    }
+}
+
+export function setAppFilter(kind: string, enabled: boolean, packages: string) {
+    bridge?.setAppFilter?.(kind, enabled, packages);
 }
 
 export function setModEnabled(id: string, enabled: boolean) {

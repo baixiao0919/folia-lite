@@ -143,6 +143,22 @@ object Prefs {
         get() = sp.getString("ai_lyric_packages", "[]") ?: "[]"
         set(value) = sp.edit().putString("ai_lyric_packages", value).apply()
 
+    var overlayOnlyApps: Boolean
+        get() = sp.getBoolean("overlay_only_apps", false)
+        set(value) = sp.edit().putBoolean("overlay_only_apps", value).apply()
+
+    var overlayApps: String
+        get() = sp.getString("overlay_apps", "") ?: ""
+        set(value) = sp.edit().putString("overlay_apps", value).apply()
+
+    var remoteOnlyApps: Boolean
+        get() = sp.getBoolean("remote_only_apps", false)
+        set(value) = sp.edit().putBoolean("remote_only_apps", value).apply()
+
+    var remoteApps: String
+        get() = sp.getString("remote_apps", "") ?: ""
+        set(value) = sp.edit().putString("remote_apps", value).apply()
+
     var remoteWindowEnabled: Boolean
         get() = sp.getBoolean("remote_window_enabled", false)
         set(value) = sp.edit().putBoolean("remote_window_enabled", value).apply()

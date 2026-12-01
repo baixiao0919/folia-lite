@@ -34,6 +34,12 @@ class OverlayBridge(
     }
 
     @JavascriptInterface
+    fun listApps(): String = com.folialite.AppVisibility.listJson(context)
+
+    @JavascriptInterface
+    fun getAppFilter(kind: String): String = com.folialite.AppVisibility.get(context, kind)
+
+    @JavascriptInterface
     fun listMods(): String = com.folialite.ModStore.listJson(context)
 
     @JavascriptInterface

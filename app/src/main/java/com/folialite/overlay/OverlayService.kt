@@ -364,6 +364,7 @@ class OverlayService : Service() {
 
     private fun baseShouldShow(): Boolean {
         if (!Prefs.overlayEnabled || !Settings.canDrawOverlays(this) || appForeground) return false
+        if (!com.folialite.AppVisibility.isAllowed(com.folialite.AppVisibility.OVERLAY, MediaRepo.current?.packageName)) return false
         // 换歌/重新匹配的间隙先淡出，等新歌词舞台首帧好了再淡入。
         if (LyricRepo.matching) return false
         if (!pageLoaded || !contentReady) return false
@@ -442,6 +443,10 @@ class OverlayService : Service() {
             private set
         @Volatile private var appForegroundState = false
         private var instance: OverlayService? = null
+
+        fun refreshVisibility() {
+            instance?.updateVisibility()
+        }
 
         fun setAppForeground(foreground: Boolean) {
             appForegroundState = foreground

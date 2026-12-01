@@ -42,6 +42,8 @@ import { createSafeObjectUrl } from '@/utils/blobGuards';
 import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
+import LiteAppFilter from './LiteAppFilter';
+import { getAppFilter, setAppFilter } from '../bridge';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteModRegistrations } from '../app/LiteModHost';
@@ -249,6 +251,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [overlayAllApps, setOverlayAllApps] = useState(Boolean(model.state.overlayAllApps));
     const [overlayOpacity, setOverlayOpacityState] = useState(model.state.overlayOpacity ?? 1);
     const [fontOpen, setFontOpen] = useState(false);
+    const [overlayOnlyApps, setOverlayOnlyApps] = useState(false);
+    const [remoteOnlyApps, setRemoteOnlyApps] = useState(false);
+    const [appFilterKind, setAppFilterKind] = useState<'overlay' | 'remote' | null>(null);
     const [scenePickerOpen, setScenePickerOpen] = useState(false);
     const [sceneSettingsOpen, setSceneSettingsOpen] = useState(false);
     const lyricsFontStyle = useTypographySettingsStore(state => state.lyricsFontStyle);
@@ -358,6 +363,11 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setOverlayAllApps(Boolean(model.state.overlayAllApps));
         setOverlayOpacityState(model.state.overlayOpacity ?? 1);
     }, [model.state.overlayEnabled, model.state.overlayAllApps, model.state.overlayOpacity]);
+
+    useEffect(() => {
+        setOverlayOnlyApps(getAppFilter('overlay').enabled);
+        setRemoteOnlyApps(getAppFilter('remote').enabled);
+    }, []);
 
     const applyOverlay = (enabled: boolean, allApps: boolean, opacity: number) => {
         setOverlayEnabled(enabled);
@@ -712,6 +722,14 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     />
                 </PanelRow>
                 {remoteWindowEnabled && (
+                    <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
+                        <div className="flex items-center gap-2">
+                            <button type="button" onClick={() => { setRemoteOnlyApps(true); setAppPickerKind('remote'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
+                            <Toggle checked={remoteOnlyApps} onChange={value => { setRemoteOnlyApps(value); setAppFilter('remote', value, getAppFilter('remote').packages); }} />
+                        </div>
+                    </PanelRow>
+                )}
+                {remoteWindowEnabled && (
                     <>
                         <PanelRow label="妙控窗透明度">
                             <div className="w-[150px]">
@@ -958,6 +976,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                 </button>
                             </div>
                         )}
+                        <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
+                            <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => { setOverlayOnlyApps(true); setAppPickerKind('overlay'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
+                                <Toggle checked={overlayOnlyApps} onChange={value => { setOverlayOnlyApps(value); setAppFilter('overlay', value, getAppFilter('overlay').packages); }} />
+                            </div>
+                        </PanelRow>
                         <PanelRow label="悬浮窗透明度" hint={`${Math.round(overlayOpacity * 100)}%`}>
                             <div className="w-[150px]">
                                 <Slider
@@ -1069,6 +1093,14 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </PanelRow>
                 {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
             </SettingsSection>
+            {appFilterKind && (
+                <LiteAppFilter kind={appFilterKind} title={appFilterKind === 'overlay' ? '悬浮窗' : '妙控窗'} onClose={() => {
+                    setAppFilter(appFilterKind, true, getAppFilter(appFilterKind).packages);
+                    if (appFilterKind === 'overlay') setOverlayOnlyApps(getAppFilter('overlay').enabled);
+                    else setRemoteOnlyApps(getAppFilter('remote').enabled);
+                    setAppFilterKind(null);
+                }} />
+            )}
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />
             )}
