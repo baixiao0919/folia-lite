@@ -13,7 +13,9 @@ export type StateData = {
     track: TrackData | null;
     previous: TrackData | null;
     playing: boolean;
+    buffering?: boolean;
     position: number;
+    speed?: number;
     notificationAccess: boolean;
     offset: number;
     keepScreenOn: boolean;
@@ -142,7 +144,9 @@ const demoState: StateData = {
         duration: 200000,
     },
     playing: true,
+    buffering: false,
     position: 0,
+    speed: 1,
     notificationAccess: false,
     offset: 0,
     keepScreenOn: false,

@@ -37,12 +37,18 @@ object MediaRepo {
         private set
     @Volatile var playing: Boolean = false
         private set
+    @Volatile var buffering: Boolean = false
+        private set
     @Volatile var positionMs: Long = 0L
         private set
     @Volatile var durationMs: Long = 0L
         private set
+    @Volatile var playbackSpeed: Float = 1f
+        private set
     @Volatile var notificationAccess: Boolean = false
         private set
+
+    private val speedEstimator = PlaybackSpeedEstimator()
 
     private var context: Context? = null
     private var controller: MediaController? = null
@@ -237,7 +243,9 @@ object MediaRepo {
                 current = null
                 lastTrackKey = ""
                 playing = false
+                buffering = false
                 positionMs = 0
+                speedEstimator.reset()
                 notifyListeners()
             } else {
                 notifyListeners()
@@ -252,7 +260,9 @@ object MediaRepo {
                 current = null
                 lastTrackKey = ""
                 playing = false
+                buffering = false
                 positionMs = 0
+                speedEstimator.reset()
                 notifyListeners()
             }
             return
@@ -277,6 +287,10 @@ object MediaRepo {
             if (current != null) {
                 current = null
                 lastTrackKey = ""
+                playing = false
+                buffering = false
+                positionMs = 0L
+                speedEstimator.reset()
                 notifyListeners()
             }
             return
@@ -317,16 +331,25 @@ object MediaRepo {
 
         playing = state?.state == PlaybackState.STATE_PLAYING ||
             state?.state == PlaybackState.STATE_BUFFERING
-        positionMs = resolvePosition(state, duration)
+        buffering = state?.state == PlaybackState.STATE_BUFFERING
+        playbackSpeed = speedEstimator.observe(
+            key = key,
+            wallMs = SystemClock.elapsedRealtime(),
+            positionMs = state?.position ?: 0L,
+            // 暂停/缓冲/关闭时不计入倍速样本；恢复播放后重新采样。
+            playing = state?.state == PlaybackState.STATE_PLAYING,
+            reportedSpeed = state?.playbackSpeed ?: 1f,
+        )
+        positionMs = resolvePosition(state, duration, playbackSpeed)
         notifyListeners()
     }
 
-    private fun resolvePosition(state: PlaybackState?, duration: Long): Long {
+    private fun resolvePosition(state: PlaybackState?, duration: Long, speed: Float): Long {
         if (state == null) return 0
         var pos = state.position
         if (state.state == PlaybackState.STATE_PLAYING) {
             val elapsed = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
-            pos += (elapsed * state.playbackSpeed.toDouble()).toLong()
+            pos += (elapsed * speed.toDouble()).toLong()
         }
         if (duration > 0) pos = pos.coerceIn(0, duration)
         return pos.coerceAtLeast(0)

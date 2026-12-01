@@ -103,6 +103,8 @@ const sameState = (a: StateData, b: StateData): boolean => {
     return sameTrack(a.track, b.track)
         && sameTrack(a.previous, b.previous)
         && a.playing === b.playing
+        && a.buffering === b.buffering
+        && a.speed === b.speed
         && a.notificationAccess === b.notificationAccess
         && a.offset === b.offset
         && a.keepScreenOn === b.keepScreenOn
@@ -146,7 +148,7 @@ export function useLiteModel(): LiteModel {
     const currentTime = useMotionValue(0);
     const lyricTime = useMotionValue(0);
     // 原生只报「此刻的位置」，两次轮询之间用 performance.now() 补出来。
-    const anchor = useRef({ positionMs: 0, at: performance.now(), playing: false, key: '' });
+    const anchor = useRef({ positionMs: 0, at: performance.now(), playing: false, key: '', speed: 1 });
     const offsetRef = useRef(0);
     const linesRef = useRef<Line[]>([]);
     const lyricRef = useRef(nativeLyric);
@@ -169,19 +171,22 @@ export function useLiteModel(): LiteModel {
         const now = performance.now();
         const key = next.track?.key ?? '';
         const positionSec = next.position / 1000;
+        const speed = Math.min(4, Math.max(0.25, Number(next.speed) || 1));
+        // 暂停、缓冲、切歌/关闭媒体时都不能外推，否则恢复播放会闪一下。
+        const clockPlaying = next.playing && !next.buffering;
         const previous = anchor.current;
         if (key !== previous.key) {
-            anchor.current = { positionMs: next.position, at: now, playing: next.playing, key };
+            anchor.current = { positionMs: next.position, at: now, playing: clockPlaying, key, speed };
             setCurrentLineIndex(-1);
-        } else if (!next.playing) {
-            anchor.current = { positionMs: next.position, at: now, playing: false, key };
+        } else if (!clockPlaying) {
+            anchor.current = { positionMs: next.position, at: now, playing: false, key, speed };
         } else {
-            const expected = previous.positionMs / 1000 + (now - previous.at) / 1000;
-            if (Math.abs(positionSec - expected) > 1.2) {
-                // 外面拖了进度、切了播放位置：跟上它。
-                anchor.current = { positionMs: next.position, at: now, playing: true, key };
+            // 外推必须用原生检测到的倍速，否则 1.5x/2x 播放时每次轮询都会判定为“跳时间轴”。
+            const expected = previous.positionMs / 1000 + ((now - previous.at) / 1000) * previous.speed;
+            if (Math.abs(positionSec - expected) > 1.2 || Math.abs(speed - previous.speed) > 0.12) {
+                anchor.current = { positionMs: next.position, at: now, playing: true, key, speed };
             } else {
-                anchor.current = { ...previous, playing: true };
+                anchor.current = { ...previous, playing: true, speed };
             }
         }
         setState(previousState => (sameState(previousState, next) ? previousState : next));
@@ -226,7 +231,7 @@ export function useLiteModel(): LiteModel {
         let frame = 0;
         const tick = () => {
             const current = anchor.current;
-            const media = Math.max(0, current.positionMs / 1000 + (current.playing ? (performance.now() - current.at) / 1000 : 0));
+            const media = Math.max(0, current.positionMs / 1000 + (current.playing ? ((performance.now() - current.at) / 1000) * current.speed : 0));
             currentTime.set(media);
             const lyricSeconds = media + offsetRef.current / 1000;
             lyricTime.set(lyricSeconds);

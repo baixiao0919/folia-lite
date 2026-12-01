@@ -26,7 +26,9 @@ object StateJson {
             put("track", track(current))
             put("previous", track(MediaRepo.previous))
             put("playing", MediaRepo.playing)
+            put("buffering", MediaRepo.buffering)
             put("position", MediaRepo.positionMs)
+            put("speed", MediaRepo.playbackSpeed)
             // 直接查系统开关：页面第一帧、从授权页回来都用这个值，不等轮询。
             put("notificationAccess", MediaRepo.hasNotificationAccess(context))
             put("offset", Prefs.lyricOffsetMs)
