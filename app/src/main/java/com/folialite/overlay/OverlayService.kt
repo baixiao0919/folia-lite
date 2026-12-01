@@ -364,7 +364,11 @@ class OverlayService : Service() {
 
     private fun baseShouldShow(): Boolean {
         if (!Prefs.overlayEnabled || !Settings.canDrawOverlays(this) || appForeground) return false
-        if (!com.folialite.AppVisibility.isAllowed(com.folialite.AppVisibility.OVERLAY, MediaRepo.current?.packageName)) return false
+        if (Prefs.overlayOnlyApps) {
+            if (!ForegroundApps.hasUsageAccess(this)) return false
+            val foreground = ForegroundApps.currentPackage(this) ?: return false
+            if (!com.folialite.AppVisibility.isAllowed(com.folialite.AppVisibility.OVERLAY, foreground)) return false
+        }
         // 换歌/重新匹配的间隙先淡出，等新歌词舞台首帧好了再淡入。
         if (LyricRepo.matching) return false
         if (!pageLoaded || !contentReady) return false

@@ -421,7 +421,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             ...VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
             { value: RANDOM_VISUALIZER_CHOICE, label: '随机' },
         ],
-        [t],
+        [t, modVisualizers],
     );
     const styleModes = useMemo(() => [
         ...VISUALIZER_REGISTRY.map(entry => entry.mode),

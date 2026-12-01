@@ -47,7 +47,7 @@ class RemoteWindowService : Service() {
         handler.post {
             webView?.visibility = if (com.folialite.AppVisibility.isAllowed(
                     com.folialite.AppVisibility.REMOTE,
-                    com.folialite.media.MediaRepo.current?.packageName,
+                    com.folialite.overlay.ForegroundApps.currentPackage(this@RemoteWindowService),
                 )) android.view.View.VISIBLE else android.view.View.GONE
         }
     }
