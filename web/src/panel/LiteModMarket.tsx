@@ -28,6 +28,24 @@ const previewUrl = (mod: MarketMod) => {
     return url.startsWith('/') ? `${MARKET_ORIGIN}${url}` : url;
 };
 
+const versionParts = (value: string): number[] => value
+    .split(/[^\d]+/)
+    .filter(Boolean)
+    .map(part => Number(part) || 0);
+
+/** Market versions are plain dotted numbers; anything missing counts as 0. */
+const isNewerVersion = (candidate: string, current: string): boolean => {
+    const next = versionParts(candidate);
+    const held = versionParts(current);
+    const length = Math.max(next.length, held.length);
+    for (let index = 0; index < length; index += 1) {
+        const left = next[index] ?? 0;
+        const right = held[index] ?? 0;
+        if (left !== right) return left > right;
+    }
+    return false;
+};
+
 const isWanted = (mod: MarketMod) => {
     if (mod.hasMain) return false;
     const tags = (mod.tags ?? []).map(tag => tag.trim().toLowerCase());
@@ -78,6 +96,23 @@ export default function LiteModMarket({ onClose }: Props) {
         if (wanted.length > 0) return wanted;
         return mods.filter(mod => !mod.hasMain);
     }, [mods]);
+    const selectedInstalled = selected ? installed.find(item => item.id === selected.id) : undefined;
+    const selectedCanUpdate = Boolean(selected && selectedInstalled && isNewerVersion(selected.version, selectedInstalled.version));
+
+    const installOrUpdate = async (mod: MarketMod, update: boolean) => {
+        if (!mod.download) {
+            setNotice('该模组没有下载地址');
+            return;
+        }
+        setInstalling(mod.id);
+        setNotice(update ? `正在更新到 v${mod.version}…` : '正在安装…');
+        const result = await installMarketMod(mod.download.url, mod.download.sha256);
+        setInstalling('');
+        setNotice(result.ok
+            ? (update ? `已更新到 v${mod.version}` : '安装完成')
+            : (result.error || '安装失败'));
+        await refreshInstalled();
+    };
 
     return (
         <div className="fixed inset-0 z-[500] flex flex-col bg-[var(--st-win)] px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))] text-[color:var(--st-t1)]">
@@ -119,7 +154,16 @@ export default function LiteModMarket({ onClose }: Props) {
                                 <div className="truncate text-[12px] font-medium text-[color:var(--st-t1)]">{mod.name}</div>
                                 <div className="truncate text-[10px] text-[color:var(--st-t2)]">{mod.author || mod.id} · v{mod.version}</div>
                             </div>
-                            {installed.some(item => item.id === mod.id) && <span className="shrink-0 rounded-full bg-[var(--st-accent)] px-2 py-0.5 text-[9px] text-[color:var(--st-on-accent)]">已安装</span>}
+                            {(() => {
+                                const entry = installed.find(item => item.id === mod.id);
+                                if (!entry) return null;
+                                const canUpdate = isNewerVersion(mod.version, entry.version);
+                                return (
+                                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] ${canUpdate ? 'bg-amber-400/25 text-amber-200' : 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'}`}>
+                                        {canUpdate ? `可更新 v${mod.version}` : '已安装'}
+                                    </span>
+                                );
+                            })()}
                         </div>
                         {mod.description && <div className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[color:var(--st-t2)]">{mod.description}</div>}
                         </div>
@@ -144,21 +188,31 @@ export default function LiteModMarket({ onClose }: Props) {
                             </div>
                         </div>
                         <div className="flex items-center justify-end gap-2 border-t border-[var(--st-line)] px-4 py-3">
-                            {installed.some(mod => mod.id === selected.id) ? (
-                                <button type="button" onClick={() => { removeMod(selected.id); void refreshInstalled(); setNotice('已卸载'); }} className="rounded-lg bg-red-500/20 px-3 py-1.5 text-[11px] text-red-300">卸载</button>
+                            {selectedInstalled && (
+                                <span className="mr-auto text-[10px] text-[color:var(--st-t2)]">
+                                    已安装 v{selectedInstalled.version}
+                                    {selectedCanUpdate ? ` · 可更新到 v${selected.version}` : ''}
+                                </span>
+                            )}
+                            {selectedInstalled ? (
+                                <>
+                                    {selectedCanUpdate && (
+                                        <button
+                                            type="button"
+                                            disabled={!selected.download || installing === selected.id}
+                                            onClick={() => void installOrUpdate(selected, true)}
+                                            className="rounded-lg bg-[var(--st-accent)] px-3 py-1.5 text-[11px] text-[color:var(--st-on-accent)] disabled:opacity-50"
+                                        >
+                                            {installing === selected.id ? '更新中…' : `更新到 v${selected.version}`}
+                                        </button>
+                                    )}
+                                    <button type="button" onClick={() => { removeMod(selected.id); void refreshInstalled(); setNotice('已卸载'); }} className="rounded-lg bg-red-500/20 px-3 py-1.5 text-[11px] text-red-300">卸载</button>
+                                </>
                             ) : (
                                 <button
                                     type="button"
                                     disabled={!selected.download || installing === selected.id}
-                                    onClick={async () => {
-                                        if (!selected.download) { setNotice('该模组没有下载地址'); return; }
-                                        setInstalling(selected.id);
-                                        setNotice('正在安装…');
-                                        const result = await installMarketMod(selected.download.url, selected.download.sha256);
-                                        setInstalling('');
-                                        setNotice(result.ok ? '安装完成' : (result.error || '安装失败'));
-                                        await refreshInstalled();
-                                    }}
+                                    onClick={() => void installOrUpdate(selected, false)}
                                     className="rounded-lg bg-[var(--st-accent)] px-3 py-1.5 text-[11px] text-[color:var(--st-on-accent)] disabled:opacity-50"
                                 >
                                     {installing === selected.id ? '安装中…' : '安装'}

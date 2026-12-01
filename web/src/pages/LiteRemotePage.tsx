@@ -48,6 +48,17 @@ export default function LiteRemotePage({ model }: Props) {
     ]);
 
     useEffect(() => {
+        // 原生把妙控窗拉起来时会调它：后台 WebView 可能被冻结，先主动重读一次状态。
+        (window as unknown as { __foliaRemoteRefresh?: () => void }).__foliaRemoteRefresh = () => {
+            model.refresh();
+            setRemoteRev(value => value + 1);
+        };
+        return () => {
+            delete (window as unknown as { __foliaRemoteRefresh?: () => void }).__foliaRemoteRefresh;
+        };
+    }, [model.refresh]);
+
+    useEffect(() => {
         document.documentElement.classList.add('lite-remote');
         document.documentElement.style.background = 'transparent';
         document.body.style.background = 'transparent';

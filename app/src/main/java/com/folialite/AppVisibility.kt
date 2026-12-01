@@ -47,6 +47,8 @@ object AppVisibility {
         }
         com.folialite.overlay.OverlayService.refreshVisibility()
         com.folialite.remote.RemoteWindowService.refreshVisibility()
+        // 开关一开就要有常驻检测器；关掉才停。
+        com.folialite.overlay.AppFilterWatchService.sync(context)
     }
 
     fun isAllowed(kind: String, packageName: String?): Boolean {

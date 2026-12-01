@@ -47,6 +47,7 @@ class OverlayService : Service() {
     private var animator: ValueAnimator? = null
     private var visible = false
     private var hideAt = 0L
+    private var wantShowAt = 0L
     private var appForeground = false
     private var pageLoaded = false
     private var contentReady = false
@@ -369,9 +370,8 @@ class OverlayService : Service() {
             val foreground = ForegroundApps.currentPackage(this) ?: return false
             if (!com.folialite.AppVisibility.isAllowed(com.folialite.AppVisibility.OVERLAY, foreground)) return false
         }
-        // 换歌/重新匹配的间隙先淡出，等新歌词舞台首帧好了再淡入。
+        // 换歌/重新匹配的间隙先淡出。
         if (LyricRepo.matching) return false
-        if (!pageLoaded || !contentReady) return false
         if (!MediaRepo.playing || MediaRepo.current == null) return false
         if (!Prefs.overlayAllApps) {
             if (!ForegroundApps.hasUsageAccess(this)) return false
@@ -382,33 +382,38 @@ class OverlayService : Service() {
     }
 
     private fun updateVisibility() {
-        if (LyricRepo.matching) {
-            contentReady = false
-        }
-        // JS 的就绪信号可能因为 WebView 节流/页面重载没回来；页面加载完 900ms 后兜底，
-        // 否则悬浮窗会永远卡在“等就绪”而不显示。
-        if (pageLoaded && !contentReady && pageReadyAt > 0L &&
-            System.currentTimeMillis() - pageReadyAt > 900L
-        ) {
-            contentReady = true
-        }
+        val now = System.currentTimeMillis()
         if (LyricRepo.matching || !LyricRepo.hasLyrics()) {
             contentReady = false
+        }
+        // 页面首帧就绪的兜底仍然保留（JS 的 ready 回调可能因 WebView 被冻结没回来），
+        // 但它只影响「什么时候淡入」，不再是能不能显示的前提。
+        if (pageLoaded && !contentReady && pageReadyAt > 0L && now - pageReadyAt > 900L) {
+            contentReady = true
         }
         val base = baseShouldShow()
         if (!base) {
             hideAt = 0L
+            wantShowAt = 0L
             setVisible(false)
             return
         }
+        if (wantShowAt == 0L) wantShowAt = now
         if (LyricRepo.hasLyrics()) {
             hideAt = 0L
-            setVisible(true)
+            // 原生条件满足就显示：最多等首帧 1.8 秒，等不到也先拉起来（setVisible 会唤醒 WebView）。
+            val firstFrameGraceOver = !pageLoaded || pageReadyAt <= 0L ||
+                now - pageReadyAt > 900L || now - wantShowAt > 1800L
+            if (contentReady || firstFrameGraceOver) setVisible(true)
             return
         }
-        if (!visible) return
-        if (hideAt == 0L) hideAt = System.currentTimeMillis() + 5000L
-        if (System.currentTimeMillis() >= hideAt) {
+        // 没有歌词：先留 5 秒缓冲（换歌/匹配间隙），仍然没有就隐藏。
+        if (!visible) {
+            if (now - wantShowAt > 5000L) setVisible(false)
+            return
+        }
+        if (hideAt == 0L) hideAt = now + 5000L
+        if (now >= hideAt) {
             hideAt = 0L
             setVisible(false)
         }
@@ -422,6 +427,16 @@ class OverlayService : Service() {
         val target = if (show) Prefs.overlayOpacity else 0f
         if (show) {
             view.visibility = View.VISIBLE
+            // 后台里 WebView 的渲染/定时器可能被冻结：显示前主动恢复，并让页面重新拉一次原生状态。
+            runCatching {
+                view.onResume()
+                view.resumeTimers()
+                view.postInvalidate()
+                view.evaluateJavascript(
+                    "window.__foliaOverlayRefresh && window.__foliaOverlayRefresh();",
+                    null,
+                )
+            }
         }
         animator = ValueAnimator.ofFloat(view.alpha, target).apply {
             duration = 300L

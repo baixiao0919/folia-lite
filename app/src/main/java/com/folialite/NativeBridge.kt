@@ -92,6 +92,7 @@ class NativeBridge(private val activity: MainActivity) {
             } else {
                 com.folialite.remote.RemoteWindowService.stop(activity)
             }
+            com.folialite.overlay.AppFilterWatchService.sync(activity)
         }
     }
 
@@ -252,6 +253,7 @@ class NativeBridge(private val activity: MainActivity) {
         Prefs.overlayOpacity = opacity
         if (!enabled) {
             OverlayService.stop(activity)
+            com.folialite.overlay.AppFilterWatchService.sync(activity)
             return true
         }
         if (!Settings.canDrawOverlays(activity)) {
@@ -259,6 +261,7 @@ class NativeBridge(private val activity: MainActivity) {
             return false
         }
         OverlayService.start(activity)
+        com.folialite.overlay.AppFilterWatchService.sync(activity)
         return true
     }
 

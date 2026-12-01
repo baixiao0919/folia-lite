@@ -202,6 +202,7 @@ class MainActivity : AppCompatActivity() {
             com.folialite.remote.RemoteWindowService.start(this)
         }
         if (Prefs.lockScreenVisualizer) LockScreenService.start(this)
+        com.folialite.overlay.AppFilterWatchService.sync(this)
         applyKeepScreenOn()
         if (::web.isInitialized) {
             web.onResume()
@@ -320,6 +321,7 @@ class MainActivity : AppCompatActivity() {
         if (Prefs.remoteWindowEnabled) {
             runCatching { com.folialite.remote.RemoteWindowService.start(this) }
         }
+        com.folialite.overlay.AppFilterWatchService.sync(this)
         if (::web.isInitialized) {
             web.onPause()
         }

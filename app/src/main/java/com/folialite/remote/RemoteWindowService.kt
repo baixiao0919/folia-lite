@@ -83,6 +83,16 @@ class RemoteWindowService : Service() {
         val target = if (show) 1f else 0f
         if (show) {
             view.visibility = android.view.View.VISIBLE
+            // 后台 WebView 可能被冻结：拉起窗口时恢复渲染并让页面重新拉一次状态。
+            runCatching {
+                view.onResume()
+                view.resumeTimers()
+                view.postInvalidate()
+                view.evaluateJavascript(
+                    "window.__foliaRemoteRefresh && window.__foliaRemoteRefresh();",
+                    null,
+                )
+            }
         }
         visibilityAnimator?.cancel()
         visibilityAnimator = android.animation.ValueAnimator.ofFloat(view.alpha, target).apply {
