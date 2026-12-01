@@ -19,6 +19,16 @@ export default defineConfig({
     plugins: [
         react(),
         {
+            name: 'folia-lite-mod-mode-persist',
+            transform(code: string, id: string) {
+                if (!id.replace(/\\/g, '/').endsWith('visualizerSettingsPersistence.ts')) return null;
+                return code.replace(
+                    'return isBuiltinVisualizerMode(saved) ? saved : DEFAULT_VISUALIZER_MODE;',
+                    "return typeof saved === 'string' && (saved.startsWith('mod:') || isBuiltinVisualizerMode(saved)) ? saved : DEFAULT_VISUALIZER_MODE;",
+                );
+            },
+        },
+        {
             name: 'folia-lite-sonnet-safe-area',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('sonnet/sonnetSceneBuilder.ts')) return null;
