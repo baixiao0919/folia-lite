@@ -357,6 +357,27 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun installMarketMod(url: String, sha256: String): String = ModMarketClient.install(activity, url, sha256)
+
+    @JavascriptInterface
+    fun modsPath(): String = ModStore.displayPath(activity)
+
+    @JavascriptInterface
+    fun openModsFolder() {
+        val packageName = activity.packageName
+        val document = "primary:Android/data/$packageName/files/mods"
+        val tree = android.provider.DocumentsContract.buildTreeDocumentUri(
+            "com.android.externalstorage.documents",
+            document,
+        )
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(tree, "vnd.android.document/directory")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { activity.startActivity(intent) }
+    }
+
+    @JavascriptInterface
     fun openUrl(url: String) {
         runCatching {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

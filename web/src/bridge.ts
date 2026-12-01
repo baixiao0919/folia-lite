@@ -135,6 +135,9 @@ type NativeBridge = {
     listMods?: () => string;
     pickModZip?: (callbackId: string) => void;
     removeMod?: (id: string) => void;
+    installMarketMod?: (url: string, sha256: string) => string;
+    modsPath?: () => string;
+    openModsFolder?: () => void;
     openUrl?: (url: string) => void;
     exitApp?: () => void;
 };
@@ -846,6 +849,38 @@ export function removeMod(id: string) {
     } catch (_) {
         // ignore
     }
+}
+
+export function modsPath(): string {
+    try {
+        return bridge?.modsPath?.() ?? '';
+    } catch {
+        return '';
+    }
+}
+
+export function openModsFolder() {
+    try {
+        bridge?.openModsFolder?.();
+    } catch {
+        // ignore
+    }
+}
+
+export function installMarketMod(url: string, sha256: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+    return new Promise(resolve => {
+        if (!bridge?.installMarketMod) {
+            resolve({ ok: false, error: '当前环境不支持安装' });
+            return;
+        }
+        window.setTimeout(() => {
+            try {
+                resolve(JSON.parse(bridge.installMarketMod!(url, sha256)));
+            } catch {
+                resolve({ ok: false, error: '安装返回格式错误' });
+            }
+        }, 0);
+    });
 }
 
 let modPickCallback: ((result: { ok: boolean; id?: string; error?: string }) => void) | null = null;

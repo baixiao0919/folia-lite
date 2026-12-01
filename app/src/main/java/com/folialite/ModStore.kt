@@ -12,7 +12,18 @@ import java.util.zip.ZipInputStream
  * packages with a Node `main` entry are kept but flagged so the UI can hide them.
  */
 object ModStore {
-    fun root(context: Context): File = File(context.filesDir, "mods").apply { mkdirs() }
+    fun root(context: Context): File {
+        val external = context.getExternalFilesDir(null)
+        val dir = File(external ?: context.filesDir, "mods")
+        val internal = File(context.filesDir, "mods")
+        if (!dir.exists() && internal.exists()) {
+            runCatching { internal.copyRecursively(dir, overwrite = true) }
+        }
+        dir.mkdirs()
+        return dir
+    }
+
+    fun displayPath(context: Context): String = root(context).absolutePath
 
     fun listJson(context: Context): String {
         val array = JSONArray()
@@ -49,9 +60,13 @@ object ModStore {
     fun importZip(context: Context, uri: Uri): JSONObject {
         val temp = File(context.cacheDir, "mod-import-${System.nanoTime()}.zip")
         runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("无法读取 zip")
+            val input = if (uri.scheme == "file") {
+                File(requireNotNull(uri.path)).inputStream()
+            } else {
+                context.contentResolver.openInputStream(uri)
+            }
+            input?.use { source -> temp.outputStream().use { output -> source.copyTo(output) } }
+                ?: error("无法读取 zip")
         }.onFailure {
             temp.delete()
             return JSONObject().put("ok", false).put("error", it.message ?: "导入失败")

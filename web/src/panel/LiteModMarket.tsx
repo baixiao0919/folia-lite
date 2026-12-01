@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Boxes, RefreshCw } from 'lucide-react';
+import { fetchModMarketCatalog, installMarketMod, listMods, removeMod, type InstalledMod } from '../bridge';
+import { loadLiteMods } from '../app/liteMods';
+
+type MarketMod = {
+    id: string;
+    name: string;
+    version: string;
+    author?: string | null;
+    description?: string | null;
+    category?: string | null;
+    tags?: string[];
+    hasMain?: boolean;
+    download?: { url: string; sha256: string; size?: number | null };
+};
+
+const WANTED = new Set([
+    'visualizer', 'visualizer-mode', 'lyrics-animation', 'lyric-animation',
+    'background', 'backgrounds', 'wallpaper', '歌词动画', '背景', '壁纸', '动画',
+]);
+
+const isWanted = (mod: MarketMod) => {
+    if (mod.hasMain) return false;
+    const tags = (mod.tags ?? []).map(tag => tag.trim().toLowerCase());
+    const category = (mod.category ?? '').trim().toLowerCase();
+    return tags.some(tag => WANTED.has(tag)) || WANTED.has(category);
+};
+
+type Props = { onClose: () => void };
+
+/** 独立模组市场页：目录、详情、安装/卸载。 */
+export default function LiteModMarket({ onClose }: Props) {
+    const [mods, setMods] = useState<MarketMod[]>([]);
+    const [installed, setInstalled] = useState<InstalledMod[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [selected, setSelected] = useState<MarketMod | null>(null);
+    const [installing, setInstalling] = useState('');
+    const [notice, setNotice] = useState('');
+
+    const refreshInstalled = async () => {
+        setInstalled(listMods());
+        await loadLiteMods(true);
+    };
+
+    const load = () => {
+        setLoading(true);
+        setError('');
+        window.setTimeout(() => {
+            const answer = fetchModMarketCatalog();
+            if (!answer.ok) {
+                setError(answer.error || '市场读取失败');
+                setLoading(false);
+                return;
+            }
+            try {
+                const parsed = JSON.parse(answer.body) as { mods?: MarketMod[] };
+                setMods(Array.isArray(parsed.mods) ? parsed.mods : []);
+            } catch {
+                setError('市场数据格式错误');
+            }
+            setLoading(false);
+        }, 0);
+    };
+
+    useEffect(() => { void refreshInstalled(); load(); }, []);
+    const visible = useMemo(() => mods.filter(isWanted), [mods]);
+
+    return (
+        <div className="flex h-full min-h-0 flex-col">
+            <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+                <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--st-fill)] text-[color:var(--st-t2)]" aria-label="返回模组">
+                    <ArrowLeft size={15} />
+                </button>
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[color:var(--st-t1)]"><Boxes size={15} /> 模组市场</div>
+                    <div className="text-[10px] text-[color:var(--st-t2)]">背景与歌词动画模组</div>
+                </div>
+                <button type="button" aria-label="刷新模组市场" onClick={load} className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--st-fill)] text-[color:var(--st-t2)]">
+                    <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                </button>
+            </div>
+            {loading && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">正在获取模组…</div>}
+            {notice && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">{notice}</div>}
+            {error && <div className="mb-2 rounded-lg bg-red-500/15 px-3 py-2 text-[11px] text-red-300">{error}</div>}
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-2">
+                {!loading && !error && visible.length === 0 && (
+                    <div className="rounded-xl bg-[var(--st-fill)] px-3 py-4 text-[11px] text-[color:var(--st-t2)]">暂无兼容模组</div>
+                )}
+                {visible.map(mod => (
+                    <button key={mod.id} type="button" onClick={() => { setSelected(mod); setNotice(''); }} className="w-full rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] p-3 text-left">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="truncate text-[12px] font-medium text-[color:var(--st-t1)]">{mod.name}</div>
+                                <div className="truncate text-[10px] text-[color:var(--st-t2)]">{mod.author || mod.id} · v{mod.version}</div>
+                            </div>
+                            {installed.some(item => item.id === mod.id) && <span className="shrink-0 rounded-full bg-[var(--st-accent)] px-2 py-0.5 text-[9px] text-[color:var(--st-on-accent)]">已安装</span>}
+                        </div>
+                        {mod.description && <div className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[color:var(--st-t2)]">{mod.description}</div>}
+                    </button>
+                ))}
+            </div>
+            {selected && (
+                <div className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-4" onClick={() => setSelected(null)}>
+                    <div className="flex max-h-[calc(100vh-32px)] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-[var(--st-line2)] bg-[var(--st-win)]" onClick={event => event.stopPropagation()}>
+                        <div className="flex items-start justify-between gap-2 border-b border-[var(--st-line)] px-4 py-3">
+                            <div>
+                                <div className="text-[15px] font-semibold text-[color:var(--st-t1)]">{selected.name}</div>
+                                <div className="text-[10px] text-[color:var(--st-t2)]">{selected.author || selected.id} · v{selected.version}</div>
+                            </div>
+                            <button type="button" onClick={() => setSelected(null)} className="text-[color:var(--st-t2)]">✕</button>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[11px] leading-5 text-[color:var(--st-t2)]">
+                            {selected.description || '暂无简介'}
+                            <div className="mt-2 flex flex-wrap gap-1">
+                                {(selected.tags ?? []).map(tag => <span key={tag} className="rounded-full bg-[var(--st-fill2)] px-2 py-0.5 text-[9px]">{tag}</span>)}
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2 border-t border-[var(--st-line)] px-4 py-3">
+                            {installed.some(mod => mod.id === selected.id) ? (
+                                <button type="button" onClick={() => { removeMod(selected.id); void refreshInstalled(); setNotice('已卸载'); }} className="rounded-lg bg-red-500/20 px-3 py-1.5 text-[11px] text-red-300">卸载</button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    disabled={!selected.download || installing === selected.id}
+                                    onClick={async () => {
+                                        if (!selected.download) { setNotice('该模组没有下载地址'); return; }
+                                        setInstalling(selected.id);
+                                        setNotice('正在安装…');
+                                        const result = await installMarketMod(selected.download.url, selected.download.sha256);
+                                        setInstalling('');
+                                        setNotice(result.ok ? '安装完成' : (result.error || '安装失败'));
+                                        await refreshInstalled();
+                                    }}
+                                    className="rounded-lg bg-[var(--st-accent)] px-3 py-1.5 text-[11px] text-[color:var(--st-on-accent)] disabled:opacity-50"
+                                >
+                                    {installing === selected.id ? '安装中…' : '安装'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -22,10 +22,14 @@ export default defineConfig({
             name: 'folia-lite-locale',
             resolveId(id: string) {
                 if (id === 'virtual:folia-locale-zh-TW') return '\0folia-lite-locale';
+                if (id === 'virtual:icu-folia-dict') return '\0lite-icu-dict';
+                if (id === 'virtual:icu-folia-hmm') return '\0lite-icu-hmm';
                 return null;
             },
             load(id: string) {
                 if (id === '\0folia-lite-locale') return 'export default {};';
+                if (id === '\0lite-icu-dict') return 'export const DICT_WORDS = []; export const DICT_FREQS = []; export const DICT_TOTAL = 0;';
+                if (id === '\0lite-icu-hmm') return 'export const HMM_START = {}; export const HMM_TRANS = {}; export const HMM_EMIT = {};';
                 return null;
             },
         },
