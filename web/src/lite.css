@@ -246,6 +246,10 @@ html.lite-remote body {
     }
 }
 
+[data-settings-anchor='vis-monet-audio'] {
+    display: none !important;
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;
