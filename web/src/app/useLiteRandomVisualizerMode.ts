@@ -32,7 +32,10 @@ export function useLiteRandomVisualizerMode({
     const lastSongRef = useRef<string | null>(null);
 
     useEffect(() => {
-        if (!enabled || !currentSong) return;
+        if (!enabled || !currentSong) {
+            if (!enabled) lastSongRef.current = null;
+            return;
+        }
         const songKey = String(getPlaybackSongKey(currentSong));
         if (lastSongRef.current === songKey) return;
         lastSongRef.current = songKey;

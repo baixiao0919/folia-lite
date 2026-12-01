@@ -12,7 +12,7 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { Timer, Projector } from 'lucide-react';
 import type { Line } from '@/types';
-import { control, setHudMode } from '../bridge';
+import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import LitePanel from '../panel/LitePanel';
@@ -132,6 +132,11 @@ export default function LitePlayerPage({ model, onBackToWall }: Props) {
         () => setSleepOpen(true),
         () => setHudActive(true),
     );
+
+    // 锁屏上的原生「退出」跟随播放页 UI 一起隐藏/显示。
+    useEffect(() => {
+        setLockScreenChromeVisible(!uiHidden);
+    }, [uiHidden]);
 
     // 点空白的行为分两种：胶囊展开着（或面板开着）时，这一下只用来收起；胶囊本来就收着，
     // 才把整套界面藏起来。Folia 自己在 window 的 pointerdown 捕获里就会把展开收回去，

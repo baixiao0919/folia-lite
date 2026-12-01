@@ -28,6 +28,7 @@ import com.folialite.overlay.OverlayBridge
 /** Full-screen visualizer shown above the keyguard. Back exits to the lockscreen. */
 class LockScreenActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    private var exitButton: Button? = null
     private var downX = 0f
     private var downY = 0f
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
@@ -92,7 +93,15 @@ class LockScreenActivity : AppCompatActivity() {
                         ?: super.shouldInterceptRequest(view, request)
             }
             addJavascriptInterface(
-                OverlayBridge(this@LockScreenActivity) { finish() },
+                OverlayBridge(
+                    this@LockScreenActivity,
+                    { finish() },
+                    { visible ->
+                        runOnUiThread {
+                            exitButton?.visibility = if (visible) View.VISIBLE else View.GONE
+                        }
+                    },
+                ),
                 "FoliaNative",
             )
             loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=stage&lock=1")
@@ -121,6 +130,7 @@ class LockScreenActivity : AppCompatActivity() {
             }
             setOnClickListener { finish() }
         }
+        exitButton = back
         val backWidth = (64 * resources.displayMetrics.density).toInt()
         val backHeight = (38 * resources.displayMetrics.density).toInt()
         val margin = (20 * resources.displayMetrics.density).toInt()

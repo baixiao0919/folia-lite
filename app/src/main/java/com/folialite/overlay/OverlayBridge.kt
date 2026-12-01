@@ -13,6 +13,7 @@ import org.json.JSONObject
 class OverlayBridge(
     private val context: Context,
     private val onExitLockScreen: (() -> Unit)? = null,
+    private val onLockScreenChromeVisible: ((Boolean) -> Unit)? = null,
 ) {
     @JavascriptInterface
     fun state(): String = StateJson.build(context)
@@ -44,6 +45,11 @@ class OverlayBridge(
     @JavascriptInterface
     fun exitLockScreen() {
         onExitLockScreen?.invoke()
+    }
+
+    @JavascriptInterface
+    fun setLockScreenChromeVisible(visible: Boolean) {
+        onLockScreenChromeVisible?.invoke(visible)
     }
 
     @JavascriptInterface

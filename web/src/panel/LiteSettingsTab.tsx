@@ -20,7 +20,7 @@ import BackgroundPicture from '@/components/visualizer/preview/BackgroundPicture
 import { LyricPreviewProvider } from '@/components/visualizer/preview/LyricPreviewContext';
 import { usePreviewClock } from '@/components/visualizer/preview/usePreviewClock';
 import { VISUALIZER_REGISTRY, getVisualizerModeLabel, getVisualizerRegistryEntry } from '@/components/visualizer/registry';
-import { drawLyricStyleChoice, drawLyricStyleChoiceGlyph } from '@/components/visualizer/random/lyricStyleChoices';
+import { drawLyricStyleChoice, drawLyricStyleChoiceGlyph, RANDOM_VISUALIZER_CHOICE, selectLyricStyleChoice } from '@/components/visualizer/random/lyricStyleChoices';
 import { backgroundTuningActions, getVisualizerTuning } from '@/components/visualizer/tuningRegistry';
 import type { VisualizerTuningSettings } from '@/components/visualizer/tuningDefinition';
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
@@ -172,11 +172,23 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     const styleEntry = getVisualizerRegistryEntry(visualizerMode);
     const styleOptions = useMemo(
-        () => VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
+        () => [
+            ...VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
+            { value: RANDOM_VISUALIZER_CHOICE, label: '随机' },
+        ],
         [t],
     );
-    const styleModes = useMemo(() => VISUALIZER_REGISTRY.map(entry => entry.mode), []);
-    const stepStyle = useVisualizerModeStepper(styleModes);
+    const styleModes = useMemo(() => [...VISUALIZER_REGISTRY.map(entry => entry.mode), RANDOM_VISUALIZER_CHOICE], []);
+    const stepStyle = (direction: -1 | 1) => {
+        const current = randomVisualizerEnabled ? RANDOM_VISUALIZER_CHOICE : visualizerMode;
+        const index = styleModes.indexOf(current);
+        const next = styleModes[(index + direction + styleModes.length) % styleModes.length];
+        if (next === RANDOM_VISUALIZER_CHOICE) {
+            toggleRandomVisualizer(true);
+        } else {
+            useVisualizerSettingsStore.getState().handleSetVisualizerMode(next);
+        }
+    };
 
     const backgroundOptions = useMemo(
         () => VISUALIZER_BACKGROUND_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerBackgroundModeLabel(entry.mode, translate) })),
@@ -328,9 +340,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             >
                 <div data-ponder="lyric-style">
                     <ModeStepperRow<VisualizerMode>
-                        value={visualizerMode}
+                        value={randomVisualizerEnabled ? RANDOM_VISUALIZER_CHOICE : visualizerMode}
                         options={styleOptions}
-                        onSelect={changeStyle}
+                        onSelect={next => selectLyricStyleChoice(next, mode => changeStyle(mode))}
                         onStep={stepStyle}
                         renderGlyph={drawLyricStyleChoiceGlyph}
                         renderPicture={drawLyricStyleChoice}
@@ -364,6 +376,35 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         <AlignJustify size={14} />
                         {t('ui.moreSettings')}
                     </div>
+                    {randomVisualizerEnabled && (
+                        <div className="mb-2 border-b border-[var(--st-line)] pb-2">
+                            <div className="mb-1.5 text-[11px] font-medium text-[color:var(--st-t1)]">随机动画池</div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {VISUALIZER_REGISTRY.map(entry => {
+                                    const selected = randomVisualizerModes.includes(entry.mode);
+                                    return (
+                                        <button
+                                            key={entry.mode}
+                                            type="button"
+                                            onClick={() => {
+                                                const next = selected
+                                                    ? randomVisualizerModes.filter(mode => mode !== entry.mode)
+                                                    : [...randomVisualizerModes, entry.mode];
+                                                setRandomVisualizerModes(next);
+                                            }}
+                                            className={`rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
+                                                selected
+                                                    ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                                    : 'bg-[var(--st-fill)] text-[color:var(--st-t2)]'
+                                            }`}
+                                        >
+                                            {getVisualizerModeLabel(entry.mode, translate)}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                     {visualizerMode === 'cappella' && hasNativeCappellaAssets()
                         ? <LiteCappellaAssets />
                         : styleEntry.renderSettingsPanel(styleParamsProps)}
@@ -389,41 +430,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             )}
 
             <div className="mt-1 border-t border-[var(--st-line)] pt-1">
-                <PanelRow label="随机动画" hint="每首歌从选中的样式里随机一个（和原版一致）">
-                    <Toggle
-                        checked={randomVisualizerEnabled}
-                        onChange={value => toggleRandomVisualizer(value)}
-                    />
-                </PanelRow>
-                {randomVisualizerEnabled && (
-                    <div className="mb-2 px-2">
-                        <div className="mb-1.5 text-[10px] text-[color:var(--st-t2)]">随机池（点选包含的动画）</div>
-                        <div className="flex flex-wrap gap-1.5">
-                            {VISUALIZER_REGISTRY.map(entry => {
-                                const selected = randomVisualizerModes.includes(entry.mode);
-                                return (
-                                    <button
-                                        key={entry.mode}
-                                        type="button"
-                                        onClick={() => {
-                                            const next = selected
-                                                ? randomVisualizerModes.filter(mode => mode !== entry.mode)
-                                                : [...randomVisualizerModes, entry.mode];
-                                            setRandomVisualizerModes(next);
-                                        }}
-                                        className={`rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
-                                            selected
-                                                ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
-                                                : 'bg-[var(--st-fill)] text-[color:var(--st-t2)]'
-                                        }`}
-                                    >
-                                        {getVisualizerModeLabel(entry.mode, translate)}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
                 <PanelRow label="保持屏幕常亮" hint="播放时不让屏幕自动熄灭">
                     <Toggle
                         checked={keepAwake}
