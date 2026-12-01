@@ -214,13 +214,16 @@ export function useLiteModel(): LiteModel {
             }
             return;
         }
-        if (state.lyricStatus === '匹配中…') {
-            if (!loading) lyricLoadingRef.current = beginStatusLoading('正在匹配最佳歌词');
+        const aiPicking = state.lyricStatus.startsWith('AI ');
+        if (state.lyricStatus === '匹配中…' || aiPicking) {
+            if (!loading) lyricLoadingRef.current = beginStatusLoading(aiPicking ? 'AI 正在为你挑选歌词' : '正在匹配最优歌词');
             return;
         }
         if (!loading) return;
         lyricLoadingRef.current = null;
-        if (state.lyricStatus.includes('未找到') || state.lyricStatus.includes('失败')) {
+        if (state.lyricStatus.includes('不是歌曲')) {
+            failStatusLoading(loading, '这个不是歌曲，无法匹配');
+        } else if (state.lyricStatus.includes('未找到') || state.lyricStatus.includes('失败')) {
             failStatusLoading(loading, '没有找到合适的最佳歌词');
         } else {
             completeStatusLoading(loading, '已匹配最佳歌词');
