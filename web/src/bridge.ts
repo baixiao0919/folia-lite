@@ -136,6 +136,7 @@ type NativeBridge = {
     pickModZip?: (callbackId: string) => void;
     removeMod?: (id: string) => void;
     installMarketMod?: (url: string, sha256: string) => string;
+    setModEnabled?: (id: string, enabled: boolean) => void;
     modsPath?: () => string;
     openModsFolder?: () => void;
     openUrl?: (url: string) => void;
@@ -831,6 +832,7 @@ export type InstalledMod = {
     client?: string;
     main?: string;
     hasMain?: boolean;
+    enabled?: boolean;
 };
 
 export function listMods(): InstalledMod[] {
@@ -840,6 +842,14 @@ export function listMods(): InstalledMod[] {
         return Array.isArray(parsed) ? parsed as InstalledMod[] : [];
     } catch (_) {
         return [];
+    }
+}
+
+export function setModEnabled(id: string, enabled: boolean) {
+    try {
+        bridge?.setModEnabled?.(id, enabled);
+    } catch {
+        // ignore
     }
 }
 

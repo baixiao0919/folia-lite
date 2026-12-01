@@ -107,6 +107,8 @@ class RemoteWindowService : Service() {
             setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = false
+            settings.useWideViewPort = true
             settings.mediaPlaybackRequiresUserGesture = false
             setBackgroundColor(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false

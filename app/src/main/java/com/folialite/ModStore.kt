@@ -25,6 +25,14 @@ object ModStore {
 
     fun displayPath(context: Context): String = root(context).absolutePath
 
+    private fun prefs(context: Context) = context.getSharedPreferences("mods", Context.MODE_PRIVATE)
+
+    fun isEnabled(context: Context, id: String): Boolean = prefs(context).getBoolean("enabled_$id", true)
+
+    fun setEnabled(context: Context, id: String, enabled: Boolean) {
+        prefs(context).edit().putBoolean("enabled_$id", enabled).apply()
+    }
+
     fun listJson(context: Context): String {
         val array = JSONArray()
         root(context).listFiles()?.filter { it.isDirectory }?.forEach { dir ->
@@ -42,6 +50,7 @@ object ModStore {
                     put("client", json.optString("client", ""))
                     put("main", json.optString("main", ""))
                     put("hasMain", json.optString("main").isNotBlank())
+                    put("enabled", isEnabled(context, json.optString("id", dir.name)))
                 })
             }
         }

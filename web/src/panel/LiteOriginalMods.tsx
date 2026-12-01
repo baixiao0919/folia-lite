@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import ModsWindow from '@/mods/market/ModsWindow';
-import { fetchModMarketCatalog, fetchModMarketReadme, installMarketMod, listMods, modsPath, openModsFolder, removeMod } from '../bridge';
+import { fetchModMarketCatalog, fetchModMarketReadme, installMarketMod, listMods, modsPath, openModsFolder, removeMod, setModEnabled } from '../bridge';
 
 /** 用原版 ModsWindow + 一个只覆盖本页生命周期的 electron.mods 桥。 */
 const runtime = (mods: ReturnType<typeof listMods>) => mods.map(mod => ({
@@ -12,7 +12,7 @@ const runtime = (mods: ReturnType<typeof listMods>) => mods.map(mod => ({
     permissions: [],
     status: 'ready',
     error: null,
-    enabled: true,
+    enabled: mod.enabled !== false,
     trustStale: false,
     signature: { status: 'unsigned', keyId: null, keyLabel: null, signedAt: null },
     devSource: false,
@@ -31,7 +31,10 @@ const payload = () => {
 
 const api = {
     listMods: async () => payload(),
-    setModEnabled: async () => ({ ok: true, mods: payload().mods }),
+    setModEnabled: async (id: string, enabled: boolean) => {
+        setModEnabled(id, enabled);
+        return { ok: true, mods: payload().mods };
+    },
     uninstallMod: async (id: string) => {
         removeMod(id);
         return { ok: true, mods: payload().mods };

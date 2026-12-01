@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Boxes, FolderOpen, Upload } from 'lucide-react';
-import { listMods, modsPath, openModsFolder, pickModZip, removeMod, type InstalledMod } from '../bridge';
+import { listMods, modsPath, openModsFolder, pickModZip, removeMod, setModEnabled, type InstalledMod } from '../bridge';
 import { getLiteModRegistrations, loadLiteMods } from '../app/liteMods';
 import LiteOriginalMods from './LiteOriginalMods';
 
@@ -68,7 +68,17 @@ export default function LiteModsTab() {
                                 <div className="truncate text-[12px] font-medium text-[color:var(--st-t1)]">{mod.name}</div>
                                 <div className="truncate text-[10px] text-[color:var(--st-t2)]">{mod.author || mod.id} · v{mod.version}</div>
                             </div>
-                            <button type="button" onClick={() => { removeMod(mod.id); void refresh(); setNotice('已卸载'); }} className="shrink-0 rounded-md bg-red-500/15 px-2 py-1 text-[9px] text-red-300">卸载</button>
+                            <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                    type="button"
+                                    aria-pressed={mod.enabled !== false}
+                                    onClick={() => { setModEnabled(mod.id, mod.enabled === false); void refresh(); }}
+                                    className={`h-5 w-9 rounded-full ${mod.enabled === false ? 'bg-[var(--st-track)]' : 'bg-[var(--st-accent)]'}`}
+                                >
+                                    <span className={`block h-3.5 w-3.5 rounded-full bg-[var(--st-knob)] transition-transform ${mod.enabled === false ? 'translate-x-[3px]' : 'translate-x-[18px]'}`} />
+                                </button>
+                                <button type="button" onClick={() => { removeMod(mod.id); void refresh(); setNotice('已卸载'); }} className="rounded-md bg-red-500/15 px-2 py-1 text-[9px] text-red-300">卸载</button>
+                            </div>
                         </div>
                         {mod.description && <div className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[color:var(--st-t2)]">{mod.description}</div>}
                     </div>

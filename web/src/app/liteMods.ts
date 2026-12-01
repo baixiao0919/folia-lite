@@ -90,9 +90,14 @@ const makeFolium = (modId: string) => {
 
 export async function loadLiteMods(force = false): Promise<void> {
     if (loading) return loading;
+    if (force) {
+        registrations.clear();
+        snapshot = [];
+        notify();
+    }
     if (loaded && !force) return;
     loading = (async () => {
-        const mods = listMods().filter((mod: InstalledMod) => !mod.hasMain && mod.client);
+        const mods = listMods().filter((mod: InstalledMod) => !mod.hasMain && mod.client && mod.enabled !== false);
         for (const mod of mods) {
             try {
                 const url = new URL(`/mods/${encodeURIComponent(mod.dir)}/${mod.client!.replace(/^\/+/, '')}`, window.location.origin).href;

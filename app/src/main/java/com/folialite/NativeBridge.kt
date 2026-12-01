@@ -360,6 +360,11 @@ class NativeBridge(private val activity: MainActivity) {
     fun installMarketMod(url: String, sha256: String): String = ModMarketClient.install(activity, url, sha256)
 
     @JavascriptInterface
+    fun setModEnabled(id: String, enabled: Boolean) {
+        ModStore.setEnabled(activity, id, enabled)
+    }
+
+    @JavascriptInterface
     fun modsPath(): String = ModStore.displayPath(activity)
 
     @JavascriptInterface

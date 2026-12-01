@@ -246,6 +246,14 @@ html.lite-remote body {
     }
 }
 
+html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+
+.lite-app,
+.lite-overlay-stage {
+    width: var(--lite-viewport-width, 100vw) !important;
+    height: var(--lite-viewport-height, 100vh) !important;
+}
+
 .lite-panel {
     --st-t1: var(--text-primary);
     --st-t2: color-mix(in srgb, var(--text-primary) 62%, transparent);

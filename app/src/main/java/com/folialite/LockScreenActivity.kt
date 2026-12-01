@@ -110,6 +110,8 @@ class LockScreenActivity : AppCompatActivity() {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = false
+            settings.useWideViewPort = true
             settings.allowFileAccess = true
             settings.allowContentAccess = true
             settings.mediaPlaybackRequiresUserGesture = false

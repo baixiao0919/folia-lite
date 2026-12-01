@@ -17,6 +17,25 @@ import type { LiteModel } from './useLiteModel';
 
 export function useFoliaSync(model: LiteModel, view: AppView, lockMode = false): void {
     useEffect(() => {
+        const fill = () => {
+            const width = Math.max(window.innerWidth, document.documentElement.clientWidth, window.visualViewport?.width ?? 0);
+            const height = Math.max(window.innerHeight, document.documentElement.clientHeight, window.visualViewport?.height ?? 0);
+            document.documentElement.style.setProperty('--lite-viewport-width', `${Math.round(width)}px`);
+            document.documentElement.style.setProperty('--lite-viewport-height', `${Math.round(height)}px`);
+        };
+        fill();
+        window.addEventListener('resize', fill);
+        window.addEventListener('orientationchange', fill);
+        window.visualViewport?.addEventListener('resize', fill);
+        const timer = window.setInterval(fill, 1500);
+        return () => {
+            window.removeEventListener('resize', fill);
+            window.removeEventListener('orientationchange', fill);
+            window.visualViewport?.removeEventListener('resize', fill);
+            window.clearInterval(timer);
+        };
+    }, []);
+    useEffect(() => {
         // 不显示 Monet 底部频谱可视化；对应设置组也在 lite.css 里隐藏。
         useVisualizerSettingsStore.getState().handleSetMonetTuning({ showAudioVisualization: false });
     }, []);
