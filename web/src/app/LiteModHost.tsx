@@ -18,7 +18,7 @@ type HostProps = {
     registration: LiteModRegistration;
 };
 
-const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registration: LiteModRegistration) => {
+const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registration: LiteModRegistration, container: HTMLElement) => {
     const listeners = new Set<(time: number) => void>();
     const onChangeListeners = new Set<() => void>();
     const subscribeTime = (listener: (time: number) => void) => {
@@ -53,6 +53,7 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         getTheme: () => ({ ...model.theme, isDaylight: false }),
         getSubtitleTheme: () => model.theme,
         getCoverUrl: () => model.coverUrl,
+        getSurface: () => ({ hostBackground: false, transparent: false }),
         getSettings: () => getLiteModValues(registration.mode, (registration.def.settings as never[]) ?? []),
         getDisplay: () => ({
             showText: true,
@@ -71,7 +72,12 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
             visualizerOpacity: 1,
         }),
         onChange: (listener: () => void) => { onChangeListeners.add(listener); return () => onChangeListeners.delete(listener); },
-        onResize: () => () => {},
+        onResize: (listener: () => void) => {
+            const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => listener()) : null;
+            observer?.observe(container);
+            requestAnimationFrame(listener);
+            return () => observer?.disconnect();
+        },
         onFrame: (listener: () => void) => {
             let frame = 0;
             const tick = () => { listener(); frame = requestAnimationFrame(tick); };
@@ -101,7 +107,7 @@ const useMount = (model: LiteModel, registration: LiteModRegistration, withTime:
         if (!container) return undefined;
         let disposed = false;
         let cleanup: (() => void) | null = null;
-        const context = baseContext(model, modelRef, registration);
+        const context = baseContext(model, modelRef, registration, container);
         const mount = registration.def.mount as (container: HTMLElement, ctx: unknown) => unknown;
         setError('');
         try {
