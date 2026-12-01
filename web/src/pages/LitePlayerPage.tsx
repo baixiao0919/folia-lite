@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motionValue, useMotionValue } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
-import VisualizerRenderer from '@/components/visualizer/VisualizerRenderer';
+import SceneHost from '@/components/scenes/engine/SceneHost';
 import { PlayerBottomBarLayoutContext } from '@/components/floating-player/PlayerBottomBarLayoutContext';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
@@ -179,7 +179,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                 onClick={hudActive ? undefined : handleSurfaceClick}
             >
                 <PlayerBottomBarLayoutContext.Provider value>
-                    <VisualizerRenderer
+                    <SceneHost
                         mode={mode}
                         animateStyleSwitch
                         visualizerTunings={visualizerTunings}

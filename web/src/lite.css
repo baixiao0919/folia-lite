@@ -162,7 +162,31 @@ html.lite-remote body {
     width: var(--lite-remote-width, 594px);
 }
 
-/* 透明度也要作用到封面，而不是只改卡片底色。 */
+/* 妙控窗长歌名不换行；超长时在标题行内横向滑动。 */
+.lite-remote-design .remote-song,
+.lite-remote-design .remote-song__row,
+.lite-remote-design .remote-song__cardtext {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.lite-remote-design .remote-song__title,
+.lite-remote-design .remote-song__cardtitle {
+    display: block;
+    max-width: 100%;
+    white-space: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.lite-remote-design .remote-song__title::-webkit-scrollbar,
+.lite-remote-design .remote-song__cardtitle::-webkit-scrollbar {
+    display: none;
+}
+
+/* 封面跟随透明度 */
 .lite-remote-design .remote-cover,
 .lite-remote-design .remote-wash {
     opacity: var(--lite-remote-opacity, 1);

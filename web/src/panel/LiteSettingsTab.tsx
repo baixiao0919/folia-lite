@@ -44,6 +44,8 @@ import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from 
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
+import SceneRow from '@/components/scenes/settings/SceneRow';
+import SceneWindow from '@/components/scenes/settings/SceneWindow';
 
 // src/panel/LiteSettingsTab.tsx
 // 面板的「设置」页：字幕设置、HUD 投影、歌词样式、动画参数、背景与背景参数、帧率限制、常亮和歌词字号。
@@ -80,6 +82,19 @@ const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundAc
         ...backgroundTuningActions(settings),
     } as VisualizerBackgroundActions;
 };
+
+const SettingsSection = ({ title, children, defaultOpen = true }: {
+    title: string;
+    children: React.ReactNode;
+    defaultOpen?: boolean;
+}) => (
+    <details open={defaultOpen} className="st-card mt-2 px-3 pb-2">
+        <summary className="flex cursor-pointer list-none items-center py-2 text-[13px] font-medium text-[color:var(--st-t1)]">
+            {title}
+        </summary>
+        <div className="pt-1">{children}</div>
+    </details>
+);
 
 export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer }: Props) {
     const { t } = useTranslation();
@@ -173,6 +188,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [overlayAllApps, setOverlayAllApps] = useState(Boolean(model.state.overlayAllApps));
     const [overlayOpacity, setOverlayOpacityState] = useState(model.state.overlayOpacity ?? 1);
     const [fontOpen, setFontOpen] = useState(false);
+    const [scenePickerOpen, setScenePickerOpen] = useState(false);
+    const [sceneSettingsOpen, setSceneSettingsOpen] = useState(false);
     const lyricsFontStyle = useTypographySettingsStore(state => state.lyricsFontStyle);
     const lyricsCustomFont = useTypographySettingsStore(state => state.lyricsCustomFont);
     const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
@@ -469,18 +486,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     return (
         <div>
-            <PanelRow label="字幕设置" hint="底部字幕的行数、内容、背景、透明度与字号">
-                <PanelIconButton label="打开字幕设置" onClick={onOpenSubtitleSettings}>
-                    <Captions size={15} />
-                </PanelIconButton>
-            </PanelRow>
-            <PanelRow label="HUD 投影" hint="镜像画面、最高亮度、隐藏全部界面，双击退出">
-                <PanelIconButton label="打开 HUD 投影" onClick={onStartHud}>
-                    <Projector size={15} />
-                </PanelIconButton>
-            </PanelRow>
-            <GroupLine />
+            <SettingsSection title="场景">
+                <SceneRow
+                    open={scenePickerOpen}
+                    onOpenChange={setScenePickerOpen}
+                    onOpenMore={() => setSceneSettingsOpen(true)}
+                />
+            </SettingsSection>
 
+            <SettingsSection title="动画与背景">
             <LyricPreviewProvider
                 clock={previewClock}
                 theme={theme}
@@ -579,8 +593,24 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     })}
                 </div>
             )}
+            </SettingsSection>
 
+            <SettingsSection title="字幕与投影">
+                <PanelRow label="字幕设置" hint="底部字幕的行数、内容、背景、透明度与字号">
+                    <PanelIconButton label="打开字幕设置" onClick={onOpenSubtitleSettings}>
+                        <Captions size={15} />
+                    </PanelIconButton>
+                </PanelRow>
+                <PanelRow label="HUD 投影" hint="镜像画面、最高亮度、隐藏全部界面，双击退出">
+                    <PanelIconButton label="打开 HUD 投影" onClick={onStartHud}>
+                        <Projector size={15} />
+                    </PanelIconButton>
+                </PanelRow>
+            </SettingsSection>
+
+            <SettingsSection title="更多设置" defaultOpen={false}>
             <div className="mt-1 border-t border-[var(--st-line)] pt-1">
+            <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">播放与屏幕</div>
                 <PanelRow label="保持屏幕常亮" hint="播放时不让屏幕自动熄灭">
                     <Toggle
                         checked={keepAwake}
@@ -805,6 +835,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         />
                     </div>
                 </PanelRow>
+            <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">悬浮窗与唤醒</div>
                 <PanelRow
                     label="悬浮窗"
                     hint={overlayEnabled
@@ -913,6 +944,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         ))}
                     </div>
                 )}
+            <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">性能与歌词</div>
                 <PanelRow label="限制帧率" hint="降低动画帧率，省电、降温">
                     <Toggle
                         checked={frameRateLimited}
@@ -958,6 +990,10 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </PanelRow>
                 {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
             </div>
+            </SettingsSection>
+            {sceneSettingsOpen && (
+                <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />
+            )}
             {uiScalePending && createPortal(
                 <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 px-5">
                     <div className="w-full max-w-[320px] rounded-2xl border border-white/10 bg-[#17171a] p-5 text-white shadow-2xl">

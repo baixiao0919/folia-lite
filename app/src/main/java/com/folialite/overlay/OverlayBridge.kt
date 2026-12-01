@@ -80,6 +80,11 @@ class OverlayBridge(
     }
 
     @JavascriptInterface
+    fun setRemoteDragBlocked(blocked: Boolean) {
+        com.folialite.remote.RemoteWindowService.setDragBlocked(context, blocked)
+    }
+
+    @JavascriptInterface
     fun setRemoteWindowContentWidth(designWidth: Float, designHeight: Float) {
         com.folialite.remote.RemoteWindowService.setContentWidth(context, designWidth, designHeight)
     }

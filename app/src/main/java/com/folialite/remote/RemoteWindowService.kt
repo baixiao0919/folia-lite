@@ -45,6 +45,7 @@ class RemoteWindowService : Service() {
     private var unlockView: android.view.View? = null
     private var unlockParams: WindowManager.LayoutParams? = null
     private var widthAnimator: android.animation.ValueAnimator? = null
+    @Volatile private var dragBlocked = false
     private lateinit var windowManager: WindowManager
     private val themeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -304,7 +305,7 @@ class RemoteWindowService : Service() {
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     if (!dragAllowed) return@setOnTouchListener false
-                    if (Prefs.remoteWindowLocked) return@setOnTouchListener false
+                    if (Prefs.remoteWindowLocked || dragBlocked) return@setOnTouchListener false
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
                     if (!dragging && kotlin.math.hypot(dx, dy) > threshold) dragging = true
@@ -402,6 +403,10 @@ class RemoteWindowService : Service() {
             instance?.handler?.post {
                 instance?.animateContentWidth(designWidth, designHeight)
             }
+        }
+
+        fun setDragBlocked(context: Context, blocked: Boolean) {
+            instance?.dragBlocked = blocked
         }
     }
 }

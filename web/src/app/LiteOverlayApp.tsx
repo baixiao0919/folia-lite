@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { motionValue, useMotionValue } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
-import VisualizerRenderer from '@/components/visualizer/VisualizerRenderer';
+import SceneHost from '@/components/scenes/engine/SceneHost';
 import { PlayerBottomBarLayoutContext } from '@/components/floating-player/PlayerBottomBarLayoutContext';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
@@ -131,7 +131,7 @@ export default function LiteOverlayApp() {
             style={{ ...themeStyle, backgroundColor: 'transparent', color: 'var(--text-primary)' }}
         >
             <PlayerBottomBarLayoutContext.Provider value>
-                <VisualizerRenderer
+                <SceneHost
                     mode={mode}
                     animateStyleSwitch
                     visualizerTunings={visualizerTunings}

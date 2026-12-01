@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import RemoteControlApp from '@/components/remote/RemoteControlApp';
 import '../app/remoteShim';
 import { installRemoteShim } from '../app/remoteShim';
-import { readNativeThemeCache } from '../bridge';
+import { readNativeThemeCache, setRemoteDragBlocked } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 type Props = {
@@ -76,6 +76,32 @@ export default function LiteRemotePage({ model }: Props) {
     }, [designHeight]);
 
     // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
+    useEffect(() => {
+        let timer: number | undefined;
+        const block = (event: PointerEvent) => {
+            const target = event.target as HTMLElement | null;
+            if (!target) return;
+            // Slider/buttons/progress: dragging the control must not move the whole window.
+            if (target.closest('input, button, .remote-line, .remote-deck, .remote-cover, .remote-song, .remote-song__title, .remote-song__cardtitle')) {
+                if (timer) window.clearTimeout(timer);
+                setRemoteDragBlocked(true);
+            }
+        };
+        const release = () => {
+            if (timer) window.clearTimeout(timer);
+            timer = window.setTimeout(() => setRemoteDragBlocked(false), 260);
+        };
+        document.addEventListener('pointerdown', block, true);
+        window.addEventListener('pointerup', release, true);
+        window.addEventListener('pointercancel', release, true);
+        return () => {
+            document.removeEventListener('pointerdown', block, true);
+            window.removeEventListener('pointerup', release, true);
+            window.removeEventListener('pointercancel', release, true);
+            if (timer) window.clearTimeout(timer);
+        };
+    }, []);
+
     useEffect(() => {
         // If the broadcast was missed (window opened later), ask Kotlin for the active theme.
         const raw = readNativeThemeCache();
