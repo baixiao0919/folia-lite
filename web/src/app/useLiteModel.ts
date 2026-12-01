@@ -7,6 +7,7 @@ import {
     beginStatusLoading,
     completeStatusLoading,
     failStatusLoading,
+    setStatusMessage,
     type StatusMessage,
 } from '@/stores/useStatusMessageStore';
 import {
@@ -216,7 +217,14 @@ export function useLiteModel(): LiteModel {
         }
         const aiPicking = state.lyricStatus.startsWith('AI ');
         if (state.lyricStatus === '匹配中…' || aiPicking) {
-            if (!loading) lyricLoadingRef.current = beginStatusLoading(aiPicking ? 'AI 正在为你挑选歌词' : '正在匹配最优歌词');
+            if (!loading) {
+                const nextLoading = beginStatusLoading(
+                    aiPicking ? 'AI 正在为你挑选歌词' : '正在匹配最优歌词',
+                );
+                lyricLoadingRef.current = nextLoading;
+                // beginStatusLoading 有 300ms 延迟且可能被别的 toast 顶掉；AI 匹配要马上可见。
+                setStatusMessage(nextLoading);
+            }
             return;
         }
         if (!loading) return;
