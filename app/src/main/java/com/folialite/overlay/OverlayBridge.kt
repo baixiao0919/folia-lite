@@ -80,6 +80,11 @@ class OverlayBridge(
     }
 
     @JavascriptInterface
+    fun setRemoteWindowContentWidth(designWidth: Float, designHeight: Float) {
+        com.folialite.remote.RemoteWindowService.setContentWidth(context, designWidth, designHeight)
+    }
+
+    @JavascriptInterface
     fun closeRemoteWindow() {
         onCloseRemoteWindow?.invoke()
     }

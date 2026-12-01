@@ -3,7 +3,7 @@ import { Lock, LockOpen } from 'lucide-react';
 import RemoteControlApp from '@/components/remote/RemoteControlApp';
 import '../app/remoteShim';
 import { installRemoteShim } from '../app/remoteShim';
-import { setRemoteWindowLocked, readNativeThemeCache } from '../bridge';
+import { setRemoteWindowLocked, readNativeThemeCache, setRemoteWindowContentWidth } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 type Props = {
@@ -21,9 +21,15 @@ export default function LiteRemotePage({ model }: Props) {
     const stageRef = useRef<HTMLDivElement | null>(null);
     const [scale, setScale] = useState(1);
     const [remoteRev, setRemoteRev] = useState(0);
-    const [lockVisible, setLockVisible] = useState(false);
     const locked = Boolean(model.state.remoteWindowLocked);
-    const designHeight = locked ? 124 : DESIGN_HEIGHT;
+    const designHeight = locked ? 160 : DESIGN_HEIGHT;
+    const [designWidth, setDesignWidth] = useState(DESIGN_WIDTH);
+    const lyricText = model.lines[model.currentLineIndex]?.fullText || model.title || '';
+    const textWeight = Array.from(lyricText).reduce(
+        (sum, character) => sum + (character.charCodeAt(0) > 255 ? 1 : 0.56),
+        0,
+    );
+    const desiredWidth = Math.max(300, Math.min(DESIGN_WIDTH, 300 + textWeight * 9));
     const backgroundMode = model.state.remoteWindowBackground || 'default';
     const cardColor = model.state.remoteWindowColor || '#111114';
     const cardOpacity = Math.min(1, Math.max(0.2, Number(model.state.remoteWindowOpacity) || 0.95));
@@ -65,7 +71,7 @@ export default function LiteRemotePage({ model }: Props) {
         const update = () => {
             const width = stageRef.current?.clientWidth ?? window.innerWidth;
             const height = stageRef.current?.clientHeight ?? window.innerHeight;
-            setScale(Math.max(0.2, Math.min(width / DESIGN_WIDTH, height / designHeight)));
+            setScale(Math.max(0.2, height / designHeight));
         };
         update();
         const observer = new ResizeObserver(update);
@@ -77,21 +83,12 @@ export default function LiteRemotePage({ model }: Props) {
         };
     }, [designHeight]);
 
+    useEffect(() => {
+        setDesignWidth(desiredWidth);
+        setRemoteWindowContentWidth(desiredWidth, designHeight);
+    }, [desiredWidth, designHeight]);
+
     // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
-    useEffect(() => {
-        const show = () => setLockVisible(true);
-        (window as unknown as { __foliaShowLockButton?: () => void }).__foliaShowLockButton = show;
-        return () => {
-            delete (window as unknown as { __foliaShowLockButton?: () => void }).__foliaShowLockButton;
-        };
-    }, []);
-
-    useEffect(() => {
-        if (!lockVisible) return undefined;
-        const timer = window.setTimeout(() => setLockVisible(false), 4000);
-        return () => window.clearTimeout(timer);
-    }, [lockVisible]);
-
     useEffect(() => {
         // If the broadcast was missed (window opened later), ask Kotlin for the active theme.
         const raw = readNativeThemeCache();
@@ -159,34 +156,24 @@ export default function LiteRemotePage({ model }: Props) {
                 className={`lite-remote-design${locked ? ' lite-remote-locked' : ''}`}
                 data-remote-bg={backgroundMode}
                 style={{
-                    width: DESIGN_WIDTH,
+                    width: designWidth,
                     height: designHeight,
                     transform: `scale(${scale})`,
                     opacity: backgroundMode === 'transparent' ? cardOpacity : 1,
                     '--lite-remote-bg': cardBackground,
+                    '--lite-remote-width': `${designWidth}px`,
                 } as CSSProperties}
             >
                 <RemoteControlApp key={remoteRev} />
             </div>
             <button
                 type="button"
-                aria-label="显示妙控窗控制"
-                onClick={() => setLockVisible(true)}
-                className="absolute right-0 top-0 z-20 h-10 w-10 bg-transparent"
-            />
-            {lockVisible && (
-                <button
-                    type="button"
-                    aria-label={model.state.remoteWindowLocked ? '解锁妙控窗' : '锁定妙控窗'}
-                    onClick={() => {
-                        setRemoteWindowLocked(!model.state.remoteWindowLocked);
-                        setLockVisible(false);
-                    }}
-                    className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white/65 backdrop-blur"
-                >
-                    {model.state.remoteWindowLocked ? <Lock size={15} /> : <LockOpen size={15} />}
-                </button>
-            )}
+                aria-label={locked ? '解锁妙控窗' : '锁定妙控窗'}
+                onClick={() => setRemoteWindowLocked(!locked)}
+                className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white/65 backdrop-blur"
+            >
+                {locked ? <Lock size={15} /> : <LockOpen size={15} />}
+            </button>
         </div>
     );
 }

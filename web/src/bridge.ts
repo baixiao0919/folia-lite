@@ -89,6 +89,7 @@ type NativeBridge = {
     setRemoteWindowStyle?: (opacity: number, color: string) => void;
     setRemoteWindowOptions?: (json: string) => void;
     setRemoteWindowLocked?: (locked: boolean) => void;
+    setRemoteWindowContentWidth?: (designWidth: number, designHeight: number) => void;
     exitLockScreen?: () => void;
     closeRemoteWindow?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
@@ -332,6 +333,14 @@ export function setRemoteWindowOptions(options: {
 export function setRemoteWindowLocked(locked: boolean) {
     try {
         bridge?.setRemoteWindowLocked?.(locked);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setRemoteWindowContentWidth(designWidth: number, designHeight: number) {
+    try {
+        bridge?.setRemoteWindowContentWidth?.(designWidth, designHeight);
     } catch (_) {
         // ignore
     }

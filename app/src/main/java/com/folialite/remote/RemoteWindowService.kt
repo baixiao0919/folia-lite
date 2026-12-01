@@ -42,8 +42,9 @@ class RemoteWindowService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var params: WindowManager.LayoutParams? = null
-    private var unlockView: android.widget.TextView? = null
+    private var unlockView: android.view.View? = null
     private var unlockParams: WindowManager.LayoutParams? = null
+    private var widthAnimator: android.animation.ValueAnimator? = null
     private lateinit var windowManager: WindowManager
     private val themeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -81,6 +82,7 @@ class RemoteWindowService : Service() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(themeReceiver) }
+        widthAnimator?.cancel()
         unlockView?.let { runCatching { windowManager.removeView(it) } }
         unlockView = null
         webView?.let { view ->
@@ -131,7 +133,7 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
         val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * (if (Prefs.remoteWindowLocked) 124f else 176f) / 594f)
+        val height = (width * (if (Prefs.remoteWindowLocked) 160f else 176f) / 594f)
             .toInt().coerceAtLeast((48 * density).toInt())
         val params = WindowManager.LayoutParams(
             width,
@@ -164,7 +166,7 @@ class RemoteWindowService : Service() {
         } else {
             params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
-        val ratio = if (locked) 124f else 176f
+        val ratio = if (locked) 160f else 176f
         params.height = (params.width * ratio / 594f).toInt()
         runCatching { windowManager.updateViewLayout(view, params) }
         if (locked) {
@@ -181,25 +183,14 @@ class RemoteWindowService : Service() {
     private fun ensureUnlockView() {
         if (unlockView != null) return
         val density = resources.displayMetrics.density
-        val size = (36 * density).toInt()
-        // 锁定后整窗穿透，只保留右下角这个可见的解锁块。
-        val button = android.widget.TextView(this).apply {
-            text = "🔒"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x99000000.toInt())
-                setStroke((1 * density).toInt(), 0x55FFFFFF)
-            }
+        val size = (32 * density).toInt()
+        // 透明触控块正好盖在页面里锁按钮的位置：界面还是原按钮，只有这块吃触摸。
+        val button = android.view.View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "解锁妙控窗"
             setOnClickListener {
                 Prefs.remoteWindowLocked = false
                 applyLockState()
-                webView?.evaluateJavascript(
-                    "window.__foliaShowLockButton && window.__foliaShowLockButton()",
-                    null,
-                )
             }
         }
         val lp = WindowManager.LayoutParams(
@@ -224,11 +215,30 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val right = metrics.widthPixels / 2 + params.x + params.width / 2
         val top = metrics.heightPixels - params.y - params.height
-        // 右下角解锁块，避开底部触摸穿透区。
+        // 和页面右上角锁定按钮重合。
         lp.x = (right - lp.width - (8 * density).toInt()).coerceIn(0, metrics.widthPixels - lp.width)
-        lp.y = (top + params.height - lp.height - (8 * density).toInt())
-            .coerceIn(0, metrics.heightPixels - lp.height)
+        lp.y = (top + (8 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
         runCatching { windowManager.updateViewLayout(button, lp) }
+    }
+
+    /** 歌词/标题长度变化时，宽度也做过渡，不留下大片透明空白。 */
+    private fun animateContentWidth(designWidth: Float, designHeight: Float) {
+        val view = webView ?: return
+        val params = params ?: return
+        if (designWidth <= 0f || designHeight <= 0f) return
+        val target = (params.height * designWidth / designHeight)
+            .toInt()
+            .coerceIn((220 * resources.displayMetrics.density).toInt(), resources.displayMetrics.widthPixels)
+        widthAnimator?.cancel()
+        widthAnimator = android.animation.ValueAnimator.ofInt(params.width, target).apply {
+            duration = 260L
+            addUpdateListener { animation ->
+                params.width = animation.animatedValue as Int
+                runCatching { windowManager.updateViewLayout(view, params) }
+                updateUnlockPosition()
+            }
+            start()
+        }
     }
 
     private fun applyScale() {
@@ -238,7 +248,7 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
         val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * (if (Prefs.remoteWindowLocked) 124f else 176f) / 594f)
+        val height = (width * (if (Prefs.remoteWindowLocked) 160f else 176f) / 594f)
             .toInt().coerceAtLeast((48 * density).toInt())
         params.width = width
         params.height = height
@@ -378,6 +388,12 @@ class RemoteWindowService : Service() {
         fun applyLockState(context: Context) {
             instance?.handler?.post {
                 instance?.applyLockState()
+            }
+        }
+
+        fun setContentWidth(context: Context, designWidth: Float, designHeight: Float) {
+            instance?.handler?.post {
+                instance?.animateContentWidth(designWidth, designHeight)
             }
         }
     }
