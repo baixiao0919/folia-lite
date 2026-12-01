@@ -130,8 +130,6 @@ type NativeBridge = {
     pollPreview?: (token: number) => string;
     applyLyric?: (id: string) => void;
     clearMatch?: () => void;
-    logs?: () => string;
-    clearLogs?: () => void;
     openUrl?: (url: string) => void;
     exitApp?: () => void;
 };
@@ -793,16 +791,6 @@ export function applyLyric(id: string) {
 
 export function clearMatch() {
     bridge?.clearMatch?.();
-}
-
-export function readLogs(): string[] {
-    try {
-        const raw = bridge?.logs?.();
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed.map(String) : [];
-    } catch (_) {
-        return [];
-    }
 }
 
 export function clearLogs() {

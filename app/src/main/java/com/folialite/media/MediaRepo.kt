@@ -15,7 +15,6 @@ import android.util.Base64
 import android.util.LruCache
 import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
-import com.folialite.AppLog
 import com.folialite.Prefs
 import com.folialite.media.MediaNotificationListener.Companion.component
 import org.json.JSONArray
@@ -319,10 +318,6 @@ object MediaRepo {
         } else {
             title
         }
-        AppLog.add(
-            "media",
-            "meta title=$title display=$displayTitle artist=$artist album=$album duration=$duration key=$key",
-        )
         // 同一首歌从暂停/无会话状态恢复时 current 是空的，但 lastTrackKey 可能还留着上一轮的 key：
         // 只比 key 会把它当成「同一首」而不重建 current，界面就一直显示没有播放。
         if (key != lastTrackKey || current == null) {
