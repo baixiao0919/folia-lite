@@ -344,6 +344,19 @@ class NativeBridge(private val activity: MainActivity) {
     fun modMarketReadme(url: String): String = ModMarketClient.readme(activity, url)
 
     @JavascriptInterface
+    fun listMods(): String = ModStore.listJson(activity)
+
+    @JavascriptInterface
+    fun pickModZip(callbackId: String) {
+        activity.pickModZip(callbackId)
+    }
+
+    @JavascriptInterface
+    fun removeMod(id: String) {
+        ModStore.remove(activity, id)
+    }
+
+    @JavascriptInterface
     fun openUrl(url: String) {
         runCatching {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

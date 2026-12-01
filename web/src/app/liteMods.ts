@@ -1,0 +1,119 @@
+import { listMods, type InstalledMod } from '../bridge';
+
+export type LiteModRegistration = {
+    kind: 'visualizer' | 'background';
+    modId: string;
+    id: string;
+    mode: string;
+    label: string;
+    def: Record<string, unknown>;
+};
+
+const registrations = new Map<string, LiteModRegistration>();
+const listeners = new Set<() => void>();
+let loaded = false;
+let loading: Promise<void> | null = null;
+
+const notify = () => listeners.forEach(listener => listener());
+
+const labelOf = (label: unknown, fallback: string): string => {
+    if (typeof label === 'string') return label;
+    if (label && typeof label === 'object') {
+        const value = label as Record<string, unknown>;
+        return String(value['zh-CN'] ?? value.en ?? fallback);
+    }
+    return fallback;
+};
+
+const register = (kind: LiteModRegistration['kind'], modId: string) => (def: Record<string, unknown>) => {
+    const id = String(def.id ?? '');
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`${kind}.register: invalid id`);
+    if (typeof def.mount !== 'function') throw new Error(`${kind}.register: mount must be a function`);
+    const mode = `mod:${modId}:${id}`;
+    registrations.set(mode, {
+        kind,
+        modId,
+        id,
+        mode,
+        label: labelOf(def.label, `${modId}:${id}`),
+        def,
+    });
+    notify();
+    return { id: mode, unregister: () => { registrations.delete(mode); notify(); } };
+};
+
+const deny = (name: string) => () => {
+    throw new Error(`${name} 在 Lite 模组沙箱中不可用：只允许注册歌词动画和背景`);
+};
+
+/** 受限 Folium：只暴露 visualizers / backgrounds 两个注册表。 */
+const makeFolium = (modId: string) => {
+    const disposers: Array<() => void> = [];
+    return {
+        modId,
+        host: { folium: { major: 2, minor: 1 }, folia: '1.1.0-lite' },
+        env: { context: 'main' },
+        log: { info: () => {}, warn: () => {}, error: () => {} },
+        registries: {
+            visualizers: { register: register('visualizer', modId) },
+            backgrounds: { register: register('background', modId) },
+        },
+        every: (ms: number, fn: () => void) => {
+            const timer = window.setInterval(fn, ms);
+            const dispose = () => window.clearInterval(timer);
+            disposers.push(dispose);
+            return dispose;
+        },
+        onDispose: (fn: () => void) => { disposers.push(fn); },
+        theme: {
+            resolveFontStack: (theme: { fontFamilyStack?: string[]; fontFamily?: string }) =>
+                theme?.fontFamilyStack?.join(', ') || theme?.fontFamily || 'sans-serif',
+            resolveFontWeight: (theme: { fontWeight?: number }, fallback: number) => theme?.fontWeight ?? fallback,
+        },
+        playback: new Proxy({}, { get: deny('folium.playback') }),
+        ui: new Proxy({}, { get: deny('folium.ui') }),
+        net: new Proxy({}, { get: deny('folium.net') }),
+        storage: new Proxy({}, { get: deny('folium.storage') }),
+        secrets: new Proxy({}, { get: deny('folium.secrets') }),
+        account: new Proxy({}, { get: deny('folium.account') }),
+        omni: new Proxy({}, { get: deny('folium.omni') }),
+        rpc: new Proxy({}, { get: deny('folium.rpc') }),
+        events: new Proxy({}, { get: deny('folium.events') }),
+        lyrics: new Proxy({}, { get: deny('folium.lyrics') }),
+        visualizer: new Proxy({}, { get: deny('folium.visualizer') }),
+    };
+};
+
+export async function loadLiteMods(force = false): Promise<void> {
+    if (loading) return loading;
+    if (loaded && !force) return;
+    loading = (async () => {
+        const mods = listMods().filter((mod: InstalledMod) => !mod.hasMain && mod.client);
+        for (const mod of mods) {
+            try {
+                const url = new URL(`/mods/${encodeURIComponent(mod.dir)}/${mod.client!.replace(/^\/+/, '')}`, window.location.origin).href;
+                const module = await import(/* @vite-ignore */ url) as {
+                    default?: (folium: unknown) => void | (() => void);
+                };
+                if (typeof module.default === 'function') {
+                    module.default(makeFolium(mod.id));
+                }
+            } catch (error) {
+                console.warn(`[LiteMod] ${mod.id} load failed`, error);
+            }
+        }
+        loaded = true;
+    })();
+    try {
+        await loading;
+    } finally {
+        loading = null;
+    }
+}
+
+export const getLiteModRegistrations = (): LiteModRegistration[] => Array.from(registrations.values());
+
+export const subscribeLiteMods = (listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+};

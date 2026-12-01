@@ -33,6 +33,21 @@ class MainActivity : AppCompatActivity() {
     private var pendingCappellaCallback: String? = null
     private var pendingVideoCallback: String? = null
     private var pendingFontCallback: String? = null
+    private var pendingModCallback: String? = null
+    private val modPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val callbackId = pendingModCallback
+        pendingModCallback = null
+        if (callbackId == null) return@registerForActivityResult
+        val json = if (uri == null) {
+            JSONObject().put("ok", false).put("error", "未选择 zip").toString()
+        } else {
+            ModStore.importZip(this, uri).toString()
+        }
+        evaluateJs(
+            "window.__foliaModPicked && window.__foliaModPicked(" +
+                "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json)})",
+        )
+    }
     private val themeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val json = intent?.getStringExtra(ThemePush.EXTRA_JSON) ?: return
@@ -108,6 +123,10 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler(
                 "/font/",
                 WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)),
+            )
+            .addPathHandler(
+                "/mods/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, ModStore.root(this)),
             )
             .build()
     }
@@ -239,6 +258,20 @@ class MainActivity : AppCompatActivity() {
                 evaluateJs(
                     "window.__foliaFontPicked && window.__foliaFontPicked(" +
                         "${JSONObject.quote(callbackId)}, ${JSONObject.quote(JSONObject().put("ok", false).put("error", "无法打开字体选择器").toString())})",
+                )
+            }
+        }
+    }
+
+    fun pickModZip(callbackId: String) {
+        if (pendingModCallback != null) return
+        pendingModCallback = callbackId
+        runOnUiThread {
+            runCatching { modPicker.launch("application/zip") }.onFailure {
+                pendingModCallback = null
+                evaluateJs(
+                    "window.__foliaModPicked && window.__foliaModPicked(" +
+                        "${JSONObject.quote(callbackId)}, ${JSONObject.quote(JSONObject().put("ok", false).put("error", "无法打开 zip 选择器").toString())})",
                 )
             }
         }

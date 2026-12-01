@@ -80,6 +80,10 @@ class LockScreenActivity : AppCompatActivity() {
                 "/font/",
                 WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)),
             )
+            .addPathHandler(
+                "/mods/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, ModStore.root(this)),
+            )
             .build()
     }
 

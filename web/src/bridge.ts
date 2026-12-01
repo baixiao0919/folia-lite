@@ -132,6 +132,9 @@ type NativeBridge = {
     clearMatch?: () => void;
     modMarketCatalog?: () => string;
     modMarketReadme?: (url: string) => string;
+    listMods?: () => string;
+    pickModZip?: (callbackId: string) => void;
+    removeMod?: (id: string) => void;
     openUrl?: (url: string) => void;
     exitApp?: () => void;
 };
@@ -813,6 +816,67 @@ export function fetchModMarketReadme(url: string): ModMarketAnswer {
     } catch (_) {
         return { ok: false, body: '', error: 'bridge-error' };
     }
+}
+
+export type InstalledMod = {
+    dir: string;
+    id: string;
+    name: string;
+    version: string;
+    author?: string;
+    description?: string;
+    client?: string;
+    main?: string;
+    hasMain?: boolean;
+};
+
+export function listMods(): InstalledMod[] {
+    try {
+        const raw = bridge?.listMods?.() ?? '[]';
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed as InstalledMod[] : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+export function removeMod(id: string) {
+    try {
+        bridge?.removeMod?.(id);
+    } catch (_) {
+        // ignore
+    }
+}
+
+let modPickCallback: ((result: { ok: boolean; id?: string; error?: string }) => void) | null = null;
+let modPickId = '';
+let modPickHook = false;
+
+export function pickModZip(): Promise<{ ok: boolean; id?: string; error?: string }> {
+    return new Promise((resolve, reject) => {
+        if (!bridge?.pickModZip) {
+            reject(new Error('当前环境不支持导入模组'));
+            return;
+        }
+        if (!modPickHook) {
+            modPickHook = true;
+            (window as unknown as {
+                __foliaModPicked?: (id: string, raw: string) => void;
+            }).__foliaModPicked = (id, raw) => {
+                if (id !== modPickId || !modPickCallback) return;
+                const callback = modPickCallback;
+                modPickCallback = null;
+                try {
+                    callback(JSON.parse(raw));
+                } catch {
+                    callback({ ok: false, error: '模组返回格式错误' });
+                }
+            };
+        }
+        modPickId = `lite-mod-${Date.now()}`;
+        modPickCallback = result => result.ok ? resolve(result) : reject(new Error(result.error || '导入失败'));
+        bridge.pickModZip(modPickId);
+    });
 }
 
 export function clearLogs() {

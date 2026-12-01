@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Boxes, RefreshCw } from 'lucide-react';
-import { fetchModMarketCatalog } from '../bridge';
+import { fetchModMarketCatalog, listMods, pickModZip, removeMod, type InstalledMod } from '../bridge';
+import { getLiteModRegistrations, loadLiteMods } from '../app/liteMods';
 
 type MarketMod = {
     id: string;
@@ -42,6 +43,9 @@ export default function LiteModsTab() {
     const [mods, setMods] = useState<MarketMod[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [installed, setInstalled] = useState<InstalledMod[]>([]);
+    const [registrations, setRegistrations] = useState(getLiteModRegistrations());
+    const [importing, setImporting] = useState(false);
 
     const load = () => {
         setLoading(true);
@@ -63,7 +67,13 @@ export default function LiteModsTab() {
         }, 0);
     };
 
-    useEffect(load, []);
+    const refreshInstalled = async () => {
+        setInstalled(listMods());
+        await loadLiteMods(true);
+        setRegistrations(getLiteModRegistrations());
+    };
+
+    useEffect(() => { void refreshInstalled(); load(); }, []);
     const visible = useMemo(() => mods.filter(isWanted), [mods]);
 
     return (
@@ -83,6 +93,43 @@ export default function LiteModsTab() {
                 >
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                 </button>
+            </div>
+            <div className="mb-3 rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-medium text-[color:var(--st-t1)]">已安装（仅背景/歌词动画）</div>
+                    <button
+                        type="button"
+                        disabled={importing}
+                        onClick={async () => {
+                            setImporting(true);
+                            try {
+                                await pickModZip();
+                                await refreshInstalled();
+                            } catch (reason) {
+                                setError(reason instanceof Error ? reason.message : '导入失败');
+                            } finally {
+                                setImporting(false);
+                            }
+                        }}
+                        className="rounded-lg bg-[var(--st-accent)] px-2.5 py-1 text-[10px] text-[color:var(--st-on-accent)] disabled:opacity-50"
+                    >
+                        {importing ? '导入中…' : '导入 zip'}
+                    </button>
+                </div>
+                <div className="mt-2 space-y-1">
+                    {installed.filter(mod => !mod.hasMain).length === 0 && (
+                        <div className="text-[10px] text-[color:var(--st-t2)]">尚未安装兼容模组</div>
+                    )}
+                    {installed.filter(mod => !mod.hasMain).map(mod => (
+                        <div key={mod.id} className="flex items-center justify-between gap-2 text-[10px] text-[color:var(--st-t2)]">
+                            <span className="truncate">{mod.name} · v{mod.version}</span>
+                            <button type="button" onClick={() => { removeMod(mod.id); void refreshInstalled(); }} className="shrink-0 text-red-300">移除</button>
+                        </div>
+                    ))}
+                </div>
+                <div className="mt-2 border-t border-[var(--st-line)] pt-2 text-[10px] text-[color:var(--st-t2)]">
+                    沙箱注册：{registrations.length} 个（歌词动画 {registrations.filter(item => item.kind === 'visualizer').length} / 背景 {registrations.filter(item => item.kind === 'background').length}）
+                </div>
             </div>
             {error && <div className="mb-2 rounded-lg bg-red-500/15 px-3 py-2 text-[11px] text-red-300">{error}</div>}
             {!loading && !error && visible.length === 0 && (
