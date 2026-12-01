@@ -1,5 +1,10 @@
 package com.folialite
 
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -25,6 +30,12 @@ class LockScreenActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private var downX = 0f
     private var downY = 0f
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_USER_PRESENT) finish()
+        }
+    }
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -42,6 +53,9 @@ class LockScreenActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+        maybeFinishIfUnlocked()
+        if (isFinishing) return
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(false)
@@ -140,10 +154,16 @@ class LockScreenActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        maybeFinishIfUnlocked()
+        if (isFinishing) return
         if (::web.isInitialized) {
             web.onResume()
             web.resumeTimers()
         }
+    }
+
+    private fun maybeFinishIfUnlocked() {
+        if (!keyguard.isKeyguardLocked) finish()
     }
 
     override fun onPause() {
@@ -157,6 +177,7 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(unlockReceiver) }
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
