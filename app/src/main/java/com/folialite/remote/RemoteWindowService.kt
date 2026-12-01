@@ -1,4 +1,4 @@
-﻿package com.folialite.remote
+package com.folialite.remote
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -473,6 +473,13 @@ class RemoteWindowService : Service() {
 
         fun refreshVisibility() {
             instance?.appFilterListener?.invoke()
+        }
+
+        /** 全局帧率上限变化时，把新值推给妙控窗页面。 */
+        fun evaluateJs(script: String) {
+            instance?.handler?.post {
+                runCatching { instance?.webView?.evaluateJavascript(script, null) }
+            }
         }
 
         fun refreshStyle(context: Context) {

@@ -80,6 +80,8 @@ type NativeBridge = {
     lyric?: () => string;
     control?: (action: string, position: number) => void;
     setPref?: (key: string, value: string) => void;
+    /** 全局帧率上限：主界面把值广播给悬浮窗/妙控窗/锁屏的 WebView。 */
+    setFrameRate?: (frameRate: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
     setSystemBarsVisible?: (visible: boolean) => void;
     setLockScreenVisualizer?: (enabled: boolean) => void;
@@ -261,6 +263,14 @@ export function control(action: string, positionMs = -1) {
 
 export function setPref(key: string, value: string | number | boolean) {
     if (bridge?.setPref) bridge.setPref(key, String(value));
+}
+
+export function setFrameRate(frameRate: string) {
+    try {
+        bridge?.setFrameRate?.(frameRate);
+    } catch (_) {
+        // ignore
+    }
 }
 
 export function setKeepScreenOn(enabled: boolean) {

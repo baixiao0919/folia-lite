@@ -87,6 +87,7 @@ class LockScreenActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         com.folialite.lyrics.LyricRepo.start(this)
         super.onCreate(savedInstanceState)
+        instance = this
         applyForceLandscape()
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
         maybeFinishIfUnlocked()
@@ -255,6 +256,21 @@ class LockScreenActivity : AppCompatActivity() {
         runCatching { unregisterReceiver(themeReceiver) }
         runCatching { unregisterReceiver(assetReceiver) }
         if (::web.isInitialized) web.destroy()
+        if (instance === this) instance = null
         super.onDestroy()
+    }
+
+    companion object {
+        @Volatile private var instance: LockScreenActivity? = null
+
+        /** 全局帧率上限变化时，把新值推给锁屏页面。 */
+        fun evaluateJs(script: String) {
+            val target = instance ?: return
+            target.runOnUiThread {
+                runCatching {
+                    if (target::web.isInitialized) target.web.evaluateJavascript(script, null)
+                }
+            }
+        }
     }
 }

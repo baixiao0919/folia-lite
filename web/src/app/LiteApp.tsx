@@ -4,7 +4,7 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, exitLockScreen, ignoreUpdate, reloadOverlay } from '../bridge';
+import { control, checkForUpdate, exitLockScreen, ignoreUpdate, reloadOverlay, setFrameRate } from '../bridge';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
@@ -102,7 +102,12 @@ export default function LiteApp() {
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const randomModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
     const setVisualizerMode = useVisualizerSettingsStore(state => state.handleSetVisualizerMode);
+    // 帧率上限对每个 WebView 都生效：主界面改完广播给悬浮窗/妙控窗/锁屏。
+    useEffect(() => {
+        setFrameRate(String(frameRate));
+    }, [frameRate]);
     useLiteRandomVisualizerMode({
         currentSong: model.song,
         enabled: randomEnabled,

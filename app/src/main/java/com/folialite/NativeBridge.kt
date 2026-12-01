@@ -149,6 +149,15 @@ class NativeBridge(private val activity: MainActivity) {
         if (Prefs.overlayEnabled) OverlayService.reload(activity)
     }
 
+    /** 全局帧率上限：把新值广播给其它 WebView（悬浮窗、妙控窗、锁屏）。 */
+    @JavascriptInterface
+    fun setFrameRate(frameRate: String) {
+        val script = "window.__foliaFrameRateChanged&&window.__foliaFrameRateChanged(${JSONObject.quote(frameRate)})"
+        runCatching { OverlayService.evaluateJs(script) }
+        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(script) }
+        runCatching { LockScreenActivity.evaluateJs(script) }
+    }
+
     @JavascriptInterface
     fun aiSettings(): String = AiClient.settingsJson()
 
