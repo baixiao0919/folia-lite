@@ -526,14 +526,14 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     const backgroundActions = buildBackgroundActions(isLoadingMonetBackground);
     const backgroundEntry = getVisualizerBackgroundRegistryEntry(resolvedBackgroundMode);
-    const backgroundQuickControls = backgroundEntry.renderQuickControls?.({
+    const backgroundQuickControls = modBackgroundRegistration ? null : backgroundEntry.renderQuickControls?.({
         config: backgroundConfig,
         actions: backgroundActions,
         t: translate,
         isDaylight: false,
         theme,
     });
-    const styleQuickControls = styleEntry.renderQuickControls?.({
+    const styleQuickControls = modStyleRegistration ? null : styleEntry.renderQuickControls?.({
         t: translate,
         isDaylight: false,
         theme,
@@ -542,7 +542,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         settings: settingsWithAvatarApply,
     });
 
-    const styleParamsProps: VisualizerSettingsPanelProps | null = {
+    const styleParamsProps: VisualizerSettingsPanelProps | null = modStyleRegistration ? null : {
         t: translate,
         isDaylight: false,
         theme,
