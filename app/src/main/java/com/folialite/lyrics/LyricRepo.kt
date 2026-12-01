@@ -125,15 +125,18 @@ object LyricRepo {
         val ctx = appContext ?: return
         manual = false
         matching = true
-        status = "匹配中…"
+        val aiEligible = aiLyricEligible(track)
+        // AI 平台在通知到达时就显示 AI 状态，不能先显示普通匹配再等 AI。
+        status = if (aiEligible) "AI 正在为你挑选歌词…" else "匹配中…"
         doc = null
         revision++
         notifyListeners()
         pool.execute {
             // 1. 本地缓存：逐字的直接用；逐行的先留着，继续找有没有逐字的在线歌词。
+            // AI 平台不能在这里直接“匹配成功”，否则会先闪成功再等 AI。
             var fallback: LyricDoc? = null
             readCache(ctx, track)?.let { cached ->
-                if (cached.wordLevel) {
+                if (cached.wordLevel && !aiEligible) {
                     setDoc(ctx, cached, track.key, false)
                     return@execute
                 }
@@ -144,9 +147,7 @@ object LyricRepo {
             val results = ArrayList(searchAll(query, track.durationMs))
 
             // AI 歌词匹配：只对用户勾选的视频/媒体平台生效，先让 AI 清洗标题再让 AI 从候选里挑。
-            if (aiLyricEligible(track)) {
-                status = "AI 正在为你挑选歌词…"
-                notifyListeners()
+            if (aiEligible) {
                 val cleaned = aiExtractTrack(track)
                 if (cleaned.notSong) {
                     status = "这个不是歌曲，无法匹配"
