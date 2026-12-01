@@ -12,6 +12,7 @@ import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
 import { useVideoLayerSettingsStore } from '@/stores/useVideoLayerSettingsStore';
 import { useLiteModel } from './useLiteModel';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
+import { useLiteUiScale } from './useLiteUiScale';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
@@ -88,6 +89,7 @@ export default function LiteApp() {
     // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
     useLiteAssets();
     useLiteVideoBackground();
+    useLiteUiScale(model.state.uiScale);
 
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const randomModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);

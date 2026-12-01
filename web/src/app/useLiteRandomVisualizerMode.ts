@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { SongResult, VisualizerMode } from '@/types';
 import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import { pickRandomVisualizerMode } from '@/utils/randomVisualizerModes';
+import { chooseRandomVisualizerMode } from '../bridge';
 
 function hashToUnit(value: string): number {
     let hash = 2166136261;
@@ -37,9 +38,12 @@ export function useLiteRandomVisualizerMode({
             return;
         }
         const songKey = String(getPlaybackSongKey(currentSong));
-        if (lastSongRef.current === songKey) return;
-        lastSongRef.current = songKey;
-        const nextMode = pickRandomVisualizerMode(modes, visualizerMode, () => hashToUnit(songKey));
+        const signature = `${songKey}|${modes.join(',')}`;
+        if (lastSongRef.current === signature) return;
+        lastSongRef.current = signature;
+        // 由 Kotlin 统一决定并缓存；播放页、悬浮窗、锁屏会拿到同一个结果。
+        const nextMode = chooseRandomVisualizerMode(songKey, modes, visualizerMode)
+            ?? pickRandomVisualizerMode(modes, visualizerMode, () => hashToUnit(songKey));
         if (nextMode !== visualizerMode) {
             setVisualizerMode(nextMode, { notify: false, preserveRandom: true });
         }

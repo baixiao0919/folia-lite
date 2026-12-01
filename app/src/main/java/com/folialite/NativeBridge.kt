@@ -59,6 +59,11 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setUiScale(scale: Float) {
+        Prefs.uiScale = scale
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {
@@ -138,6 +143,10 @@ class NativeBridge(private val activity: MainActivity) {
     fun clearVideoAsset() {
         VideoStore.clear(activity)
     }
+
+    @JavascriptInterface
+    fun chooseRandomVisualizerMode(songKey: String, modesJson: String, current: String): String =
+        RandomVisualizerStore.choose(songKey, modesJson, current)
 
     @JavascriptInterface
     fun clearLyricCache() {

@@ -101,4 +101,21 @@ object Prefs {
     var lockScreenVisualizer: Boolean
         get() = sp.getBoolean("lock_screen_visualizer", false)
         set(value) = sp.edit().putBoolean("lock_screen_visualizer", value).apply()
+
+    var randomVisualizerSong: String?
+        get() = sp.getString("random_visualizer_song", null)
+        set(value) = sp.edit().putString("random_visualizer_song", value).apply()
+
+    var randomVisualizerMode: String?
+        get() = sp.getString("random_visualizer_mode", null)
+        set(value) = sp.edit().putString("random_visualizer_mode", value).apply()
+
+    var randomVisualizerSignature: String?
+        get() = sp.getString("random_visualizer_signature", null)
+        set(value) = sp.edit().putString("random_visualizer_signature", value).apply()
+
+    /** UI 缩放；0 表示按屏幕尺寸自动。 */
+    var uiScale: Float
+        get() = sp.getFloat("ui_scale", 0f)
+        set(value) = sp.edit().putFloat("ui_scale", value.coerceIn(1f, 2.5f)).apply()
 }

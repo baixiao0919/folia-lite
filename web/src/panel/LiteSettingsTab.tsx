@@ -38,7 +38,8 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible, setUiScale } from '../bridge';
+import { resolveLiteUiScale } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
@@ -89,6 +90,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
     const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
     const [lockScreenVisualizer, setLockScreenVisualizerState] = useState(Boolean(model.state.lockScreenVisualizer));
+    const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
+    const effectiveUiScale = resolveLiteUiScale(uiScaleState);
     const knownApps = model.state.knownMusicApps ?? [];
     const [fixedWake, setFixedWake] = useState(Boolean(model.state.fixedWakeEnabled));
     const [fixedPackage, setFixedPackage] = useState(
@@ -121,6 +124,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setLockScreenVisualizerState(Boolean(model.state.lockScreenVisualizer));
     }, [model.state.lockScreenVisualizer]);
+    useEffect(() => {
+        setUiScaleState(Number(model.state.uiScale ?? 0));
+    }, [model.state.uiScale]);
     useEffect(() => {
         setFixedWake(Boolean(model.state.fixedWakeEnabled));
     }, [model.state.fixedWakeEnabled]);
@@ -456,6 +462,33 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                             setSystemBarsVisible(value);
                         }}
                     />
+                </PanelRow>
+                <PanelRow label="界面缩放" hint={uiScaleState > 0 ? `手动 ${Math.round(effectiveUiScale * 100)}%` : `自动 ${Math.round(effectiveUiScale * 100)}%（按屏幕尺寸）`}>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setUiScaleState(0);
+                                setUiScale(0);
+                            }}
+                            className="rounded-lg px-2 py-1 text-[10px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill)]"
+                        >
+                            自动
+                        </button>
+                        <div className="w-[130px]">
+                            <Slider
+                                value={effectiveUiScale}
+                                min={1}
+                                max={2.5}
+                                step={0.05}
+                                onChange={value => {
+                                    setUiScaleState(value);
+                                    setUiScale(value);
+                                }}
+                                format={value => `${Math.round(value * 100)}%`}
+                            />
+                        </div>
+                    </div>
                 </PanelRow>
                 <PanelRow
                     label="睡眠定时"

@@ -33,6 +33,7 @@ object StateJson {
             put("keepScreenOn", Prefs.keepScreenOn)
             put("systemBarsAlwaysVisible", Prefs.alwaysShowSystemBars)
             put("lockScreenVisualizer", Prefs.lockScreenVisualizer)
+            put("uiScale", Prefs.uiScale)
             put("knownMusicApps", Prefs.knownMusicApps())
             put("lastMusicPackage", Prefs.lastMusicPackage ?: "")
             put("fixedWakeEnabled", Prefs.fixedWakeEnabled)

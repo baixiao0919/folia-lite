@@ -19,6 +19,7 @@ export type StateData = {
     keepScreenOn: boolean;
     systemBarsAlwaysVisible?: boolean;
     lockScreenVisualizer?: boolean;
+    uiScale?: number;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -63,8 +64,10 @@ type NativeBridge = {
     setKeepScreenOn?: (enabled: boolean) => void;
     setSystemBarsVisible?: (visible: boolean) => void;
     setLockScreenVisualizer?: (enabled: boolean) => void;
+    setUiScale?: (scale: number) => void;
     exitLockScreen?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
+    chooseRandomVisualizerMode?: (songKey: string, modesJson: string, current: string) => string;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
@@ -131,6 +134,7 @@ const demoState: StateData = {
     keepScreenOn: false,
     systemBarsAlwaysVisible: false,
     lockScreenVisualizer: false,
+    uiScale: 0,
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -214,6 +218,14 @@ export function setLockScreenVisualizer(enabled: boolean) {
     }
 }
 
+export function setUiScale(scale: number) {
+    try {
+        bridge?.setUiScale?.(scale);
+    } catch (_) {
+        // ignore
+    }
+}
+
 export function exitLockScreen() {
     try {
         bridge?.exitLockScreen?.();
@@ -227,6 +239,19 @@ export function setLockScreenChromeVisible(visible: boolean) {
         bridge?.setLockScreenChromeVisible?.(visible);
     } catch (_) {
         // ignore
+    }
+}
+
+export function chooseRandomVisualizerMode(
+    songKey: string,
+    modes: readonly string[],
+    current: string,
+): string | null {
+    try {
+        const picked = bridge?.chooseRandomVisualizerMode?.(songKey, JSON.stringify(modes), current);
+        return picked && modes.includes(picked) ? picked : null;
+    } catch (_) {
+        return null;
     }
 }
 
