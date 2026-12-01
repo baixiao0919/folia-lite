@@ -48,6 +48,14 @@ class RemoteWindowService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handler.post {
+            applyScale()
+            clampWindow()
+        }
+    }
+
     override fun onDestroy() {
         webView?.let { view ->
             runCatching { windowManager.removeView(view) }
@@ -128,6 +136,20 @@ class RemoteWindowService : Service() {
         val height = (width * (176f / 594f)).toInt().coerceAtLeast((48 * density).toInt())
         params.width = width
         params.height = height
+        clampWindow()
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun clampWindow() {
+        val view = webView ?: return
+        val params = params ?: return
+        if (params.width <= 0 || params.height <= 0) return
+        val metrics = resources.displayMetrics
+        val maxX = ((metrics.widthPixels - params.width) / 2).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - params.height).coerceAtLeast(0)
+        params.x = params.x.coerceIn(-maxX, maxX)
+        // gravity=bottom: y is the gap from the bottom edge.
+        params.y = params.y.coerceIn(0, maxY)
         runCatching { windowManager.updateViewLayout(view, params) }
     }
 
@@ -158,8 +180,11 @@ class RemoteWindowService : Service() {
                     val dy = event.rawY - downRawY
                     if (!dragging && kotlin.math.hypot(dx, dy) > threshold) dragging = true
                     if (dragging) {
-                        params.x = startX + dx.toInt()
-                        params.y = startY - dy.toInt()
+                        val metrics = resources.displayMetrics
+                        val maxX = ((metrics.widthPixels - params.width) / 2).coerceAtLeast(0)
+                        val maxY = (metrics.heightPixels - params.height).coerceAtLeast(0)
+                        params.x = (startX + dx.toInt()).coerceIn(-maxX, maxX)
+                        params.y = (startY - dy.toInt()).coerceIn(0, maxY)
                         runCatching { windowManager.updateViewLayout(view, params) }
                     }
                 }
