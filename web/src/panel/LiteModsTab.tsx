@@ -15,12 +15,26 @@ type MarketMod = {
     readmeUrl?: string | null;
 };
 
-const WANTED = ['visualizer', 'background', 'wallpaper', 'lyric', 'animation', '歌词', '背景', '动画', '壁纸'];
+const WANTED = new Set([
+    'visualizer',
+    'visualizer-mode',
+    'lyrics-animation',
+    'lyric-animation',
+    'background',
+    'backgrounds',
+    'wallpaper',
+    '歌词动画',
+    '背景',
+    '壁纸',
+    '动画',
+]);
 
 const isWanted = (mod: MarketMod) => {
+    // Node 入口模组一律不显示。
     if (mod.hasMain) return false;
-    const words = [mod.category ?? '', ...(mod.tags ?? [])].join(' ').toLowerCase();
-    return WANTED.some(word => words.includes(word.toLowerCase()));
+    const tags = (mod.tags ?? []).map(tag => tag.trim().toLowerCase());
+    const category = (mod.category ?? '').trim().toLowerCase();
+    return tags.some(tag => WANTED.has(tag)) || WANTED.has(category);
 };
 
 /** 市场列表只显示不带 Node 入口、且注册歌词动画/背景类的模组。 */
