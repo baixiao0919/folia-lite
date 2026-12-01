@@ -434,18 +434,35 @@ object LyricRepo {
     ) {
         // 手动匹配是用户明确选的，不让自动结果覆盖。
         if (!manualMatch && manual) return
-        doc = result
+        val clean = decodeDoc(result)
+        doc = clean
         manual = manualMatch
         matching = false
         status = buildString {
-            append(result.source)
-            if (result.wordLevel) append(" · 逐字")
+            append(clean.source)
+            if (clean.wordLevel) append(" · 逐字")
         }
         revision++
         val currentTrack = MediaRepo.current?.takeIf { it.key == trackKey }
-        if (currentTrack != null) writeCache(ctx, currentTrack, result)
+        if (currentTrack != null) writeCache(ctx, currentTrack, clean)
         notifyListeners()
     }
+
+    /** 统一还原 XML/HTML 实体，避免 &apos; 之类原样进入歌词。 */
+    private fun decodeDoc(doc: LyricDoc): LyricDoc = doc.copy(
+        title = LyricParser.decodeEntities(doc.title),
+        artist = LyricParser.decodeEntities(doc.artist),
+        lines = doc.lines.map { line ->
+            line.copy(
+                text = LyricParser.decodeEntities(line.text),
+                translation = line.translation?.let(LyricParser::decodeEntities),
+                romanization = line.romanization?.let(LyricParser::decodeEntities),
+                words = line.words.map { word ->
+                    word.copy(text = LyricParser.decodeEntities(word.text))
+                },
+            )
+        },
+    )
 
     // ---------- 手动匹配 ----------
 
@@ -620,7 +637,7 @@ object LyricRepo {
     private fun writeCache(ctx: Context, track: Track, result: LyricDoc) {
         runCatching {
             val json = JSONObject().apply {
-                put("version", 2)
+                put("version", 3)
                 put("trackTitle", track.title)
                 put("trackArtist", track.artist)
                 put("trackAlbum", track.album)
@@ -641,7 +658,7 @@ object LyricRepo {
         if (!file.exists()) return null
         val json = JSONObject(file.readText())
         // 旧版缓存没有歌曲身份；宁可删掉重拉，也不能把上一首/错匹配的歌词再放出来。
-        if (json.optInt("version") != 2 || !cacheMatchesTrack(json, track)) {
+        if (json.optInt("version") != 3 || !cacheMatchesTrack(json, track)) {
             file.delete()
             return null
         }
@@ -654,7 +671,7 @@ object LyricRepo {
             json.optString("title"),
             json.optString("artist"),
             linesFromJson(json.optJSONArray("lines")),
-        )
+        ).let(::decodeDoc)
     }.getOrNull()
 
     /** 缓存上限 2 GB；超过后按 hits 从小到大删，hits 相同先删最旧的。 */

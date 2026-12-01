@@ -29,7 +29,7 @@ object LyricParser {
                 contentStart = matcher.end()
             }
             if (stamps.isEmpty()) continue
-            val content = line.substring(contentStart).trim()
+            val content = decodeEntities(line.substring(contentStart).trim())
             if (content.isEmpty()) continue
             val words = parseWords(content)
             val plain = if (words.isEmpty()) stripWordTags(content) else words.joinToString("") { it.text }
@@ -134,9 +134,10 @@ object LyricParser {
                 if (textStart > textEnd) continue
                 val text = body.substring(textStart, textEnd)
                 if (text.isEmpty()) continue
+                val decoded = decodeEntities(text)
                 val start = if (relative) lineStart + offset else offset
-                words.add(LyricWord(text, start, start + maxOf(duration, 60)))
-                fullText += text
+                words.add(LyricWord(decoded, start, start + maxOf(duration, 60)))
+                fullText += decoded
             }
             if (words.isEmpty() || fullText.isBlank()) continue
             val end = lineStart + maxOf(lineDuration, words.last().endMs - lineStart, 500)
@@ -164,7 +165,7 @@ object LyricParser {
             if (!matcher.find()) continue
             val time = toMs(matcher.group(1), matcher.group(2), matcher.group(3))
             val text = line.substring(matcher.end()).trim()
-            if (text.isNotEmpty()) into[time] = text
+            if (text.isNotEmpty()) into[time] = decodeEntities(text)
         }
     }
 
@@ -194,31 +195,76 @@ object LyricParser {
         val lines = ArrayList<LyricLine>()
         val pPattern = Regex("<p\\b([^>]*)>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
         val spanPattern = Regex("<span\\b([^>]*)>(.*?)</span>", RegexOption.DOT_MATCHES_ALL)
+        val translationPattern = Regex(
+            "<span\\b[^>]*(?:ttm:)?role\\s*=\\s*[\"']x-translation[\"'][^>]*>(.*?)</span>",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        val romanPattern = Regex(
+            "<span\\b[^>]*(?:ttm:)?role\\s*=\\s*[\"']x-romanization[\"'][^>]*>(.*?)</span>",
+            RegexOption.DOT_MATCHES_ALL,
+        )
         for (match in pPattern.findAll(raw)) {
             val attrs = match.groupValues[1]
             val begin = attr(attrs, "begin")?.let(::ttmlTime) ?: continue
             val end = attr(attrs, "end")?.let(::ttmlTime) ?: (begin + 3000)
-            val body = match.groupValues[2]
+            val fullBody = match.groupValues[2]
+            // TTML 把翻译/音译放在同级 span 里；它们不是歌词正文，不能拼进主歌词。
+            val translation = translationPattern.find(fullBody)?.groupValues?.get(1)?.let(::clean)
+                ?.takeIf { it.isNotBlank() }
+            val romanization = romanPattern.find(fullBody)?.groupValues?.get(1)?.let(::clean)
+                ?.takeIf { it.isNotBlank() }
+            val body = fullBody
+                .replace(translationPattern, "")
+                .replace(romanPattern, "")
             val words = ArrayList<LyricWord>()
             for (span in spanPattern.findAll(body)) {
-                val spanBegin = attr(span.groupValues[1], "begin")?.let(::ttmlTime) ?: begin
-                val spanEnd = attr(span.groupValues[1], "end")?.let(::ttmlTime) ?: (spanBegin + 200)
-                val text = clean(span.groupValues[2])
+                val spanAttrs = span.groupValues[1]
+                if (spanAttrs.contains("x-translation") || spanAttrs.contains("x-romanization")) continue
+                val spanBegin = attr(spanAttrs, "begin")?.let(::ttmlTime) ?: begin
+                val spanEnd = attr(spanAttrs, "end")?.let(::ttmlTime) ?: (spanBegin + 200)
+                val text = clean(span.groupValues[2], trim = false)
                 if (text.isNotEmpty()) words.add(LyricWord(text, spanBegin, spanEnd))
             }
-            val text = if (words.isEmpty()) clean(body) else words.joinToString("") { it.text }
+            val text = clean(body).ifBlank { words.joinToString("") { it.text }.trim() }
             if (text.isBlank()) continue
-            lines.add(LyricLine(text, begin, maxOf(end, begin + 200), words = words))
+            lines.add(
+                LyricLine(
+                    text = text,
+                    startMs = begin,
+                    endMs = maxOf(end, begin + 200),
+                    translation = translation,
+                    romanization = romanization,
+                    words = words,
+                ),
+            )
         }
         return normalize(lines)
     }
 
-    private fun clean(text: String) = text
-        .replace(Regex("<[^>]+>"), "")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .trim()
+    /** TTML/XML 的 &apos;、&#39; 等实体必须还原，否则歌词里会原样出现。 */
+    fun decodeEntities(text: String): String {
+        var out = text
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'", ignoreCase = true)
+            .replace("&nbsp;", " ")
+        out = Regex("&#(\\d+);").replace(out) { match ->
+            match.groupValues[1].toIntOrNull()?.let { code -> String(Character.toChars(code)) } ?: match.value
+        }
+        out = Regex("&#x([0-9a-fA-F]+);").replace(out) { match ->
+            match.groupValues[1].toIntOrNull(16)?.let { code -> String(Character.toChars(code)) } ?: match.value
+        }
+        return out
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    }
+
+    private fun clean(text: String, trim: Boolean = true): String {
+        val cleaned = decodeEntities(text.replace(Regex("<[^>]+>"), ""))
+        return if (trim) cleaned.trim() else cleaned
+    }
 
     private fun attr(attrs: String, name: String): String? =
         Regex("$name\\s*=\\s*\"([^\"]*)\"").find(attrs)?.groupValues?.get(1)
