@@ -109,6 +109,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         }
     });
     const [remoteLocked, setRemoteLockedState] = useState(Boolean(model.state.remoteWindowLocked));
+    const [remoteNextLine, setRemoteNextLineState] = useState(model.state.remoteNextLineMode || 'next');
     const applyRemoteOptions = (patch: Partial<{        opacity: number;
         color: string;
         scale: number;
@@ -117,6 +118,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         textShade: boolean;
         pairs: number;
         rows: string[];
+        nextLine: string;
     }> = {}) => {
         const next = {
             opacity: remoteOpacity,
@@ -127,6 +129,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             textShade: remoteTextShade,
             pairs: remotePairs,
             rows: remoteRows,
+            nextLine: remoteNextLine,
             ...patch,
         };
         setRemoteOpacityState(next.opacity);
@@ -137,6 +140,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setRemoteTextShadeState(next.textShade);
         setRemotePairsState(next.pairs);
         setRemoteRowsState(next.rows);
+        setRemoteNextLineState(next.nextLine);
         setRemoteWindowOptions(next);
     };
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
@@ -199,6 +203,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setRemoteTextShadeState(Boolean(model.state.remoteTextShade));
         setRemotePairsState(model.state.remoteLyricPairs === 1 ? 1 : 2);
         setRemoteLockedState(Boolean(model.state.remoteWindowLocked));
+        setRemoteNextLineState(model.state.remoteNextLineMode || 'next');
         try {
             const parsed = JSON.parse(model.state.remoteLyricRows ?? '[]');
             if (Array.isArray(parsed) && parsed.length >= 4) setRemoteRowsState(parsed.slice(0, 4).map(String));
@@ -214,6 +219,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         model.state.remoteTextShade,
         model.state.remoteLyricPairs,
         model.state.remoteWindowLocked,
+        model.state.remoteNextLineMode,
         model.state.remoteLyricRows,
     ]);
     useEffect(() => {
@@ -649,6 +655,28 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                         onClick={() => applyRemoteOptions({ background: item.value })}
                                         className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
                                             remoteBackground === item.value
+                                                ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
+                                                : 'bg-[var(--st-fill2)] text-[color:var(--st-t2)]'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </PanelRow>
+                        <PanelRow label="下一行内容">
+                            <div className="flex flex-wrap gap-1.5">
+                                {[
+                                    { value: 'next', label: '下一句' },
+                                    { value: 'translation', label: '翻译' },
+                                    { value: 'romanization', label: '罗马音' },
+                                ].map(item => (
+                                    <button
+                                        key={item.value}
+                                        type="button"
+                                        onClick={() => applyRemoteOptions({ nextLine: item.value })}
+                                        className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                                            remoteNextLine === item.value
                                                 ? 'bg-[var(--st-accent)] text-[color:var(--st-on-accent)]'
                                                 : 'bg-[var(--st-fill2)] text-[color:var(--st-t2)]'
                                         }`}

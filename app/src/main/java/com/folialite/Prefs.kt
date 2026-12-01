@@ -183,4 +183,8 @@ object Prefs {
         get() = sp.getString("remote_lyric_rows", "[\"original\",\"auto\",\"original\",\"none\"]")
             ?: "[\"original\",\"auto\",\"original\",\"none\"]"
         set(value) = sp.edit().putString("remote_lyric_rows", value).apply()
+
+    var remoteNextLineMode: String
+        get() = sp.getString("remote_next_line_mode", "next") ?: "next"
+        set(value) = sp.edit().putString("remote_next_line_mode", value).apply()
 }

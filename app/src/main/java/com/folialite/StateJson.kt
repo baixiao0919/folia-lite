@@ -52,6 +52,7 @@ object StateJson {
             put("remoteLyricPairs", Prefs.remoteLyricPairs)
             put("remoteWindowLocked", Prefs.remoteWindowLocked)
             put("remoteLyricRows", Prefs.remoteLyricRows)
+            put("remoteNextLineMode", Prefs.remoteNextLineMode)
             put("knownMusicApps", Prefs.knownMusicApps())
             put("lastMusicPackage", Prefs.lastMusicPackage ?: "")
             put("fixedWakeEnabled", Prefs.fixedWakeEnabled)

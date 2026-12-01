@@ -38,6 +38,7 @@ export type StateData = {
     remoteLyricPairs?: number;
     remoteWindowLocked?: boolean;
     remoteLyricRows?: string;
+    remoteNextLineMode?: string;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -185,6 +186,7 @@ const demoState: StateData = {
     remoteLyricPairs: 2,
     remoteWindowLocked: false,
     remoteLyricRows: '["original","auto","original","none"]',
+    remoteNextLineMode: 'next',
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -322,6 +324,7 @@ export function setRemoteWindowOptions(options: {
     textShade: boolean;
     pairs: number;
     rows?: string[];
+    nextLine?: string;
 }) {
     try {
         bridge?.setRemoteWindowOptions?.(JSON.stringify(options));

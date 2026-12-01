@@ -114,6 +114,8 @@ class NativeBridge(private val activity: MainActivity) {
             if (value.has("textShade")) Prefs.remoteTextShade = value.optBoolean("textShade")
             if (value.has("pairs")) Prefs.remoteLyricPairs = value.optInt("pairs", Prefs.remoteLyricPairs)
             value.optJSONArray("rows")?.let { Prefs.remoteLyricRows = it.toString() }
+            value.optString("nextLine").takeIf { it in setOf("next", "translation", "romanization", "none") }
+                ?.let { Prefs.remoteNextLineMode = it }
         }
         com.folialite.remote.RemoteWindowService.refreshStyle(activity)
     }
