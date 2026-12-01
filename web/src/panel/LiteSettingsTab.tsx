@@ -419,14 +419,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const styleOptions = useMemo(
         () => [
             ...VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
-            ...modVisualizers.map(item => ({ value: item.mode, label: item.label })),
             { value: RANDOM_VISUALIZER_CHOICE, label: '随机' },
         ],
         [t],
     );
     const styleModes = useMemo(() => [
         ...VISUALIZER_REGISTRY.map(entry => entry.mode),
-        ...modVisualizers.map(item => item.mode),
         RANDOM_VISUALIZER_CHOICE,
     ], [modVisualizers]);
     const stepStyle = (direction: -1 | 1) => {
@@ -443,14 +441,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const backgroundOptions = useMemo(
         () => [
             ...VISUALIZER_BACKGROUND_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerBackgroundModeLabel(entry.mode, translate) })),
-            ...modBackgrounds.map(item => ({ value: item.mode, label: item.label })),
         ],
         [t, modBackgrounds],
     );
     const stepBackground = (direction: -1 | 1) => {
         const modes = [
             ...VISUALIZER_BACKGROUND_REGISTRY.map(entry => entry.mode),
-            ...modBackgrounds.map(item => item.mode),
         ];
         if (modes.length < 2) return;
         const index = modes.indexOf(resolvedBackgroundMode);

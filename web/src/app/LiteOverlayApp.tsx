@@ -15,7 +15,7 @@ import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
-import { ModBackgroundHost, ModVisualizerHost, useLiteModRegistrations } from './LiteModHost';
+import { ModBackgroundHost, useLiteModRegistrations, useLiteModRegistry } from './LiteModHost';
 
 const LOCK_SCREEN_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 import type { Line } from '@/types';
