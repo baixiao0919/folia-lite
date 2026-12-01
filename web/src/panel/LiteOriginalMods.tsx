@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import ModsWindow from '@/mods/market/ModsWindow';
+import React, { Component, useEffect, useState, type ReactNode } from 'react';
+import LiteModMarket from './LiteModMarket';
 import { loadLiteMods } from '../app/liteMods';
 import { fetchModMarketCatalog, fetchModMarketReadme, installMarketMod, listMods, modsPath, openModsFolder, removeMod, setModEnabled } from '../bridge';
 
@@ -78,15 +78,38 @@ const api = {
 
 type Props = { theme: unknown; onClose: () => void };
 
+class ModsErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+    static getDerivedStateFromError() { return { failed: true }; }
+    render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
 export default function LiteOriginalMods({ theme, onClose }: Props) {
+    const [ModsWindow, setModsWindow] = useState<React.ComponentType<{ isDaylight: boolean; theme: never; onClose: () => void }> | null>(null);
+    const [failed, setFailed] = useState(false);
     const previous = (window as unknown as { electron?: unknown }).electron;
     (window as unknown as { electron: unknown }).electron = { ...(previous as object | undefined), mods: api };
-    useEffect(() => () => {
-        (window as unknown as { electron: unknown }).electron = previous;
+    useEffect(() => {
+        let alive = true;
+        import('@/mods/market/ModsWindow')
+            .then(module => { if (alive) setModsWindow(() => module.default); })
+            .catch(() => { if (alive) setFailed(true); });
+        return () => {
+            alive = false;
+            (window as unknown as { electron: unknown }).electron = previous;
+        };
     }, [previous]);
+    const fallback = <LiteModMarket onClose={onClose} />;
+    if (failed) return <div className="fixed inset-0 z-[400] bg-[var(--st-win)] p-3">{fallback}</div>;
     return (
         <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-2">
-            <ModsWindow isDaylight={false} theme={theme as never} onClose={onClose} />
+            {ModsWindow ? (
+                <ModsErrorBoundary fallback={<div className="fixed inset-0 z-[401] bg-[var(--st-win)] p-3">{fallback}</div>}>
+                    <ModsWindow isDaylight={false} theme={theme as never} onClose={onClose} />
+                </ModsErrorBoundary>
+            ) : (
+                <div className="rounded-xl bg-[var(--st-win)] px-4 py-3 text-[12px] text-[color:var(--st-t2)]">正在打开模组市场…</div>
+            )}
         </div>
     );
 }
