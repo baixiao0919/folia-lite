@@ -192,6 +192,10 @@ export function useLiteModel(): LiteModel {
             setCurrentLineIndex(-1);
         } else if (!clockPlaying) {
             anchor.current = { positionMs: next.position, at: now, playing: false, key, speed };
+        } else if (next.position === previous.positionMs) {
+            // 原生这次报的位置和上次一样（有些播放器只在状态变化时更新 position）：
+            // 这不是跳时间轴，别把锚点拉回去——否则时钟会在原地来回抖，歌词永远停在当前句。
+            anchor.current = { ...previous, playing: true, speed };
         } else {
             // 外推必须用原生检测到的倍速，否则 1.5x/2x 播放时每次轮询都会判定为“跳时间轴”。
             const expected = previous.positionMs / 1000 + ((now - previous.at) / 1000) * previous.speed;

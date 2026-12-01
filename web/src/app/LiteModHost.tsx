@@ -55,9 +55,9 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         getLineIndex: () => modelRef.current.currentLineIndex,
         getDuration: () => modelRef.current.duration,
         isPaused: () => modelRef.current.playerState !== 'PLAYING',
-        getTheme: () => ({ ...model.theme, isDaylight: false }),
-        getSubtitleTheme: () => model.theme,
-        getCoverUrl: () => model.coverUrl,
+        getTheme: () => ({ ...modelRef.current.theme, isDaylight: false }),
+        getSubtitleTheme: () => modelRef.current.theme,
+        getCoverUrl: () => modelRef.current.coverUrl,
         getSurface: () => ({ hostBackground: true, transparent: false }),
         getLayout: () => null,
         getSettings: () => getLiteModValues(registration.mode, (registration.def.settings as never[]) ?? []),
@@ -114,6 +114,12 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
 
 const ModStyleStage = ({ registration, props }: { registration: LiteModRegistration; props: VisualizerSharedProps }) => {
     const ref = useRef<HTMLDivElement | null>(null);
+    // 上下文里的 getter 必须读最新 props：mount 只跑一次，闭包捕获的旧 props 会让 getLineIndex
+    // 永远停在挂载时那一句（很多模组表现为「当前句唱完不动了，拖动才恢复」）。
+    const propsRef = useRef(props);
+    propsRef.current = props;
+    const emitChangeRef = useRef<(() => void) | null>(null);
+    const staticLineIndex = props.currentLineIndex;
     useEffect(() => {
         const container = ref.current;
         if (!container) return undefined;
@@ -130,45 +136,46 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
                 console.warn('[LiteMod] onChange failed', error);
             }
         });
+        emitChangeRef.current = notifyChange;
         const stopSettings = subscribeLiteModSettings(notifyChange);
-        const timeOn = (listener: (time: number) => void) => props.currentTime.on('change', listener);
+        const timeOn = (listener: (time: number) => void) => propsRef.current.currentTime.on('change', listener);
         const ctx = {
-            lines: props.lines,
+            lines: propsRef.current.lines,
             song: {
-                id: props.seed == null ? '' : String(props.seed),
-                title: props.songTitle ?? '',
-                artist: props.songArtist ?? '',
-                album: props.songAlbum ?? '',
+                id: propsRef.current.seed == null ? '' : String(propsRef.current.seed),
+                title: propsRef.current.songTitle ?? '',
+                artist: propsRef.current.songArtist ?? '',
+                album: propsRef.current.songAlbum ?? '',
             },
-            staticMode: Boolean(props.staticMode),
-            staticLineIndex: props.currentLineIndex,
-            lyricTime: { get: () => props.currentTime.get(), on: (_e: string, f: (time: number) => void) => timeOn(f), onLyricTime: timeOn },
-            currentTime: { get: () => props.currentTime.get(), on: (_e: string, f: (time: number) => void) => timeOn(f) },
+            staticMode: Boolean(propsRef.current.staticMode),
+            staticLineIndex,
+            lyricTime: { get: () => propsRef.current.currentTime.get(), on: (_e: string, f: (time: number) => void) => timeOn(f), onLyricTime: timeOn },
+            currentTime: { get: () => propsRef.current.currentTime.get(), on: (_e: string, f: (time: number) => void) => timeOn(f) },
             onLyricTime: timeOn,
-            getLineIndex: () => props.currentLineIndex,
-            getDuration: () => props.duration ?? 0,
-            isPaused: () => Boolean(props.paused),
-            getTheme: () => props.theme,
-            getSubtitleTheme: () => props.subtitleTheme ?? props.theme,
-            getCoverUrl: () => props.coverUrl ?? null,
+            getLineIndex: () => propsRef.current.currentLineIndex,
+            getDuration: () => propsRef.current.duration ?? 0,
+            isPaused: () => Boolean(propsRef.current.paused),
+            getTheme: () => propsRef.current.theme,
+            getSubtitleTheme: () => propsRef.current.subtitleTheme ?? propsRef.current.theme,
+            getCoverUrl: () => propsRef.current.coverUrl ?? null,
             getSettings: () => getLiteModValues(registration.mode, fields),
             getSurface: () => ({ hostBackground: true, transparent: false }),
             getLayout: () => null,
             getDisplay: () => ({
-                showText: props.showText !== false,
-                lyricsFontScale: props.lyricsFontScale ?? 1,
-                subtitleFontScale: props.subtitleFontScale ?? 1,
-                subtitleOverlayOpacity: props.subtitleOverlayOpacity ?? 0.8,
-                subtitleOverlayBackground: Boolean(props.subtitleOverlayBackground),
-                subtitleUpcomingLyricsBlur: Boolean(props.subtitleUpcomingLyricsBlur),
+                showText: propsRef.current.showText !== false,
+                lyricsFontScale: propsRef.current.lyricsFontScale ?? 1,
+                subtitleFontScale: propsRef.current.subtitleFontScale ?? 1,
+                subtitleOverlayOpacity: propsRef.current.subtitleOverlayOpacity ?? 0.8,
+                subtitleOverlayBackground: Boolean(propsRef.current.subtitleOverlayBackground),
+                subtitleUpcomingLyricsBlur: Boolean(propsRef.current.subtitleUpcomingLyricsBlur),
                 showHarmonySubtitle: false,
                 harmonySubtitleBackground: false,
-                showSubtitleTranslation: props.showSubtitleTranslation !== false,
-                hideTranslationSubtitle: Boolean(props.hideTranslationSubtitle),
-                subtitleContentMode: props.subtitleContentMode ?? 'translation',
-                isPlayerChromeHidden: Boolean(props.isPlayerChromeHidden),
-                isPanelOpen: Boolean(props.isPanelOpen),
-                visualizerOpacity: props.visualizerOpacity ?? 1,
+                showSubtitleTranslation: propsRef.current.showSubtitleTranslation !== false,
+                hideTranslationSubtitle: Boolean(propsRef.current.hideTranslationSubtitle),
+                subtitleContentMode: propsRef.current.subtitleContentMode ?? 'translation',
+                isPlayerChromeHidden: Boolean(propsRef.current.isPlayerChromeHidden),
+                isPanelOpen: Boolean(propsRef.current.isPanelOpen),
+                visualizerOpacity: propsRef.current.visualizerOpacity ?? 1,
             }),
             onChange: (listener: () => void) => { changeListeners.add(listener); return () => { changeListeners.delete(listener); }; },
             subscribe: (listener: () => void) => { changeListeners.add(listener); return () => { changeListeners.delete(listener); }; },
@@ -217,6 +224,7 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
         }
         return () => {
             stopSettings();
+            if (emitChangeRef.current === notifyChange) emitChangeRef.current = null;
             changeListeners.clear();
             disposeListeners.splice(0).forEach(disposer => {
                 try {
@@ -232,7 +240,25 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
             }
             container.replaceChildren();
         };
-    }, [registration.mode, props.lines.length, props.seed]);
+    }, [registration.mode, props.lines, props.seed, props.staticMode, props.staticMode ? props.currentLineIndex : null]);
+    useEffect(() => {
+        // 契约：行索引、暂停、主题、封面、显示设置变化都要通知模组（包括暂停时行索引的变化）。
+        emitChangeRef.current?.();
+    }, [
+        props.currentLineIndex,
+        props.paused,
+        props.theme,
+        props.subtitleTheme,
+        props.coverUrl,
+        props.duration,
+        props.showText,
+        props.lyricsFontScale,
+        props.hideTranslationSubtitle,
+        props.showSubtitleTranslation,
+        props.isPlayerChromeHidden,
+        props.isPanelOpen,
+        props.visualizerOpacity,
+    ]);
     return <div ref={ref} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />;
 };
 
