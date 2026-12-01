@@ -14,6 +14,8 @@ import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
+
+const LOCK_SCREEN_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 import type { Line } from '@/types';
 
 const NO_LINES: Line[] = [];
@@ -112,7 +114,7 @@ export default function LiteOverlayApp() {
 
     return (
         <div
-            className="lite-overlay-stage fixed inset-0 overflow-hidden"
+            className={`lite-overlay-stage fixed inset-0 overflow-hidden${LOCK_SCREEN_MODE ? ' lite-lock-stage' : ''}`}
             style={{ ...themeStyle, backgroundColor: 'transparent', color: 'var(--text-primary)' }}
         >
             <PlayerBottomBarLayoutContext.Provider value>

@@ -75,7 +75,7 @@ class LockScreenActivity : AppCompatActivity() {
                         ?: super.shouldInterceptRequest(view, request)
             }
             addJavascriptInterface(OverlayBridge(this@LockScreenActivity), "FoliaNative")
-            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=overlay&mode=overlay")
+            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=overlay&mode=overlay&lock=1")
         }
 
         val root = FrameLayout(this).apply {

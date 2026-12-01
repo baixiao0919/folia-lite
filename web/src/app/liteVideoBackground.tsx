@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -29,8 +29,8 @@ function LiteVideoBackgroundLayer() {
     })));
     useEffect(() => {
         // 私有视频每次挂载都从原生当前文件取，避免重启后拿到过期的 localStorage URL。
-        if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) !== '1') return;
-        const asset = nativeVideoAsset();
+        const hasPrivate = localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) === '1';
+        const asset = hasPrivate ? nativeVideoAsset() : null;
         if (asset?.path) {
             const url = videoAssetUrl(asset.path);
             if (video.url !== url) video.setUrl(url);
@@ -64,6 +64,7 @@ function VideoBackgroundSettings() {
     })));
     const [urlDraft, setUrlDraft] = useState(video.url);
     const [busy, setBusy] = useState(false);
+    const privateUploadingRef = useRef(false);
     const [privateName, setPrivateName] = useState(() => {
         if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) !== '1') return '';
         return nativeVideoAsset()?.name ?? '';
@@ -72,14 +73,17 @@ function VideoBackgroundSettings() {
 
     useEffect(() => {
         // 旧的原版文件层不再使用；私有视频在 useLiteVideoBackground 里恢复。
-        const asset = localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) === '1' ? nativeVideoAsset() : null;
-        if (asset?.path && !video.url) {
-            video.setUrl(videoAssetUrl(asset.path));
+        if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) !== '1') return;
+        const asset = nativeVideoAsset();
+        if (asset?.path) {
+            const url = videoAssetUrl(asset.path);
+            if (video.url !== url) video.setUrl(url);
             setPrivateName(asset.name ?? '');
         }
     }, [video.url]);
 
     const pick = async () => {
+        privateUploadingRef.current = true;
         setBusy(true);
         setMessage('');
         try {
@@ -93,6 +97,7 @@ function VideoBackgroundSettings() {
         } catch (error) {
             setMessage(error instanceof Error ? error.message : '视频导入失败');
         } finally {
+            privateUploadingRef.current = false;
             setBusy(false);
         }
     };
@@ -116,6 +121,7 @@ function VideoBackgroundSettings() {
                     placeholder="https://example.com/loop.mp4"
                     onChange={event => setUrlDraft(event.target.value)}
                     onBlur={() => {
+                        if (privateUploadingRef.current) return;
                         video.setUrl(urlDraft);
                         // 手填 URL 视为外部视频，不再自动恢复私有文件。
                         if (urlDraft.trim() && !urlDraft.startsWith(`${window.location.origin}/video/`)) {
@@ -188,10 +194,13 @@ appendVisualizerBackgroundEntry(defineVisualizerBackground({
 /** Keeps Folia's video layer and this background mode in sync, and restores the choice after restart. */
 export function useLiteVideoBackground() {
     useEffect(() => {
-        if (localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) === '1') {
+        const hasPrivateVideo = localStorage.getItem(VIDEO_PRIVATE_FILE_KEY) === '1';
+        if (hasPrivateVideo) {
             const asset = nativeVideoAsset();
             if (asset?.path) {
                 useVideoLayerSettingsStore.getState().setVideoLayerUrl(videoAssetUrl(asset.path));
+                // 私有视频本身就意味着要选视频背景；即使旧版本没写选择标记也恢复。
+                useVisualizerSettingsStore.getState().handleSetVisualizerBackgroundMode(LITE_VIDEO_BACKGROUND_MODE);
             } else {
                 localStorage.removeItem(VIDEO_PRIVATE_FILE_KEY);
             }

@@ -127,6 +127,14 @@ body {
 .lite-overlay-stage [class*='Vignette'] {
     display: none !important;
 }
+
+/* 锁屏是完整可视化，背景和视频背景都要保留。 */
+.lite-overlay-stage.lite-lock-stage [data-visualizer-background],
+.lite-overlay-stage.lite-lock-stage video,
+.lite-overlay-stage.lite-lock-stage [class*='vignette'],
+.lite-overlay-stage.lite-lock-stage [class*='Vignette'] {
+    display: block !important;
+}
 .lite-overlay-stage * {
     box-shadow: none !important;
 }
