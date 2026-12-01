@@ -30,21 +30,23 @@ export function useFoliaSync(model: LiteModel, view: AppView, lockMode = false):
     }, []);
     useEffect(() => {
         const fill = () => {
-            const width = Math.max(window.innerWidth, document.documentElement.clientWidth, window.visualViewport?.width ?? 0);
-            const height = Math.max(window.innerHeight, document.documentElement.clientHeight, window.visualViewport?.height ?? 0);
+            const width = window.innerWidth || document.documentElement.clientWidth;
+            const height = window.innerHeight || document.documentElement.clientHeight;
             document.documentElement.style.setProperty('--lite-viewport-width', `${Math.round(width)}px`);
             document.documentElement.style.setProperty('--lite-viewport-height', `${Math.round(height)}px`);
         };
         fill();
-        window.addEventListener('resize', fill);
-        window.addEventListener('orientationchange', fill);
-        window.visualViewport?.addEventListener('resize', fill);
-        const timer = window.setInterval(fill, 1500);
+        let timer = 0;
+        const schedule = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(fill, 80);
+        };
+        window.addEventListener('resize', schedule);
+        window.addEventListener('orientationchange', schedule);
         return () => {
-            window.removeEventListener('resize', fill);
-            window.removeEventListener('orientationchange', fill);
-            window.visualViewport?.removeEventListener('resize', fill);
-            window.clearInterval(timer);
+            window.removeEventListener('resize', schedule);
+            window.removeEventListener('orientationchange', schedule);
+            window.clearTimeout(timer);
         };
     }, []);
     useEffect(() => {

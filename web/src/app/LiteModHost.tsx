@@ -73,10 +73,18 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         }),
         onChange: (listener: () => void) => { onChangeListeners.add(listener); return () => onChangeListeners.delete(listener); },
         onResize: (listener: () => void) => {
-            const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => listener()) : null;
+            let frame = 0;
+            const observer = typeof ResizeObserver === 'function'
+                ? new ResizeObserver(() => {
+                    cancelAnimationFrame(frame);
+                    frame = requestAnimationFrame(() => listener());
+                })
+                : null;
             observer?.observe(container);
-            requestAnimationFrame(listener);
-            return () => observer?.disconnect();
+            return () => {
+                cancelAnimationFrame(frame);
+                observer?.disconnect();
+            };
         },
         onFrame: (listener: () => void) => {
             let frame = 0;
