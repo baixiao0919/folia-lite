@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import ModsWindow from '@/mods/market/ModsWindow';
+import { loadLiteMods } from '../app/liteMods';
 import { fetchModMarketCatalog, fetchModMarketReadme, installMarketMod, listMods, modsPath, openModsFolder, removeMod, setModEnabled } from '../bridge';
 
 /** 用原版 ModsWindow + 一个只覆盖本页生命周期的 electron.mods 桥。 */
@@ -33,6 +34,7 @@ const api = {
     listMods: async () => payload(),
     setModEnabled: async (id: string, enabled: boolean) => {
         setModEnabled(id, enabled);
+        await loadLiteMods(true);
         return { ok: true, mods: payload().mods };
     },
     uninstallMod: async (id: string) => {
