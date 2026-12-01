@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { liteModFieldLabel, setLiteModValue, useLiteModValues, type LiteModSettingField } from '../app/liteModSettings';
+import { getLiteModValues, liteModFieldLabel, setLiteModValue, subscribeLiteModSettings, useLiteModValues, type LiteModSettingField } from '../app/liteModSettings';
 import type { LiteModRegistration } from '../app/liteMods';
 
 type Props = { registration: LiteModRegistration };
@@ -21,10 +21,10 @@ export default function LiteModSettingsPanel({ registration }: Props) {
             container,
             {
                 settings: {
-                    get: () => values,
+                    get: () => getLiteModValues(registration.mode, fields),
                     set: (key: string, value: unknown) => setLiteModValue(registration.mode, fields, key, value),
                     reset: () => fields.forEach(field => setLiteModValue(registration.mode, fields, field.key, field.defaultValue)),
-                    onChange: () => () => {},
+                    onChange: (listener: () => void) => subscribeLiteModSettings(listener),
                 },
                 t: (key: string) => key,
                 theme: {},
@@ -37,7 +37,6 @@ export default function LiteModSettingsPanel({ registration }: Props) {
         }
         return () => { container.replaceChildren(); if (typeof dispose === 'function') dispose(); };
     }, [customPanel, registration.mode, fields.length]);
-    if (fields.length === 0) return null;
     if (customPanel) {
         return (
             <div className="mt-2 rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] px-3 py-2">
@@ -45,6 +44,7 @@ export default function LiteModSettingsPanel({ registration }: Props) {
             </div>
         );
     }
+    if (fields.length === 0) return null;
     return (
         <div className="mt-2 rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] px-3 py-2">
             <div className="mb-1 text-[10px] text-[color:var(--st-t2)]">{registration.label} 设置</div>

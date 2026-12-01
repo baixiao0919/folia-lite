@@ -8,8 +8,17 @@ import android.content.Intent
 import android.os.Build
 import android.os.Process
 
-/** 前台应用识别：仅用于「悬浮窗只在桌面显示」；没有使用情况访问权限时返回 null。 */
+/** 前台应用识别：仅用于「悬浮窗只在桌面/指定应用显示」；没有使用情况访问权限时返回 null。 */
 object ForegroundApps {
+    /**
+     * 查询 UsageStats 有系统调用成本，悬浮窗/妙控窗的 900ms tick 都问一次会重复扫描。
+     * 500ms 的进程内缓存让同一次 tick 里的两处判断拿到同一个答案，也让检测保持在原生侧：
+     * 后台 WebView 被冻结不影响这里。
+     */
+    private const val CACHE_MS = 500L
+    private var cachedAt = 0L
+    private var cachedPackage: String? = null
+
     fun hasUsageAccess(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
         val mode = if (Build.VERSION.SDK_INT >= 29) {
@@ -31,6 +40,15 @@ object ForegroundApps {
 
     fun currentPackage(context: Context): String? {
         if (!hasUsageAccess(context)) return null
+        val now = System.currentTimeMillis()
+        if (now - cachedAt < CACHE_MS) return cachedPackage
+        val resolved = queryCurrentPackage(context)
+        cachedAt = now
+        cachedPackage = resolved
+        return resolved
+    }
+
+    private fun queryCurrentPackage(context: Context): String? {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val now = System.currentTimeMillis()
         val events = manager.queryEvents(now - 15_000, now)

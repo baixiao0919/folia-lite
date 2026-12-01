@@ -1,4 +1,4 @@
-import path from 'path';
+﻿import path from 'path';
 import { fileURLToPath } from 'url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -7,6 +7,31 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const folia = path.resolve(
     process.env.FOLIA_MAJOR_PATH || path.join(__dirname, '../../folia-major'),
 );
+
+/**
+ * 原版仓库只读，Lite 需要的几处行为差异靠构建时改源码。Vite 8 的 normal transform 拿到的是
+ * 已经过 TS/JSX 转换的代码（括号、缩进、引号都和源码不同），所以这里用容忍格式的正则，并且
+ * 匹配不到就直接让构建失败——以前的裸字符串 replace 在 Vite 8 下全部静默失效，随机池/持久化
+ * 的模组支持因此一直没真正生效。
+ */
+const patchCode = (
+    code: string,
+    rules: Array<[RegExp, string, string]>,
+    label: string,
+): string => {
+    let next = code;
+    rules.forEach(([pattern, replacement, name]) => {
+        const before = next;
+        next = next.replace(pattern, replacement);
+        if (next === before) {
+            throw new Error(
+                `[lite-patch] ${label}: "${name}" did not match the transformed source. ` +
+                'Update the pattern in web/vite.config.ts.',
+            );
+        }
+    });
+    return next;
+};
 
 /**
  * Folia-Lite 的 WebView 前端：界面完全复用原版 Folia 的组件（电台墙、播放页、播放胶囊、面板），
@@ -22,41 +47,71 @@ export default defineConfig({
             name: 'folia-lite-random-pool-ui',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('random/useRandomPool.ts')) return null;
-                return code
-                    .replace('.filter(entry => BUILTIN_MODES.has(entry.mode))', '.filter(entry => BUILTIN_MODES.has(entry.mode) || entry.mode.startsWith(\'mod:\'))')
-                    .replace('const allOn = modes.length === BUILTIN_VISUALIZER_MODES.length;', 'const allOn = modes.length === options.length;')
-                    .replace('setModes(BUILTIN_VISUALIZER_MODES);', "setModes(VISUALIZER_REGISTRY.filter(entry => BUILTIN_MODES.has(entry.mode) || entry.mode.startsWith('mod:')).map(entry => entry.mode));")
-                    .replace('total: BUILTIN_VISUALIZER_MODES.length', 'total: options.length');
+                const patched = patchCode(code, [
+                    [
+                        /\.filter\(\(?entry\)?\s*=>\s*BUILTIN_MODES\.has\(entry\.mode\)\)/,
+                        ".filter(entry => BUILTIN_MODES.has(entry.mode) || entry.mode.startsWith('mod:'))",
+                        'options filter',
+                    ],
+                    [
+                        /modes\.length === BUILTIN_VISUALIZER_MODES\.length/,
+                        'modes.length === options.length',
+                        'allOn',
+                    ],
+                    [
+                        /setModes\(BUILTIN_VISUALIZER_MODES\)/,
+                        "setModes(VISUALIZER_REGISTRY.filter(entry => BUILTIN_MODES.has(entry.mode) || entry.mode.startsWith('mod:')).map(entry => entry.mode))",
+                        'selectAll',
+                    ],
+                    [
+                        /total:\s*BUILTIN_VISUALIZER_MODES\.length/,
+                        'total: options.length',
+                        'countLabel',
+                    ],
+                ], 'useRandomPool.ts');
+                return { code: patched, map: null };
             },
         },
         {
             name: 'folia-lite-random-mod-modes',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('randomVisualizerModes.ts')) return null;
-                return code.replace(
-                    'const modes = BUILTIN_VISUALIZER_MODES.filter(mode => selected.has(mode));',
-                    "const modes = [...BUILTIN_VISUALIZER_MODES.filter(mode => selected.has(mode)), ...Array.from(selected).filter(mode => typeof mode === 'string' && mode.startsWith('mod:'))];",
-                );
+                const patched = patchCode(code, [
+                    [
+                        /const modes = BUILTIN_VISUALIZER_MODES\.filter\(\(?mode\)?\s*=>\s*selected\.has\(mode\)\);/,
+                        "const modes = [...BUILTIN_VISUALIZER_MODES.filter(mode => selected.has(mode)), ...Array.from(selected).filter(mode => typeof mode === 'string' && mode.startsWith('mod:'))];",
+                        'normalize modes',
+                    ],
+                ], 'randomVisualizerModes.ts');
+                return { code: patched, map: null };
             },
         },
         {
             name: 'folia-lite-mod-mode-persist',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('visualizerSettingsPersistence.ts')) return null;
-                return code.replace(
-                    'return isBuiltinVisualizerMode(saved) ? saved : DEFAULT_VISUALIZER_MODE;',
-                    "return typeof saved === 'string' && (saved.startsWith('mod:') || isBuiltinVisualizerMode(saved)) ? saved : DEFAULT_VISUALIZER_MODE;",
-                );
+                const patched = patchCode(code, [
+                    [
+                        /return isBuiltinVisualizerMode\(saved\)\s*\?\s*saved\s*:\s*DEFAULT_VISUALIZER_MODE;/,
+                        "return typeof saved === 'string' && (saved.startsWith('mod:') || isBuiltinVisualizerMode(saved)) ? saved : DEFAULT_VISUALIZER_MODE;",
+                        'readStoredVisualizerMode',
+                    ],
+                ], 'visualizerSettingsPersistence.ts');
+                return { code: patched, map: null };
             },
         },
         {
             name: 'folia-lite-sonnet-safe-area',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('sonnet/sonnetSceneBuilder.ts')) return null;
-                return code.replace(
-                    'descText.position.set(width - 20, 20);',
-                    "descText.position.set(width - 20 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lite-safe-right')) || 0), 20 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lite-safe-top')) || 0));",
-                );
+                const patched = patchCode(code, [
+                    [
+                        /descText\.position\.set\(width - 20, 20\);/,
+                        "descText.position.set(width - 20 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lite-safe-right')) || 0), 20 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lite-safe-top')) || 0));",
+                        'safe area inset',
+                    ],
+                ], 'sonnetSceneBuilder.ts');
+                return { code: patched, map: null };
             },
         },
         {
@@ -89,13 +144,13 @@ export default defineConfig({
         watch: { ignored: ['**/*.tmpdir/**'] },
     },
     define: {
-        __APP_VERSION__: JSON.stringify('1.0.7'),
+        __APP_VERSION__: JSON.stringify('1.1.1'),
         __BUILD_COMMIT__: JSON.stringify('lite'),
         __BUILD_REPO__: JSON.stringify('folia-lite'),
         __BUILD_KIND__: JSON.stringify('lite'),
         __COMMIT_HASH__: JSON.stringify('lite'),
         __GIT_BRANCH__: JSON.stringify('lite'),
-        __APP_VERSION_LABEL__: JSON.stringify('1.0.7'),
+        __APP_VERSION_LABEL__: JSON.stringify('1.1.1'),
         __BUILD_HOST__: JSON.stringify(''),
     },
     build: {
@@ -106,3 +161,4 @@ export default defineConfig({
         chunkSizeWarningLimit: 8192,
     },
 });
+

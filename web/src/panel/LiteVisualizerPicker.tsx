@@ -15,6 +15,7 @@ import { selectDisplayPlayerState, usePlaybackStore } from '@/stores/usePlayback
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { PlayerState, type Theme, type VisualizerMode } from '@/types';
+import { useLiteModRegistrations } from '../app/LiteModHost';
 
 // src/panel/LiteVisualizerPicker.tsx
 // 胶囊快捷行「歌词动画」按钮打开的切换器：原版的 PictureGrid + 原版的歌词样式缩略图
@@ -30,6 +31,8 @@ export default function LiteVisualizerPicker({ theme, onClose }: Props) {
     const reduced = useKitReducedMotion();
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
     const setMode = useVisualizerSettingsStore(state => state.handleSetVisualizerMode);
+    // 模组异步注册完成后要重算选项，否则先开选择器会漏掉模组样式。
+    const mods = useLiteModRegistrations();
     const tunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
     const lyricsFontScale = useTypographySettingsStore(state => state.lyricsFontScale);
@@ -40,7 +43,7 @@ export default function LiteVisualizerPicker({ theme, onClose }: Props) {
             value: entry.mode,
             label: getVisualizerModeLabel(entry.mode, key => t(key)),
         })),
-        [t],
+        [t, mods],
     );
     const look = useMemo(() => ({ visualizerTunings: tunings, lyricsFontScale }), [tunings, lyricsFontScale]);
     const clock = usePreviewClock({ mode, paused: false });

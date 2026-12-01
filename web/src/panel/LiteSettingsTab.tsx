@@ -47,6 +47,7 @@ import { getAppFilter, setAppFilter } from '../bridge';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteModRegistrations, useLiteModRegistry } from '../app/LiteModHost';
+import LiteModSettingsPanel from './LiteModSettingsPanel';
 import SceneRow from '@/components/scenes/settings/SceneRow';
 import SceneWindow from '@/components/scenes/settings/SceneWindow';
 
@@ -415,6 +416,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const modBackgrounds = mods.filter(item => item.kind === 'background');
     const styleEntry = getVisualizerRegistryEntry(visualizerMode);
     const modStyleRegistration = modVisualizers.find(item => item.mode === visualizerMode);
+    // 模组样式可能还没注册完（异步加载）：此时 getVisualizerRegistryEntry 会回退到默认样式，
+    // 把它的 tuning 面板当默认样式画会崩（tuning 是 undefined）。整个「参数」区先不出。
+    const modStylePending = visualizerMode.startsWith('mod:') && !modStyleRegistration;
     const modBackgroundRegistration = modBackgrounds.find(item => item.mode === resolvedBackgroundMode);
     const styleOptions = useMemo(
         () => [
@@ -540,7 +544,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         isDaylight: false,
         theme,
     });
-    const styleQuickControls = modStyleRegistration ? null : styleEntry.renderQuickControls?.({
+    const styleQuickControls = (modStyleRegistration || modStylePending) ? null : styleEntry.renderQuickControls?.({
         t: translate,
         isDaylight: false,
         theme,
@@ -549,7 +553,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         settings: settingsWithAvatarApply,
     });
 
-    const styleParamsProps: VisualizerSettingsPanelProps | null = modStyleRegistration ? null : {
+    const styleParamsProps: VisualizerSettingsPanelProps | null = (modStyleRegistration || modStylePending) ? null : {
         t: translate,
         isDaylight: false,
         theme,
@@ -559,6 +563,13 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         onTuningChange,
         settings: settingsWithAvatarApply,
     };
+    // 模组样式的「更多设置」：模组自己声明的设置 schema / 自绘面板；没有也要能打开随机池。
+    const modHasSettings = Boolean(modStyleRegistration && (
+        (Array.isArray(modStyleRegistration.def.settings) && modStyleRegistration.def.settings.length > 0)
+        || typeof modStyleRegistration.def.settingsPanel === 'function'
+    ));
+    const styleParamsAvailable = randomVisualizerEnabled
+        || (modStyleRegistration ? modHasSettings : modStylePending || Boolean(styleEntry.renderSettingsPanel));
 
     const changeStyle = (next: VisualizerMode) => {
         useVisualizerSettingsStore.getState().handleSetVisualizerMode(next);
@@ -616,7 +627,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </div>
             </LyricPreviewProvider>
 
-            {styleParamsOpen && styleEntry.renderSettingsPanel && (
+            {styleParamsOpen && styleParamsAvailable && (
                 <div className="st-card mt-2 px-3 pb-2">
                     <div className="flex items-center gap-2 py-2 text-[13px] text-[color:var(--st-t2)]">
                         <AlignJustify size={14} />
@@ -651,9 +662,13 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                             </div>
                         </div>
                     )}
-                    {visualizerMode === 'cappella' && hasNativeCappellaAssets()
+                    {modStyleRegistration ? (
+                        <LiteModSettingsPanel registration={modStyleRegistration} />
+                    ) : modStylePending ? (
+                        <div className="py-2 text-[11px] text-[color:var(--st-t2)]">模组未加载或已禁用，请切换歌词样式</div>
+                    ) : visualizerMode === 'cappella' && hasNativeCappellaAssets()
                         ? <LiteCappellaAssets />
-                        : styleEntry.renderSettingsPanel(styleParamsProps)}
+                        : styleParamsProps && styleEntry.renderSettingsPanel?.(styleParamsProps)}
                 </div>
             )}
 

@@ -195,12 +195,19 @@ object LyricParser {
         val lines = ArrayList<LyricLine>()
         val pPattern = Regex("<p\\b([^>]*)>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
         val spanPattern = Regex("<span\\b([^>]*)>(.*?)</span>", RegexOption.DOT_MATCHES_ALL)
+        // AMLL 的角色名是 ttm:role="x-translation" / "x-roman"；Apple 的导出偶尔写 x-romanization。
+        // 以前只认 x-romanization，把整行拼音当成正文拼进歌词（给你呀 / for ya 就是这样）。
         val translationPattern = Regex(
             "<span\\b[^>]*(?:ttm:)?role\\s*=\\s*[\"']x-translation[\"'][^>]*>(.*?)</span>",
             RegexOption.DOT_MATCHES_ALL,
         )
         val romanPattern = Regex(
-            "<span\\b[^>]*(?:ttm:)?role\\s*=\\s*[\"']x-romanization[\"'][^>]*>(.*?)</span>",
+            "<span\\b[^>]*(?:ttm:)?role\\s*=\\s*[\"']x-roman(?:ization)?[\"'][^>]*>(.*?)</span>",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        // 任何带 role 的 span（x-translation / x-roman / x-bg …）都不是主歌词正文，整段从 body 里去掉。
+        val roleSpanPattern = Regex(
+            "<span\\b[^>]*(?:ttm:)?role\\s*=\\s*[\"'][^\"']+[\"'][^>]*>.*?</span>",
             RegexOption.DOT_MATCHES_ALL,
         )
         for (match in pPattern.findAll(raw)) {
@@ -213,13 +220,11 @@ object LyricParser {
                 ?.takeIf { it.isNotBlank() }
             val romanization = romanPattern.find(fullBody)?.groupValues?.get(1)?.let(::clean)
                 ?.takeIf { it.isNotBlank() }
-            val body = fullBody
-                .replace(translationPattern, "")
-                .replace(romanPattern, "")
+            val body = roleSpanPattern.replace(fullBody, "")
             val words = ArrayList<LyricWord>()
             for (span in spanPattern.findAll(body)) {
                 val spanAttrs = span.groupValues[1]
-                if (spanAttrs.contains("x-translation") || spanAttrs.contains("x-romanization")) continue
+                if (spanAttrs.contains("x-translation") || spanAttrs.contains("x-roman")) continue
                 val spanBegin = attr(spanAttrs, "begin")?.let(::ttmlTime) ?: begin
                 val spanEnd = attr(spanAttrs, "end")?.let(::ttmlTime) ?: (spanBegin + 200)
                 val text = clean(span.groupValues[2], trim = false)

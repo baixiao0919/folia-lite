@@ -54,7 +54,9 @@ const defaults = (fields: LiteModSettingField[]): Values => Object.fromEntries(
 
 export const getLiteModValues = (mode: string, fields: LiteModSettingField[]): Values => {
     load();
-    return values.get(mode) ?? defaults(fields);
+    const stored = values.get(mode);
+    // 旧版本/手写存储可能只有改过的那几项：每次都把 schema 默认值垫在下面。
+    return stored ? { ...defaults(fields), ...stored } : defaults(fields);
 };
 
 export const setLiteModValue = (mode: string, fields: LiteModSettingField[], key: string, value: unknown) => {
@@ -73,7 +75,14 @@ export const useLiteModValues = (mode: string, fields: LiteModSettingField[]): V
         () => snapshot,
         () => snapshot,
     );
-    return current.get(mode) ?? defaults(fields);
+    const stored = current.get(mode);
+    return stored ? { ...defaults(fields), ...stored } : defaults(fields);
+};
+
+/** A mounted mod's stage follows the settings panel: every saved value calls it. */
+export const subscribeLiteModSettings = (listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
 };
 
 export const liteModFieldLabel = text;

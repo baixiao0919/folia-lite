@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiteModel } from '../app/useLiteModel';
 import { appendVisualizerEntry, removeVisualizerEntry } from '@/components/visualizer/registry';
 import type { VisualizerSharedProps } from '@/components/visualizer/definition';
-import { getLiteModValues } from './liteModSettings';
+import { getLiteModValues, subscribeLiteModSettings, type LiteModSettingField } from './liteModSettings';
 import {
     getLiteModRegistrations,
     loadLiteMods,
@@ -78,15 +78,16 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
             visualizerOpacity: 1,
         }),
         onChange: (listener: () => void) => { onChangeListeners.add(listener); return () => onChangeListeners.delete(listener); },
-        onResize: (listener: () => void) => {
+        onResize: (listener: (size: { width: number; height: number }) => void) => {
+            const emit = () => listener({ width: container.clientWidth, height: container.clientHeight });
             let frame = 0;
-            const observer = typeof ResizeObserver === 'function'
-                ? new ResizeObserver(() => {
-                    cancelAnimationFrame(frame);
-                    frame = requestAnimationFrame(() => listener());
-                })
-                : null;
+            const schedule = () => {
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(emit);
+            };
+            const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
             observer?.observe(container);
+            frame = requestAnimationFrame(emit);
             return () => {
                 cancelAnimationFrame(frame);
                 observer?.disconnect();
@@ -117,10 +118,20 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
         const container = ref.current;
         if (!container) return undefined;
         let cleanup: (() => void) | null = null;
-        const timeOn = (listener: (time: number) => void) => {
-            const stop = props.currentTime.on('change', listener);
-            return stop;
-        };
+        const fields = Array.isArray(registration.def.settings)
+            ? registration.def.settings as LiteModSettingField[]
+            : [];
+        const changeListeners = new Set<() => void>();
+        const disposeListeners: Array<() => void> = [];
+        const notifyChange = () => changeListeners.forEach(listener => {
+            try {
+                listener();
+            } catch (error) {
+                console.warn('[LiteMod] onChange failed', error);
+            }
+        });
+        const stopSettings = subscribeLiteModSettings(notifyChange);
+        const timeOn = (listener: (time: number) => void) => props.currentTime.on('change', listener);
         const ctx = {
             lines: props.lines,
             song: {
@@ -140,9 +151,9 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
             getTheme: () => props.theme,
             getSubtitleTheme: () => props.subtitleTheme ?? props.theme,
             getCoverUrl: () => props.coverUrl ?? null,
-            getSettings: () => ({}),
+            getSettings: () => getLiteModValues(registration.mode, fields),
             getSurface: () => ({ hostBackground: true, transparent: false }),
-        getLayout: () => null,
+            getLayout: () => null,
             getDisplay: () => ({
                 showText: props.showText !== false,
                 lyricsFontScale: props.lyricsFontScale ?? 1,
@@ -159,16 +170,27 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
                 isPanelOpen: Boolean(props.isPanelOpen),
                 visualizerOpacity: props.visualizerOpacity ?? 1,
             }),
-            onChange: () => () => {},
-            subscribe: () => () => {},
-            onResize: (listener: () => void) => {
-                const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => listener()) : null;
-                observer?.observe(container);
-                return () => observer?.disconnect();
-            },
-            onFrame: (listener: () => void) => {
+            onChange: (listener: () => void) => { changeListeners.add(listener); return () => { changeListeners.delete(listener); }; },
+            subscribe: (listener: () => void) => { changeListeners.add(listener); return () => { changeListeners.delete(listener); }; },
+            onResize: (listener: (size: { width: number; height: number }) => void) => {
+                const emit = () => listener({ width: container.clientWidth, height: container.clientHeight });
                 let frame = 0;
-                const tick = () => { listener(); frame = requestAnimationFrame(tick); };
+                const schedule = () => {
+                    cancelAnimationFrame(frame);
+                    frame = requestAnimationFrame(emit);
+                };
+                const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+                observer?.observe(container);
+                // The contract promises a size once the container is laid out, not only on later changes.
+                frame = requestAnimationFrame(emit);
+                return () => {
+                    cancelAnimationFrame(frame);
+                    observer?.disconnect();
+                };
+            },
+            onFrame: (listener: (timestamp: number) => void) => {
+                let frame = 0;
+                const tick = (timestamp: number) => { listener(timestamp); frame = requestAnimationFrame(tick); };
                 frame = requestAnimationFrame(tick);
                 return () => cancelAnimationFrame(frame);
             },
@@ -176,7 +198,7 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
                 const timer = window.setInterval(listener, ms);
                 return () => window.clearInterval(timer);
             },
-            onDispose: () => {},
+            onDispose: (disposer: () => void) => { disposeListeners.push(disposer); },
             audio: {
                 getPower: () => props.audioPower.get(),
                 getBands: () => ({
@@ -193,7 +215,23 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
         } catch (error) {
             console.warn('[LiteMod] registry mount failed', error);
         }
-        return () => { cleanup?.(); container.replaceChildren(); };
+        return () => {
+            stopSettings();
+            changeListeners.clear();
+            disposeListeners.splice(0).forEach(disposer => {
+                try {
+                    disposer();
+                } catch (error) {
+                    console.warn('[LiteMod] registry dispose failed', error);
+                }
+            });
+            try {
+                cleanup?.();
+            } catch (error) {
+                console.warn('[LiteMod] registry cleanup failed', error);
+            }
+            container.replaceChildren();
+        };
     }, [registration.mode, props.lines.length, props.seed]);
     return <div ref={ref} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />;
 };
@@ -206,7 +244,9 @@ export const useLiteModRegistry = (registrations: LiteModRegistration[]) => {
             const ok = appendVisualizerEntry({
                 mode: item.mode as never,
                 order: 1000 + index,
-                labelKey: `liteMod.${item.mode}`,
+                // i18next 默认 nsSeparator 是 ':'：labelKey 里带 `mod:` 会被当成命名空间，t() 返回
+                // 被截断的 mode id（于是选择器里显示英文 id）。用点号，缺失翻译时才会落到中文 labelFallback。
+                labelKey: `liteMod.${item.mode.split(':').join('.')}`,
                 labelFallback: item.label,
                 previewSeed: item.mode,
                 previewStartOffset: 0,

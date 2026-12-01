@@ -1,4 +1,20 @@
 import { listMods, type InstalledMod } from '../bridge';
+import { getRecentCompletedLine, getUpcomingLine, getUpcomingLines } from '@/components/visualizer/runtime';
+import { buildWordColorRanges, resolveWordColor } from '@/components/visualizer/wordColoring';
+import { getLineRenderEndTime } from '@/utils/lyrics/renderHints';
+import { segmentLyricWords } from '@/utils/lyrics/wordSegmentation';
+import { isPureMusicLyricText } from '@/utils/lyrics/pureMusic';
+import { resolveThemeFontStack, resolveThemeFontWeight, resolveThemeTranslationFontStack } from '@/utils/fontStacks';
+
+/** The parts of a host Line the Folium lyrics helpers read; everything else passes through. */
+type ModLine = {
+    fullText?: string;
+    wordSegments?: string[];
+    autoWordSegments?: string[];
+    startTime?: number;
+    endTime?: number;
+    renderHints?: { renderEndTime?: number };
+};
 
 export type LiteModRegistration = {
     kind: 'visualizer' | 'background';
@@ -80,8 +96,11 @@ const makeFolium = (modId: string) => {
         onDispose: (fn: () => void) => { disposers.push(fn); },
         theme: {
             resolveFontStack: (theme: { fontFamilyStack?: string[]; fontFamily?: string }) =>
-                theme?.fontFamilyStack?.join(', ') || theme?.fontFamily || 'sans-serif',
-            resolveFontWeight: (theme: { fontWeight?: number }, fallback: number) => theme?.fontWeight ?? fallback,
+                resolveThemeFontStack(theme as never),
+            resolveTranslationFontStack: (theme: { fontFamilyStack?: string[]; fontFamily?: string }) =>
+                resolveThemeTranslationFontStack(theme as never),
+            resolveFontWeight: (theme: { fontWeight?: number }, fallback: number) =>
+                resolveThemeFontWeight(theme as never, fallback),
         },
         playback: new Proxy({}, { get: deny('folium.playback') }),
         ui: new Proxy({}, { get: deny('folium.ui') }),
@@ -93,7 +112,38 @@ const makeFolium = (modId: string) => {
         rpc: new Proxy({}, { get: deny('folium.rpc') }),
         events: new Proxy({}, { get: deny('folium.events') }),
         lyrics: {
-            segmentWords: (line: { words?: unknown[] } | null) => (line?.words?.length ? line.words : null),
+            // Folium 的 `segmentWords` 返回 { segment, index, isWordLike }（不是宿主 Line.words 的
+            // { text, startTime, endTime }）。跳一跳按 `.segment` 取词，形状不对就一句都排不出来。
+            segmentWords: (line: ModLine | null | undefined) => segmentLyricWords({
+                fullText: line?.fullText ?? '',
+                wordSegments: line?.wordSegments,
+                autoWordSegments: line?.autoWordSegments,
+            } as never),
+            getLineRenderEndTime: (line: ModLine | null | undefined) => (
+                line ? getLineRenderEndTime(line as never) : Number.NEGATIVE_INFINITY
+            ),
+            getRecentCompletedLine: (lines: readonly ModLine[], lineIndex: number, time: number) =>
+                getRecentCompletedLine({
+                    lines: lines as never,
+                    currentLineIndex: lineIndex,
+                    currentTime: time,
+                    getLineEndTime: line => getLineRenderEndTime(line),
+                }) as never,
+            getUpcomingLine: (lines: readonly ModLine[], lineIndex: number, time: number) =>
+                getUpcomingLine(lines as never, lineIndex, time) as never,
+            getUpcomingLines: (lines: readonly ModLine[], lineIndex: number, count?: number) =>
+                getUpcomingLines(lines as never, lineIndex, count) as never,
+            buildWordColorRanges: (fullText: string, wordColors: unknown) =>
+                buildWordColorRanges(fullText, wordColors as never),
+            resolveWordColor: (
+                wordText: string,
+                wordColors: unknown,
+                fallbackColor: string,
+                options?: { cjkMatchMode?: 'target-contains-token' | 'bidirectional-contains' | 'exact' },
+            ) => resolveWordColor(wordText, wordColors as never, fallbackColor, {
+                cjkMatchMode: options?.cjkMatchMode,
+            }),
+            isPureMusicText: (text: string) => isPureMusicLyricText(typeof text === 'string' ? text : null),
         },
         visualizer: new Proxy({}, { get: deny('folium.visualizer') }),
     };

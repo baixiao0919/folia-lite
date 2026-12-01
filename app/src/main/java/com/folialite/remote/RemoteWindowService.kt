@@ -45,13 +45,37 @@ class RemoteWindowService : Service() {
     private var webView: WebView? = null
     private var visibilityAnimator: android.animation.ValueAnimator? = null
     private val appFilterListener: () -> Unit = {
-        handler.post {
-            val allowed = com.folialite.AppVisibility.isAllowed(
-                com.folialite.AppVisibility.REMOTE,
-                com.folialite.overlay.ForegroundApps.currentPackage(this@RemoteWindowService),
-            )
-            animateWindowVisible(allowed)
+        handler.post { updateFilterVisibility() }
+    }
+    /** Last answer of the foreground-app filter; the tick only animates when it changes. */
+    private var lastAllowed: Boolean? = null
+    /**
+     * 前台应用检测全在原生侧跑（UsageStats），不依赖 WebView；900ms 一次，切到别的 App
+     * 后妙控窗立即淡出，切回名单里的 App 又淡入。以前只在媒体事件时判断，切 App 后会一直停在
+     * 上一个状态。
+     */
+    private val visibilityTick = object : Runnable {
+        override fun run() {
+            updateFilterVisibility()
+            handler.postDelayed(this, 900L)
         }
+    }
+
+    private fun updateFilterVisibility(force: Boolean = false) {
+        if (!Prefs.remoteOnlyApps) {
+            if (force || lastAllowed != true) {
+                lastAllowed = true
+                animateWindowVisible(true)
+            }
+            return
+        }
+        val allowed = com.folialite.AppVisibility.isAllowed(
+            com.folialite.AppVisibility.REMOTE,
+            com.folialite.overlay.ForegroundApps.currentPackage(this),
+        )
+        if (!force && allowed == lastAllowed) return
+        lastAllowed = allowed
+        animateWindowVisible(allowed)
     }
 
     private fun animateWindowVisible(show: Boolean) {
@@ -102,6 +126,7 @@ class RemoteWindowService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         createWindow()
+        handler.post(visibilityTick)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -115,6 +140,7 @@ class RemoteWindowService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(themeReceiver) }
         widthAnimator?.cancel()
         unlockView?.let { runCatching { windowManager.removeView(it) } }
@@ -192,7 +218,7 @@ class RemoteWindowService : Service() {
         applyLockState()
         instance = this
         running = true
-        appFilterListener()
+        updateFilterVisibility(force = true)
     }
 
     /** 锁定时整个小窗触摸穿透，只保留右上角一个可点的解锁块。 */
