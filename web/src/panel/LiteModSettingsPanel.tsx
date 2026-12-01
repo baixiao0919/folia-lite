@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { liteModFieldLabel, setLiteModValue, useLiteModValues, type LiteModSettingField } from '../app/liteModSettings';
 import type { LiteModRegistration } from '../app/liteMods';
 
@@ -7,7 +8,36 @@ type Props = { registration: LiteModRegistration };
 export default function LiteModSettingsPanel({ registration }: Props) {
     const fields = (registration.def.settings as LiteModSettingField[] | undefined) ?? [];
     const values = useLiteModValues(registration.mode, fields);
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const customPanel = typeof registration.def.settingsPanel === 'function';
+    useEffect(() => {
+        const container = panelRef.current;
+        if (!customPanel || !container) return undefined;
+        container.replaceChildren();
+        const dispose = (registration.def.settingsPanel as (container: HTMLElement, ctx: unknown) => void | (() => void))(
+            container,
+            {
+                settings: {
+                    get: () => values,
+                    set: (key: string, value: unknown) => setLiteModValue(registration.mode, fields, key, value),
+                    reset: () => fields.forEach(field => setLiteModValue(registration.mode, fields, field.key, field.defaultValue)),
+                    onChange: () => () => {},
+                },
+                t: (key: string) => key,
+                theme: {},
+                isDaylight: false,
+            },
+        );
+        return () => { container.replaceChildren(); dispose?.(); };
+    }, [customPanel, registration.mode, fields.length]);
     if (fields.length === 0) return null;
+    if (customPanel) {
+        return (
+            <div className="mt-2 rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] px-3 py-2">
+                <div ref={panelRef} />
+            </div>
+        );
+    }
     return (
         <div className="mt-2 rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] px-3 py-2">
             <div className="mb-1 text-[10px] text-[color:var(--st-t2)]">{registration.label} 设置</div>
