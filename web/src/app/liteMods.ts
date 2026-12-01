@@ -11,10 +11,14 @@ export type LiteModRegistration = {
 
 const registrations = new Map<string, LiteModRegistration>();
 const listeners = new Set<() => void>();
+let snapshot: LiteModRegistration[] = [];
 let loaded = false;
 let loading: Promise<void> | null = null;
 
-const notify = () => listeners.forEach(listener => listener());
+const notify = () => {
+    snapshot = Array.from(registrations.values());
+    listeners.forEach(listener => listener());
+};
 
 const labelOf = (label: unknown, fallback: string): string => {
     if (typeof label === 'string') return label;
@@ -111,7 +115,7 @@ export async function loadLiteMods(force = false): Promise<void> {
     }
 }
 
-export const getLiteModRegistrations = (): LiteModRegistration[] => Array.from(registrations.values());
+export const getLiteModRegistrations = (): LiteModRegistration[] => snapshot;
 
 export const subscribeLiteMods = (listener: () => void) => {
     listeners.add(listener);
