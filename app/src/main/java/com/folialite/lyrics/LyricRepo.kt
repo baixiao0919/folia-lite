@@ -436,6 +436,14 @@ object LyricRepo {
         // 手动匹配是用户明确选的，不让自动结果覆盖。
         if (!manualMatch && manual) return
         val clean = decodeDoc(result)
+        // 空歌词/只有一行不能覆盖当前歌词，否则手动选择会把屏幕清空。
+        if (clean.lines.size < 2) {
+            status = "该来源没有歌词"
+            matching = false
+            revision++
+            notifyListeners()
+            return
+        }
         doc = clean
         manual = manualMatch
         matching = false
@@ -527,7 +535,13 @@ object LyricRepo {
 
     fun applyCandidate(context: Context, candidateId: String): Boolean {
         val ctx = context.applicationContext
-        val candidate = synchronized(candidateCache) { candidateCache[candidateId] } ?: return false
+        val cached = synchronized(candidateCache) { candidateCache[candidateId] }
+        val candidate = cached ?: when {
+            candidateId.startsWith("netease:") -> LyricCandidate(candidateId, "网易云音乐", "", "")
+            candidateId.startsWith("qq:") -> LyricCandidate(candidateId, "QQ 音乐", "", "")
+            candidateId.startsWith("kugou:") -> LyricCandidate(candidateId, "酷狗音乐", "", "")
+            else -> return false
+        }
         val track = MediaRepo.current ?: return false
         manual = true
         matching = true
@@ -535,7 +549,7 @@ object LyricRepo {
         notifyListeners()
         pool.execute {
             val result = fetchCandidate(ctx, candidate)
-            if (result == null) {
+            if (result == null || result.lines.size < 2) {
                 status = "该来源没有歌词"
                 matching = false
                 revision++
