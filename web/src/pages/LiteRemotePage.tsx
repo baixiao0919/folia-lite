@@ -1,202 +1,115 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
-import { PlayerState } from '@/types';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { X } from 'lucide-react';
+import RemoteControlApp from '@/components/remote/RemoteControlApp';
+import '../app/remoteShim';
+import { closeRemoteWindow } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
-import { closeRemoteWindow, control, openPermission } from '../bridge';
 
 type Props = {
     model: LiteModel;
 };
 
-/** Compact remote-control card rendered inside RemoteWindowService. */
+const DESIGN_WIDTH = 594;
+const DESIGN_HEIGHT = 176;
+
+/** Hosts the upstream remote window unchanged, scaled into the Android overlay. */
 export default function LiteRemotePage({ model }: Props) {
-    const [position, setPosition] = useState(() => model.currentTime.get());
-    const track = model.song;
-    const cover = model.coverUrl;
-    const line = model.lines[model.currentLineIndex];
-    const nextLine = model.lines[model.currentLineIndex + 1];
-    const duration = model.duration || (track ? track.durationMs / 1000 : 0);
-    const progress = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
-    const playing = model.playerState === PlayerState.PLAYING;
+    const stageRef = useRef<HTMLDivElement | null>(null);
+    const [scale, setScale] = useState(1);
+    const [remoteRev, setRemoteRev] = useState(0);
+    const backgroundMode = model.state.remoteWindowBackground || 'default';
+    const cardColor = model.state.remoteWindowColor || '#111114';
+    const cardOpacity = Math.min(1, Math.max(0.2, Number(model.state.remoteWindowOpacity) || 0.95));
+    const cardBackground = (() => {
+        const match = /^#([0-9a-f]{6})$/i.exec(cardColor);
+        if (!match) return `rgba(17, 17, 20, ${cardOpacity})`;
+        const value = parseInt(match[1], 16);
+        return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${cardOpacity})`;
+    })();
 
     useEffect(() => {
-        let frame = 0;
-        const tick = () => {
-            setPosition(model.currentTime.get());
-            frame = requestAnimationFrame(tick);
+        // RemoteControlApp reads these on mount; remount when the native settings change.
+        try {
+            localStorage.setItem('remote_background_mode', backgroundMode);
+        } catch {
+            // ignore
+        }
+        setRemoteRev(value => value + 1);
+    }, [
+        backgroundMode,
+        model.state.remoteExpandCover,
+        model.state.remoteTextShade,
+        model.state.remoteLyricPairs,
+    ]);
+
+    useLayoutEffect(() => {
+        const update = () => {
+            const width = stageRef.current?.clientWidth ?? window.innerWidth;
+            const height = stageRef.current?.clientHeight ?? window.innerHeight;
+            setScale(Math.max(0.2, Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT)));
         };
-        frame = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(frame);
-    }, [model.currentTime]);
-
-    useEffect(() => {
-        document.documentElement.classList.add('lite-remote');
-        document.documentElement.style.background = 'transparent';
-        document.body.style.background = 'transparent';
-        document.body.style.overflow = 'hidden';
-        document.body.style.margin = '0';
+        update();
+        const observer = new ResizeObserver(update);
+        if (stageRef.current) observer.observe(stageRef.current);
+        window.addEventListener('resize', update);
         return () => {
-            document.documentElement.classList.remove('lite-remote');
-            document.body.style.background = '';
+            observer.disconnect();
+            window.removeEventListener('resize', update);
         };
     }, []);
 
-    const timeLabel = useMemo(() => {
-        const format = (value: number) => {
-            const total = Math.max(0, Math.floor(value));
-            return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
+    useEffect(() => {
+        const root = document.querySelector<HTMLElement>('.remote-window');
+        if (!root) return undefined;
+        const theme = model.theme;
+        if (theme.accentColor) root.style.setProperty('--remote-sung', theme.accentColor);
+        const colors = theme.wordColors ?? [];
+        const paint = () => {
+            root.querySelectorAll<HTMLElement>('.remote-lyric__word, .remote-lyric__whole').forEach(node => {
+                const text = node.textContent ?? '';
+                const hit = colors.find(entry => entry.word && text.includes(entry.word));
+                if (hit) {
+                    node.style.setProperty('--remote-sung', hit.color);
+                    node.style.setProperty('--remote-unsung', hit.color);
+                } else {
+                    node.style.removeProperty('--remote-sung');
+                    node.style.removeProperty('--remote-unsung');
+                }
+            });
         };
-        return `${format(position)} / ${format(duration)}`;
-    }, [position, duration]);
-
-    const seekAt = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (duration <= 0) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-        control('seek', Math.round(ratio * duration * 1000));
-    };
-
-    const cardColor = model.state.remoteWindowColor || '#111114';
-    const cardOpacity = Math.min(1, Math.max(0.2, Number(model.state.remoteWindowOpacity) || 0.95));
-    const backgroundMode = model.state.remoteWindowBackground || 'default';
-    const textShade = Boolean(model.state.remoteTextShade);
-    const lyricPairs = model.state.remoteLyricPairs === 1 ? 1 : 2;
-    const theme = model.theme;
-    const wordColors = theme.wordColors ?? [];
-    const cardBackground = useMemo(() => {
-        if (backgroundMode === 'transparent') {
-            return textShade ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.02)';
-        }
-        const match = /^#([0-9a-f]{6})$/i.exec(cardColor);
-        const base = match
-            ? `rgba(${parseInt(match[1], 16) >> 16 & 255}, ${parseInt(match[1], 16) >> 8 & 255}, ${parseInt(match[1], 16) & 255}, ${cardOpacity})`
-            : `rgba(17, 17, 20, ${cardOpacity})`;
-        if (backgroundMode === 'cover' && cover) {
-            return `linear-gradient(rgba(8,8,12,${0.55 + (1 - cardOpacity) * 0.3}), rgba(8,8,12,0.82)), url("${cover}") center/cover`;
-        }
-        return base;
-    }, [backgroundMode, cardColor, cardOpacity, cover, textShade]);
-
-    const coloredText = (text: string) => {
-        const entries = wordColors.filter(entry => entry.word && entry.color);
-        if (!entries.length) return text;
-        const pattern = new RegExp(`(${entries.map(entry => entry.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
-        return text.split(pattern).map((part, index) => {
-            const hit = entries.find(entry => entry.word.toLowerCase() === part.toLowerCase());
-            return hit
-                ? <span key={`${part}-${index}`} style={{ color: hit.color }}>{part}</span>
-                : <span key={`${part}-${index}`}>{part}</span>;
-        });
-    };
+        paint();
+        const observer = new MutationObserver(paint);
+        observer.observe(root, { childList: true, subtree: true, characterData: true });
+        return () => observer.disconnect();
+    }, [model.theme, remoteRev]);
 
     return (
         <div
-            className="fixed inset-0 flex items-center justify-center p-[2.5%] text-white"
-            style={{ fontFamily: 'system-ui, sans-serif', background: 'transparent' }}
+            ref={stageRef}
+            className="lite-remote-stage fixed inset-0"
+            style={{ background: 'transparent' }}
         >
             <div
-                className="flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-white/15 shadow-2xl backdrop-blur-xl"
-                style={{ padding: 'clamp(10px, 3.2vw, 22px)', backgroundColor: cardBackground }}
+                className="lite-remote-design"
+                data-remote-bg={backgroundMode}
+                style={{
+                    width: DESIGN_WIDTH,
+                    height: DESIGN_HEIGHT,
+                    transform: `scale(${scale})`,
+                    '--lite-remote-bg': cardBackground,
+                } as CSSProperties}
             >
-                <div className="flex min-h-0 flex-1 items-center gap-[clamp(8px,2.5vw,18px)]">
-                    <div className="flex h-full min-h-0 shrink-0 items-center">
-                        {cover ? (
-                            <img
-                                src={cover}
-                                alt=""
-                                className="aspect-square rounded-xl object-cover"
-                                style={{
-                                    height: model.state.remoteExpandCover === false
-                                        ? 'clamp(42px,14vw,82px)'
-                                        : 'clamp(54px,20vw,118px)',
-                                }}
-                            />
-                        ) : (
-                            <div className="h-[clamp(54px,18vw,110px)] w-[clamp(54px,18vw,110px)] rounded-xl bg-white/10" />
-                        )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                            <div className="min-w-0 flex-1">
-                                <div className="truncate font-semibold" style={{ fontSize: 'clamp(14px,4vw,26px)' }}>
-                                    {track?.name || '未在播放'}
-                                </div>
-                                <div className="truncate text-white/55" style={{ fontSize: 'clamp(10px,2.7vw,16px)' }}>
-                                    {track?.artists?.[0]?.name || 'Folia-Lite'}
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                aria-label="关闭妙控窗"
-                                onClick={closeRemoteWindow}
-                                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/60"
-                            >
-                                <X size={15} />
-                            </button>
-                        </div>
-                        <div className="mt-[clamp(4px,1.4vw,10px)] min-h-0">
-                            <div
-                                className="truncate"
-                                style={{ fontSize: 'clamp(12px,3.5vw,22px)', color: theme.primaryColor || '#fff', textShadow: textShade ? '0 1px 8px rgba(0,0,0,.7)' : undefined }}
-                            >
-                                {line ? coloredText(line.fullText) : (model.state.notificationAccess ? '♪' : '请授予通知使用权')}
-                            </div>
-                            <div
-                                className="truncate text-white/45"
-                                style={{ fontSize: 'clamp(10px,2.8vw,17px)' }}
-                            >
-                                {line?.translation || (lyricPairs > 1 ? nextLine?.fullText : '') || ''}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="mt-[clamp(5px,1.5vw,10px)]">
-                    <div
-                        className="relative h-[clamp(4px,1vw,6px)] w-full cursor-pointer overflow-hidden rounded-full bg-white/15"
-                        onClick={seekAt}
-                    >
-                        <div className="h-full rounded-full" style={{ width: `${progress * 100}%`, backgroundColor: theme.accentColor || 'rgba(255,255,255,.85)' }} />
-                    </div>
-                    <div className="mt-1 flex items-center justify-between text-white/35" style={{ fontSize: 'clamp(8px,2.2vw,12px)' }}>
-                        <span>{timeLabel}</span>
-                        <span>{line?.translation ? '翻译' : '歌词'}</span>
-                    </div>
-                </div>
-
-                <div className="mt-[clamp(2px,1vw,6px)] flex items-center justify-center gap-[clamp(10px,4vw,26px)]">
-                    <button
-                        type="button"
-                        aria-label="上一首"
-                        onClick={() => control('prev')}
-                        className="grid h-[clamp(30px,9vw,44px)] w-[clamp(30px,9vw,44px)] place-items-center rounded-full text-white/75 active:bg-white/10"
-                    >
-                        <ChevronLeft size={22} />
-                    </button>
-                    <button
-                        type="button"
-                        aria-label={playing ? '暂停' : '播放'}
-                        onClick={() => {
-                            if (!model.state.notificationAccess) {
-                                openPermission('notification');
-                                return;
-                            }
-                            control('toggle');
-                        }}
-                        className="grid h-[clamp(38px,11vw,54px)] w-[clamp(38px,11vw,54px)] place-items-center rounded-full bg-white text-black active:scale-95"
-                    >
-                        {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="下一首"
-                        onClick={() => control('next')}
-                        className="grid h-[clamp(30px,9vw,44px)] w-[clamp(30px,9vw,44px)] place-items-center rounded-full text-white/75 active:bg-white/10"
-                    >
-                        <ChevronRight size={22} />
-                    </button>
-                </div>
+                <RemoteControlApp key={remoteRev} />
             </div>
+            <button
+                type="button"
+                aria-label="关闭妙控窗"
+                onClick={closeRemoteWindow}
+                className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white/65 backdrop-blur"
+            >
+                <X size={15} />
+            </button>
         </div>
     );
 }

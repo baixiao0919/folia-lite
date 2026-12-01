@@ -10,7 +10,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -31,6 +33,7 @@ import com.folialite.overlay.OverlayBridge
  * 窗口宽度按屏幕比例收缩并封顶，设计稿是桌面大窗，手机上不会铺满整屏。
  */
 class RemoteWindowService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var params: WindowManager.LayoutParams? = null
     private lateinit var windowManager: WindowManager
@@ -94,7 +97,7 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
         val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * 0.46f).toInt().coerceAtLeast((170 * density).toInt())
+        val height = (width * (176f / 594f)).toInt().coerceAtLeast((48 * density).toInt())
         val params = WindowManager.LayoutParams(
             width,
             height,
@@ -122,7 +125,7 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val baseWidth = minOf((metrics.widthPixels * 0.9f).toInt(), (760 * density).toInt())
         val width = minOf((baseWidth * Prefs.remoteWindowScale).toInt(), (metrics.widthPixels * 0.98f).toInt())
-        val height = (width * 0.46f).toInt().coerceAtLeast((170 * density).toInt())
+        val height = (width * (176f / 594f)).toInt().coerceAtLeast((48 * density).toInt())
         params.width = width
         params.height = height
         runCatching { windowManager.updateViewLayout(view, params) }
@@ -228,7 +231,9 @@ class RemoteWindowService : Service() {
         }
 
         fun refreshStyle(context: Context) {
-            instance?.applyScale()
+            instance?.handler?.post {
+                instance?.applyScale()
+            }
         }
     }
 }

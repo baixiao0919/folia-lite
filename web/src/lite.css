@@ -138,6 +138,38 @@ html.lite-remote body {
     overflow: hidden;
 }
 
+.lite-remote-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+}
+
+.lite-remote-design {
+    position: relative;
+    flex: none;
+    transform-origin: center center;
+}
+
+.lite-remote-design .remote-window {
+    width: 594px;
+    height: 176px;
+}
+
+.lite-remote-design .remote-window[data-bg='default'] .remote-paper {
+    background: var(--lite-remote-bg) !important;
+}
+
+.lite-remote-design[data-remote-bg='transparent'] .remote-window .remote-paper {
+    background: transparent !important;
+    box-shadow: none;
+}
+
+/* 队列/导出/窗口设置属于桌面端，Android 妙控窗里直接隐藏。 */
+.lite-remote-design .remote-key[aria-expanded] {
+    display: none !important;
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;

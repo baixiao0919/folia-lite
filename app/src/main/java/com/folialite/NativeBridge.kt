@@ -82,14 +82,16 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun setRemoteWindow(enabled: Boolean) {
         Prefs.remoteWindowEnabled = enabled
-        if (enabled) {
-            if (!android.provider.Settings.canDrawOverlays(activity)) {
-                activity.openOverlayPermission()
+        activity.runOnUiThread {
+            if (enabled) {
+                if (!android.provider.Settings.canDrawOverlays(activity)) {
+                    activity.openOverlayPermission()
+                } else {
+                    com.folialite.remote.RemoteWindowService.start(activity)
+                }
             } else {
-                com.folialite.remote.RemoteWindowService.start(activity)
+                com.folialite.remote.RemoteWindowService.stop(activity)
             }
-        } else {
-            com.folialite.remote.RemoteWindowService.stop(activity)
         }
     }
 
