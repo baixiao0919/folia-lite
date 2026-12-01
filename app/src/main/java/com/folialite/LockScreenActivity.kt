@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -84,6 +85,7 @@ class LockScreenActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyForceLandscape()
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
         maybeFinishIfUnlocked()
         if (isFinishing) return
@@ -212,6 +214,7 @@ class LockScreenActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyForceLandscape()
         maybeFinishIfUnlocked()
         if (isFinishing) return
         if (::web.isInitialized) {
@@ -222,6 +225,14 @@ class LockScreenActivity : AppCompatActivity() {
 
     private fun maybeFinishIfUnlocked() {
         if (!keyguard.isKeyguardLocked) finish()
+    }
+
+    private fun applyForceLandscape() {
+        requestedOrientation = if (Prefs.forceLandscape && Prefs.forceLandscapeLock) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
 
     override fun onPause() {

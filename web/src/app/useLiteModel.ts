@@ -109,6 +109,10 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.systemBarsAlwaysVisible === b.systemBarsAlwaysVisible
         && a.lockScreenVisualizer === b.lockScreenVisualizer
         && a.uiScale === b.uiScale
+        && a.forceLandscape === b.forceLandscape
+        && a.forceLandscapeMain === b.forceLandscapeMain
+        && a.forceLandscapeOverlay === b.forceLandscapeOverlay
+        && a.forceLandscapeLock === b.forceLandscapeLock
         && a.lastMusicPackage === b.lastMusicPackage
         && a.fixedWakeEnabled === b.fixedWakeEnabled
         && a.fixedWakePackage === b.fixedWakePackage

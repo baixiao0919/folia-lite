@@ -126,8 +126,42 @@ class OverlayService : Service() {
             setVisible(false)
             webView?.reload()
         }
+        applyOrientation()
         updateVisibility()
         return START_STICKY
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientation()
+    }
+
+    /** Force the overlay to draw landscape even when the phone is held portrait. */
+    private fun applyOrientation() {
+        val view = webView ?: return
+        val layout = params ?: return
+        handler.post {
+            runCatching {
+                val metrics = resources.displayMetrics
+                val width = metrics.widthPixels
+                val height = metrics.heightPixels
+                val forced = Prefs.forceLandscape && Prefs.forceLandscapeOverlay && height > width
+                if (forced) {
+                    layout.width = height
+                    layout.height = width
+                    view.rotation = 90f
+                    view.translationX = -(height - width) / 2f
+                    view.translationY = (height - width) / 2f
+                } else {
+                    layout.width = WindowManager.LayoutParams.MATCH_PARENT
+                    layout.height = WindowManager.LayoutParams.MATCH_PARENT
+                    view.rotation = 0f
+                    view.translationX = 0f
+                    view.translationY = 0f
+                }
+                windowManager.updateViewLayout(view, layout)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -263,6 +297,7 @@ class OverlayService : Service() {
         webView = view
         params = layout
         runCatching { windowManager.addView(view, layout) }
+        applyOrientation()
     }
 
     private val assetLoader by lazy {
@@ -415,6 +450,10 @@ class OverlayService : Service() {
             instance?.handler?.post {
                 instance?.webView?.evaluateJavascript(script, null)
             }
+        }
+
+        fun refreshOrientation(context: Context) {
+            instance?.applyOrientation()
         }
     }
 }

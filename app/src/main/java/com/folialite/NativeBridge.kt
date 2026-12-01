@@ -64,6 +64,16 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setForceLandscape(enabled: Boolean, main: Boolean, overlay: Boolean, lock: Boolean) {
+        Prefs.forceLandscape = enabled
+        Prefs.forceLandscapeMain = main
+        Prefs.forceLandscapeOverlay = overlay
+        Prefs.forceLandscapeLock = lock
+        activity.applyForceLandscape()
+        OverlayService.refreshOrientation(activity)
+    }
+
+    @JavascriptInterface
     fun setFixedWake(enabled: Boolean, packageName: String) {
         Prefs.fixedWakeEnabled = enabled
         if (enabled) {

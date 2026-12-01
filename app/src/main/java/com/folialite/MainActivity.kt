@@ -3,6 +3,7 @@ package com.folialite
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
@@ -112,6 +113,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyForceLandscape()
         applySystemBars()
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -174,6 +176,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyForceLandscape()
         applySystemBars()
         OverlayService.setAppForeground(true)
         if (Prefs.overlayEnabled && Settings.canDrawOverlays(this)) OverlayService.start(this)
@@ -234,6 +237,15 @@ class MainActivity : AppCompatActivity() {
                         "${JSONObject.quote(callbackId)}, ${JSONObject.quote(JSONObject().put("ok", false).put("error", "无法打开字体选择器").toString())})",
                 )
             }
+        }
+    }
+
+    /** 主界面强制横屏；关闭后恢复系统方向。 */
+    fun applyForceLandscape() {
+        requestedOrientation = if (Prefs.forceLandscape && Prefs.forceLandscapeMain) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 

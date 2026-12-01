@@ -39,7 +39,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible, setUiScale } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
@@ -95,6 +95,18 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [uiScalePending, setUiScalePending] = useState<{ preview: number; persist: number } | null>(null);
     const [uiScaleCountdown, setUiScaleCountdown] = useState(5);
     const effectiveUiScale = uiScalePending?.preview ?? resolveLiteUiScale(uiScaleState);
+    const [forceLandscape, setForceLandscapeState] = useState(Boolean(model.state.forceLandscape));
+    const [forceLandscapeMain, setForceLandscapeMain] = useState(Boolean(model.state.forceLandscapeMain));
+    const [forceLandscapeOverlay, setForceLandscapeOverlay] = useState(Boolean(model.state.forceLandscapeOverlay));
+    const [forceLandscapeLock, setForceLandscapeLock] = useState(Boolean(model.state.forceLandscapeLock));
+
+    const applyForceLandscape = (enabled: boolean, main: boolean, overlay: boolean, lock: boolean) => {
+        setForceLandscapeState(enabled);
+        setForceLandscapeMain(main);
+        setForceLandscapeOverlay(overlay);
+        setForceLandscapeLock(lock);
+        setForceLandscape(enabled, main, overlay, lock);
+    };
     const knownApps = model.state.knownMusicApps ?? [];
     const [fixedWake, setFixedWake] = useState(Boolean(model.state.fixedWakeEnabled));
     const [fixedPackage, setFixedPackage] = useState(
@@ -130,6 +142,17 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setUiScaleState(Number(model.state.uiScale ?? 0));
     }, [model.state.uiScale]);
+    useEffect(() => {
+        setForceLandscapeState(Boolean(model.state.forceLandscape));
+        setForceLandscapeMain(Boolean(model.state.forceLandscapeMain));
+        setForceLandscapeOverlay(Boolean(model.state.forceLandscapeOverlay));
+        setForceLandscapeLock(Boolean(model.state.forceLandscapeLock));
+    }, [
+        model.state.forceLandscape,
+        model.state.forceLandscapeMain,
+        model.state.forceLandscapeOverlay,
+        model.state.forceLandscapeLock,
+    ]);
 
     useEffect(() => {
         if (!uiScalePending) return undefined;
@@ -523,6 +546,54 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         </div>
                     </div>
                 </PanelRow>
+                <PanelRow label="强制横屏" hint="不随手机方向，指定界面始终横屏">
+                    <Toggle
+                        checked={forceLandscape}
+                        onChange={value => applyForceLandscape(
+                            value,
+                            forceLandscapeMain,
+                            forceLandscapeOverlay,
+                            forceLandscapeLock,
+                        )}
+                    />
+                </PanelRow>
+                {forceLandscape && (
+                    <>
+                        <PanelRow label="主界面横屏" hint="播放页、面板和墙面">
+                            <Toggle
+                                checked={forceLandscapeMain}
+                                onChange={value => applyForceLandscape(
+                                    true,
+                                    value,
+                                    forceLandscapeOverlay,
+                                    forceLandscapeLock,
+                                )}
+                            />
+                        </PanelRow>
+                        <PanelRow label="悬浮窗横屏" hint="悬浮窗舞台按横屏绘制">
+                            <Toggle
+                                checked={forceLandscapeOverlay}
+                                onChange={value => applyForceLandscape(
+                                    true,
+                                    forceLandscapeMain,
+                                    value,
+                                    forceLandscapeLock,
+                                )}
+                            />
+                        </PanelRow>
+                        <PanelRow label="锁屏横屏" hint="锁屏可视化强制横屏">
+                            <Toggle
+                                checked={forceLandscapeLock}
+                                onChange={value => applyForceLandscape(
+                                    true,
+                                    forceLandscapeMain,
+                                    forceLandscapeOverlay,
+                                    value,
+                                )}
+                            />
+                        </PanelRow>
+                    </>
+                )}
                 <PanelRow
                     label="睡眠定时"
                     hint={sleepEnabled

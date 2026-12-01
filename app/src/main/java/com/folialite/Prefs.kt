@@ -118,4 +118,20 @@ object Prefs {
     var uiScale: Float
         get() = sp.getFloat("ui_scale", 0f)
         set(value) = sp.edit().putFloat("ui_scale", value.coerceIn(1f, 2.5f)).apply()
+
+    var forceLandscape: Boolean
+        get() = sp.getBoolean("force_landscape", false)
+        set(value) = sp.edit().putBoolean("force_landscape", value).apply()
+
+    var forceLandscapeMain: Boolean
+        get() = sp.getBoolean("force_landscape_main", false)
+        set(value) = sp.edit().putBoolean("force_landscape_main", value).apply()
+
+    var forceLandscapeOverlay: Boolean
+        get() = sp.getBoolean("force_landscape_overlay", false)
+        set(value) = sp.edit().putBoolean("force_landscape_overlay", value).apply()
+
+    var forceLandscapeLock: Boolean
+        get() = sp.getBoolean("force_landscape_lock", false)
+        set(value) = sp.edit().putBoolean("force_landscape_lock", value).apply()
 }

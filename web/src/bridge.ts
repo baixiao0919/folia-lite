@@ -20,6 +20,10 @@ export type StateData = {
     systemBarsAlwaysVisible?: boolean;
     lockScreenVisualizer?: boolean;
     uiScale?: number;
+    forceLandscape?: boolean;
+    forceLandscapeMain?: boolean;
+    forceLandscapeOverlay?: boolean;
+    forceLandscapeLock?: boolean;
     knownMusicApps?: KnownMusicApp[];
     lastMusicPackage?: string;
     fixedWakeEnabled?: boolean;
@@ -65,6 +69,7 @@ type NativeBridge = {
     setSystemBarsVisible?: (visible: boolean) => void;
     setLockScreenVisualizer?: (enabled: boolean) => void;
     setUiScale?: (scale: number) => void;
+    setForceLandscape?: (enabled: boolean, main: boolean, overlay: boolean, lock: boolean) => void;
     exitLockScreen?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
     chooseRandomVisualizerMode?: (songKey: string, modesJson: string, current: string) => string;
@@ -141,6 +146,10 @@ const demoState: StateData = {
     systemBarsAlwaysVisible: false,
     lockScreenVisualizer: false,
     uiScale: 0,
+    forceLandscape: false,
+    forceLandscapeMain: false,
+    forceLandscapeOverlay: false,
+    forceLandscapeLock: false,
     knownMusicApps: [],
     lastMusicPackage: '',
     fixedWakeEnabled: false,
@@ -227,6 +236,19 @@ export function setLockScreenVisualizer(enabled: boolean) {
 export function setUiScale(scale: number) {
     try {
         bridge?.setUiScale?.(scale);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setForceLandscape(
+    enabled: boolean,
+    main: boolean,
+    overlay: boolean,
+    lock: boolean,
+) {
+    try {
+        bridge?.setForceLandscape?.(enabled, main, overlay, lock);
     } catch (_) {
         // ignore
     }
