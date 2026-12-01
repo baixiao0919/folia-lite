@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -41,6 +42,7 @@ class OverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var windowManager: WindowManager
     private var webView: WebView? = null
+    private var rootView: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var animator: ValueAnimator? = null
     private var visible = false
@@ -139,27 +141,44 @@ class OverlayService : Service() {
     /** Force the overlay to draw landscape even when the phone is held portrait. */
     private fun applyOrientation() {
         val view = webView ?: return
+        val root = rootView ?: return
         val layout = params ?: return
         handler.post {
             runCatching {
                 val metrics = resources.displayMetrics
                 val width = metrics.widthPixels
                 val height = metrics.heightPixels
+                // 全屏窗口本身不旋转，只旋转里面的 WebView；已经是横屏时保持正常铺满。
+                layout.width = WindowManager.LayoutParams.MATCH_PARENT
+                layout.height = WindowManager.LayoutParams.MATCH_PARENT
+                windowManager.updateViewLayout(root, layout)
+
+                val child = view.layoutParams as? FrameLayout.LayoutParams
+                    ?: FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    )
                 val forced = Prefs.forceLandscape && Prefs.forceLandscapeOverlay && height > width
                 if (forced) {
-                    layout.width = height
-                    layout.height = width
+                    val longSide = maxOf(width, height)
+                    val shortSide = minOf(width, height)
+                    child.width = longSide
+                    child.height = shortSide
+                    child.gravity = Gravity.TOP or Gravity.START
+                    view.layoutParams = child
                     view.rotation = 90f
-                    view.translationX = -(height - width) / 2f
-                    view.translationY = (height - width) / 2f
+                    view.translationX = -(longSide - shortSide) / 2f
+                    view.translationY = (longSide - shortSide) / 2f
                 } else {
-                    layout.width = WindowManager.LayoutParams.MATCH_PARENT
-                    layout.height = WindowManager.LayoutParams.MATCH_PARENT
+                    child.width = FrameLayout.LayoutParams.MATCH_PARENT
+                    child.height = FrameLayout.LayoutParams.MATCH_PARENT
+                    child.gravity = Gravity.TOP or Gravity.START
+                    view.layoutParams = child
                     view.rotation = 0f
                     view.translationX = 0f
                     view.translationY = 0f
                 }
-                windowManager.updateViewLayout(view, layout)
+                view.requestLayout()
             }
         }
     }
@@ -172,10 +191,12 @@ class OverlayService : Service() {
         runCatching { unregisterReceiver(assetReceiver) }
         LyricRepo.removeListener(trackListener)
         animator?.cancel()
-        webView?.let {
+        rootView?.let {
             runCatching { windowManager.removeView(it) }
-            it.destroy()
+            it.removeAllViews()
         }
+        webView?.destroy()
+        rootView = null
         webView = null
         running = false
         instance = null
@@ -296,7 +317,19 @@ class OverlayService : Service() {
         }
         webView = view
         params = layout
-        runCatching { windowManager.addView(view, layout) }
+        val container = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                view,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+        rootView = container
+        runCatching { windowManager.addView(container, layout) }
         applyOrientation()
     }
 
