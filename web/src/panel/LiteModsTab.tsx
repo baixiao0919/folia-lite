@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Boxes, FolderOpen, Upload } from 'lucide-react';
 import { listMods, modsPath, openModsFolder, pickModZip, removeMod, setModEnabled, type InstalledMod } from '../bridge';
 import { getLiteModRegistrations, loadLiteMods } from '../app/liteMods';
-import LiteOriginalMods from './LiteOriginalMods';
+import LiteModMarket from './LiteModMarket';
 
 /** 模组页只显示已安装模组；市场是单独页面。 */
 export default function LiteModsTab() {
@@ -20,7 +21,10 @@ export default function LiteModsTab() {
 
     useEffect(() => { void refresh(); }, []);
 
-    if (marketOpen) return <LiteOriginalMods theme={null} onClose={() => { setMarketOpen(false); void refresh(); }} />;
+    if (marketOpen) return createPortal(
+        <LiteModMarket onClose={() => { setMarketOpen(false); void refresh(); }} />,
+        document.body,
+    );
 
     return (
         <div className="flex h-full min-h-0 flex-col px-1 pb-3">

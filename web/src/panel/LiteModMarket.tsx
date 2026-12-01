@@ -65,10 +65,14 @@ export default function LiteModMarket({ onClose }: Props) {
     };
 
     useEffect(() => { void refreshInstalled(); load(); }, []);
-    const visible = useMemo(() => mods.filter(isWanted), [mods]);
+    const visible = useMemo(() => {
+        const wanted = mods.filter(isWanted);
+        if (wanted.length > 0) return wanted;
+        return mods.filter(mod => !mod.hasMain);
+    }, [mods]);
 
     return (
-        <div className="flex h-full min-h-0 flex-col">
+        <div className="fixed inset-0 z-[500] flex flex-col bg-[var(--st-win)] px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))] text-[color:var(--st-t1)]">
             <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
                 <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--st-fill)] text-[color:var(--st-t2)]" aria-label="返回模组">
                     <ArrowLeft size={15} />
@@ -84,7 +88,7 @@ export default function LiteModMarket({ onClose }: Props) {
             {loading && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">正在获取模组…</div>}
             {notice && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">{notice}</div>}
             {error && <div className="mb-2 rounded-lg bg-red-500/15 px-3 py-2 text-[11px] text-red-300">{error}</div>}
-            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-2">
+            <div className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 auto-rows-min grid-cols-1 gap-2 overflow-y-auto pb-2 sm:grid-cols-2 lg:grid-cols-3">
                 {!loading && !error && visible.length === 0 && (
                     <div className="rounded-xl bg-[var(--st-fill)] px-3 py-4 text-[11px] text-[color:var(--st-t2)]">暂无兼容模组</div>
                 )}

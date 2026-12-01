@@ -49,7 +49,7 @@ object ModMarketClient {
     }
 
     fun install(context: android.content.Context, url: String, sha256: String): String {
-        val safe = url.trim()
+        val safe = if (url.trim().startsWith("/")) ORIGIN + url.trim() else url.trim()
         if (!safe.startsWith("$ORIGIN/downloads/") || safe.contains("..")) {
             return JSONObject().put("ok", false).put("error", "下载地址不在市场域名内").toString()
         }
