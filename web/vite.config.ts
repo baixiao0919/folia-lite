@@ -19,6 +19,16 @@ export default defineConfig({
     plugins: [
         react(),
         {
+            name: 'folia-lite-sonnet-safe-area',
+            transform(code: string, id: string) {
+                if (!id.replace(/\\/g, '/').endsWith('sonnet/sonnetSceneBuilder.ts')) return null;
+                return code.replace(
+                    'descText.position.set(width - 20, 20);',
+                    "descText.position.set(width - 20 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lite-safe-right')) || 0), 20 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lite-safe-top')) || 0));",
+                );
+            },
+        },
+        {
             name: 'folia-lite-locale',
             resolveId(id: string) {
                 if (id === 'virtual:folia-locale-zh-TW') return '\0folia-lite-locale';
