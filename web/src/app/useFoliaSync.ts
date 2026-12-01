@@ -6,6 +6,7 @@ import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
 import { usePlayingSongLocatorStore } from '@/stores/usePlayingSongLocatorStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
+import { currentTime as foliaCurrentTime, lyricCurrentTime as foliaLyricCurrentTime } from '@/stores/motionSignals';
 import type { LiteModel } from './useLiteModel';
 
 // src/app/useFoliaSync.ts
@@ -64,6 +65,21 @@ export function useFoliaSync(model: LiteModel, view: AppView): void {
         model.coverUrl,
         model.state.offset,
     ]);
+
+    // 视频背景层读的是 folia 的全局时钟；不同步的话它会一直以为歌曲在 0 秒，
+    // 每次漂移校正都跳回开头，看起来就是反复播放前几秒。
+    useEffect(() => {
+        const syncCurrent = (value: number) => foliaCurrentTime.set(value);
+        const syncLyric = (value: number) => foliaLyricCurrentTime.set(value);
+        syncCurrent(model.currentTime.get());
+        syncLyric(model.lyricTime.get());
+        const unsubscribeCurrent = model.currentTime.on('change', syncCurrent);
+        const unsubscribeLyric = model.lyricTime.on('change', syncLyric);
+        return () => {
+            unsubscribeCurrent();
+            unsubscribeLyric();
+        };
+    }, [model.currentTime, model.lyricTime]);
 
     // 定位按钮问的是「正在播放的那首在不在墙上」；Lite 没有资料库集合，清掉上次的提问。
     useEffect(() => {

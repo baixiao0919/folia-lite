@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Segmented } from '@/components/modal/settings/kit';
 import { appendVisualizerBackgroundEntry } from '@/components/visualizer/backgrounds/registry';
@@ -23,11 +22,9 @@ const MAX_VIDEO_LABEL = '200 MB';
 
 function VideoBackgroundSettings() {
     const video = useVideoLayerSettingsStore(useShallow(state => ({
-        enabled: state.videoLayerEnabled,
         url: state.videoLayerUrl,
         opacity: state.videoLayerOpacity,
         fit: state.videoLayerFit,
-        setEnabled: state.setVideoLayerEnabled,
         setUrl: state.setVideoLayerUrl,
         setOpacity: state.setVideoLayerOpacity,
         setFit: state.setVideoLayerFit,
@@ -56,7 +53,6 @@ function VideoBackgroundSettings() {
             const asset = await pickNativeVideo();
             if (!asset?.path) throw new Error('没有选择视频');
             video.setUrl(videoAssetUrl(asset.path));
-            video.setEnabled(true);
             localStorage.setItem(VIDEO_PRIVATE_FILE_KEY, '1');
             setPrivateName(asset.name ?? '');
             setUrlDraft(videoAssetUrl(asset.path));
@@ -79,13 +75,6 @@ function VideoBackgroundSettings() {
 
     return (
         <div className="space-y-3 py-2">
-            <div className="flex items-center justify-between">
-                <div>
-                    <div className="text-[12px] font-medium text-[color:var(--st-t1)]">启用视频背景</div>
-                    <div className="text-[10px] text-[color:var(--st-t2)]">静音循环，跟随播放进度</div>
-                </div>
-                <Toggle checked={video.enabled} onChange={video.setEnabled} />
-            </div>
             <div>
                 <div className="mb-1 text-[11px] text-[color:var(--st-t2)]">视频 URL</div>
                 <input
