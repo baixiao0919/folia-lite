@@ -142,6 +142,21 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun clearVideoAsset() {
         VideoStore.clear(activity)
+        AssetPush.push(activity, "video", "{}")
+    }
+
+    @JavascriptInterface
+    fun pickFont(callbackId: String) {
+        activity.pickFont(callbackId)
+    }
+
+    @JavascriptInterface
+    fun fontAsset(): String = FontStore.currentJson(activity)
+
+    @JavascriptInterface
+    fun clearFontAsset() {
+        FontStore.clear(activity)
+        AssetPush.push(activity, "font", "{}")
     }
 
     @JavascriptInterface

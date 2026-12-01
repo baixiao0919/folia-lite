@@ -50,6 +50,19 @@ class LockScreenActivity : AppCompatActivity() {
             }
         }
     }
+    private val assetReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val kind = intent?.getStringExtra(AssetPush.EXTRA_KIND) ?: return
+            val json = intent.getStringExtra(AssetPush.EXTRA_JSON) ?: return
+            if (::web.isInitialized) {
+                web.evaluateJavascript(
+                    "window.__foliaAssetPushed && window.__foliaAssetPushed(" +
+                        "${JSONObject.quote(kind)}, ${JSONObject.quote(json)})",
+                    null,
+                )
+            }
+        }
+    }
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -61,6 +74,10 @@ class LockScreenActivity : AppCompatActivity() {
             .addPathHandler(
                 "/video/",
                 WebViewAssetLoader.InternalStoragePathHandler(this, VideoStore.root(this)),
+            )
+            .addPathHandler(
+                "/font/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)),
             )
             .build()
     }
@@ -161,6 +178,12 @@ class LockScreenActivity : AppCompatActivity() {
             IntentFilter(ThemePush.ACTION),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            this,
+            assetReceiver,
+            IntentFilter(AssetPush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -214,6 +237,7 @@ class LockScreenActivity : AppCompatActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(unlockReceiver) }
         runCatching { unregisterReceiver(themeReceiver) }
+        runCatching { unregisterReceiver(assetReceiver) }
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }

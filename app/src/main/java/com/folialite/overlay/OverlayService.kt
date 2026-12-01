@@ -61,6 +61,19 @@ class OverlayService : Service() {
             }
         }
     }
+    private val assetReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val kind = intent?.getStringExtra(com.folialite.AssetPush.EXTRA_KIND) ?: return
+            val json = intent.getStringExtra(com.folialite.AssetPush.EXTRA_JSON) ?: return
+            handler.post {
+                webView?.evaluateJavascript(
+                    "window.__foliaAssetPushed && window.__foliaAssetPushed(" +
+                        "${JSONObject.quote(kind)}, ${JSONObject.quote(json)})",
+                    null,
+                )
+            }
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             updateVisibility()
@@ -81,6 +94,12 @@ class OverlayService : Service() {
             this,
             themeReceiver,
             IntentFilter(ThemePush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ContextCompat.registerReceiver(
+            this,
+            assetReceiver,
+            IntentFilter(com.folialite.AssetPush.ACTION),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         LyricRepo.addListener(trackListener)
@@ -116,6 +135,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(themeReceiver) }
+        runCatching { unregisterReceiver(assetReceiver) }
         LyricRepo.removeListener(trackListener)
         animator?.cancel()
         webView?.let {
@@ -260,6 +280,13 @@ class OverlayService : Service() {
                 WebViewAssetLoader.InternalStoragePathHandler(
                     this,
                     com.folialite.VideoStore.root(this),
+                ),
+            )
+            .addPathHandler(
+                "/font/",
+                WebViewAssetLoader.InternalStoragePathHandler(
+                    this,
+                    com.folialite.FontStore.root(this),
                 ),
             )
             .build()

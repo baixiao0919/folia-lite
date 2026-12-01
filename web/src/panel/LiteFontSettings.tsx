@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Type, Upload, X } from 'lucide-react';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import type { Theme } from '@/types';
+import { clearNativeFont, pickNativeFont } from '../bridge';
+import { applyNativeFont, removeNativeFont } from '../app/nativeFont';
 
 type Props = {
     onClose: () => void;
@@ -20,25 +22,35 @@ export default function LiteFontSettings({ onClose }: Props) {
     const customFont = useTypographySettingsStore(state => state.lyricsCustomFont);
     const setFontStyle = useTypographySettingsStore(state => state.handleSetLyricsFontStyle);
     const setCustomFont = useTypographySettingsStore(state => state.handleSetLyricsCustomFont);
-    const uploadFont = useTypographySettingsStore(state => state.handleUploadLyricsCustomFont);
     const [error, setError] = useState('');
     const [uploading, setUploading] = useState(false);
-    const inputRef = useRef<HTMLInputElement>(null);
 
     const chooseStyle = (style: Theme['fontStyle']) => {
-        setCustomFont(null);
+        localStorage.removeItem('lite_native_font_active');
+        removeNativeFont();
         setFontStyle(style);
         onClose();
     };
 
-    const onFile = async (file: File | undefined) => {
-        if (!file) return;
+    const upload = async () => {
         setUploading(true);
         setError('');
-        const result = await uploadFont(file);
-        setUploading(false);
-        if (result.ok) onClose();
-        else setError(result.error ?? '字体加载失败');
+        try {
+            const asset = await pickNativeFont();
+            applyNativeFont(asset);
+            onClose();
+        } catch (uploadError) {
+            setError(uploadError instanceof Error ? uploadError.message : '字体加载失败');
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    const clear = () => {
+        clearNativeFont();
+        removeNativeFont();
+        setCustomFont(null);
+        onClose();
     };
 
     return createPortal(
@@ -77,27 +89,17 @@ export default function LiteFontSettings({ onClose }: Props) {
 
                 <button
                     type="button"
-                    onClick={() => inputRef.current?.click()}
+                    onClick={() => void upload()}
                     className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-[13px] font-medium text-black disabled:opacity-50"
                     disabled={uploading}
                 >
                     <Upload size={15} />
                     {uploading ? '正在加载字体…' : '上传自定义字体'}
                 </button>
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
-                    className="hidden"
-                    onChange={event => {
-                        void onFile(event.target.files?.[0]);
-                        event.target.value = '';
-                    }}
-                />
                 {customFont && (
                     <div className="mt-2 flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-[11px] text-white/70">
                         <span className="truncate">当前：{customFont.label || customFont.family}</span>
-                        <button type="button" onClick={() => setCustomFont(null)} className="ml-2 shrink-0 text-white/45 hover:text-white">清除</button>
+                        <button type="button" onClick={clear} className="ml-2 shrink-0 text-white/45 hover:text-white">清除</button>
                     </div>
                 )}
                 {error && <div className="mt-2 rounded-lg bg-red-500/15 px-3 py-2 text-[11px] text-red-300">{error}</div>}

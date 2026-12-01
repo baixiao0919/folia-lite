@@ -43,6 +43,9 @@ class OverlayBridge(
     fun videoAsset(): String = com.folialite.VideoStore.currentJson(context)
 
     @JavascriptInterface
+    fun fontAsset(): String = com.folialite.FontStore.currentJson(context)
+
+    @JavascriptInterface
     fun chooseRandomVisualizerMode(songKey: String, modesJson: String, current: String): String =
         com.folialite.RandomVisualizerStore.choose(songKey, modesJson, current)
 

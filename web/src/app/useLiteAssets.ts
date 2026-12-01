@@ -3,15 +3,16 @@ import { getMonetBackgroundImage } from '@/services/monetBackgroundImage';
 import { getMonetPortraitImage } from '@/services/monetPortraitImage';
 import { getCustomCappellaAvatar } from '@/services/cappellaAvatarPack';
 import { getCustomCappellaEmojiPack } from '@/services/cappellaEmojiPack';
-import { restoreUploadedLyricsFont } from '@/services/customLyricsFont';
-import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
 import {
     cappellaAssetUrl,
     cappellaAssets as nativeCappellaAssets,
     hasNativeCappellaAssets,
+    videoAssetUrl,
 } from '../bridge';
+import { useVideoLayerSettingsStore } from '@/stores/useVideoLayerSettingsStore';
+import { applyNativeFont, removeNativeFont, restoreNativeFont } from './nativeFont';
 
 // src/app/useLiteAssets.ts
 // Lite 没有原版 App 的 useAppPreferences，上传的莫奈背景 / 莫奈肖像默认会一直停在「加载中」，
@@ -25,13 +26,41 @@ export function useLiteAssets() {
     const storedMonetPortrait = useVisualizerAssetStore(state => state.storedMonetPortraitImage);
     const storedCappellaAvatarPack = useVisualizerAssetStore(state => state.storedCappellaAvatarPack);
     const storedCappellaEmojiPack = useVisualizerAssetStore(state => state.storedCappellaEmojiPack);
-    const customFont = useTypographySettingsStore(state => state.lyricsCustomFont);
 
-    // 原版 App 会在启动时恢复上传的字体；Lite 自己补上，否则悬浮窗/刷新后字体文件没注册。
+    // 原版 App 会在启动时恢复上传的字体；现在字体由 Kotlin 私有目录统一管理。
     useEffect(() => {
-        if (customFont?.source !== 'uploaded' || !customFont.fontId) return;
-        void restoreUploadedLyricsFont(customFont.fontId).catch(() => {});
-    }, [customFont?.fontId, customFont?.source]);
+        restoreNativeFont();
+    }, []);
+
+    useEffect(() => {
+        (window as unknown as {
+            __foliaAssetPushed?: (kind: string, raw: string) => void;
+        }).__foliaAssetPushed = (kind, raw) => {
+            let parsed: { path?: string; name?: string } = {};
+            try {
+                parsed = JSON.parse(raw) as { path?: string; name?: string };
+            } catch {
+                return;
+            }
+            if (kind === 'font') {
+                if (parsed.path) applyNativeFont(parsed);
+                else removeNativeFont();
+            } else if (kind === 'video') {
+                if (parsed.path) {
+                    localStorage.setItem('lite_video_private_file', '1');
+                    useVideoLayerSettingsStore.getState().setVideoLayerUrl(videoAssetUrl(parsed.path));
+                } else {
+                    localStorage.removeItem('lite_video_private_file');
+                    useVideoLayerSettingsStore.getState().setVideoLayerUrl('');
+                }
+            }
+        };
+        return () => {
+            delete (window as unknown as {
+                __foliaAssetPushed?: (kind: string, raw: string) => void;
+            }).__foliaAssetPushed;
+        };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;

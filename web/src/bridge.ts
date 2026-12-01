@@ -71,6 +71,9 @@ type NativeBridge = {
     cachedAiTheme?: (songKey: string) => string;
     saveAiTheme?: (songKey: string, json: string) => void;
     pushTheme?: (json: string) => void;
+    pickFont?: (callbackId: string) => void;
+    fontAsset?: () => string;
+    clearFontAsset?: () => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
@@ -280,6 +283,66 @@ export function pushThemeNative(json: string) {
     } catch (_) {
         // ignore
     }
+}
+
+export type NativeFontAsset = { name?: string; path?: string; size?: number; ok?: boolean; error?: string };
+
+export function fontAssetUrl(path: string): string {
+    return `${window.location.origin}/font/${encodeURIComponent(path)}`;
+}
+
+export function nativeFontAsset(): NativeFontAsset | null {
+    try {
+        const raw = bridge?.fontAsset?.();
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as NativeFontAsset;
+        return parsed.path ? parsed : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function clearNativeFont() {
+    try {
+        bridge?.clearFontAsset?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+let fontCallback: ((asset: NativeFontAsset) => void) | null = null;
+let fontCallbackId = '';
+let fontHookInstalled = false;
+
+export function pickNativeFont(): Promise<NativeFontAsset> {
+    return new Promise((resolve, reject) => {
+        if (!bridge?.pickFont) {
+            reject(new Error('当前环境不支持原生字体选择'));
+            return;
+        }
+        if (!fontHookInstalled) {
+            fontHookInstalled = true;
+            (window as unknown as {
+                __foliaFontPicked?: (id: string, raw: string) => void;
+            }).__foliaFontPicked = (id, raw) => {
+                if (id !== fontCallbackId || !fontCallback) return;
+                const callback = fontCallback;
+                fontCallback = null;
+                fontCallbackId = '';
+                try {
+                    callback(JSON.parse(raw) as NativeFontAsset);
+                } catch {
+                    callback({ ok: false, error: '字体返回格式错误' });
+                }
+            };
+        }
+        fontCallbackId = `lite-font-${Date.now()}`;
+        fontCallback = asset => {
+            if (asset.ok && asset.path) resolve(asset);
+            else reject(new Error(asset.error || '未选择字体'));
+        };
+        bridge.pickFont(fontCallbackId);
+    });
 }
 
 /** 固定唤醒：开启后只拉这个平台；空 package 让原生沿用最近播放。 */

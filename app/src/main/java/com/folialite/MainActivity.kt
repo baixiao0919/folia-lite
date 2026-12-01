@@ -31,11 +31,22 @@ class MainActivity : AppCompatActivity() {
     private var pendingCappellaKind: String? = null
     private var pendingCappellaCallback: String? = null
     private var pendingVideoCallback: String? = null
+    private var pendingFontCallback: String? = null
     private val themeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val json = intent?.getStringExtra(ThemePush.EXTRA_JSON) ?: return
             evaluateJs(
                 "window.__foliaThemePushed && window.__foliaThemePushed(${JSONObject.quote(json)})",
+            )
+        }
+    }
+    private val assetReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val kind = intent?.getStringExtra(AssetPush.EXTRA_KIND) ?: return
+            val json = intent.getStringExtra(AssetPush.EXTRA_JSON) ?: return
+            evaluateJs(
+                "window.__foliaAssetPushed && window.__foliaAssetPushed(" +
+                    "${JSONObject.quote(kind)}, ${JSONObject.quote(json)})",
             )
         }
     }
@@ -60,8 +71,24 @@ class MainActivity : AppCompatActivity() {
         } else {
             VideoStore.importUri(this, uri).toString()
         }
+        if (uri != null) AssetPush.push(this, "video", json)
         evaluateJs(
             "window.__foliaVideoPicked && window.__foliaVideoPicked(" +
+                "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json)})",
+        )
+    }
+    private val fontPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val callbackId = pendingFontCallback
+        pendingFontCallback = null
+        if (callbackId == null) return@registerForActivityResult
+        val json = if (uri == null) {
+            JSONObject().put("ok", false).put("error", "未选择字体").toString()
+        } else {
+            FontStore.importUri(this, uri).toString()
+        }
+        if (uri != null) AssetPush.push(this, "font", json)
+        evaluateJs(
+            "window.__foliaFontPicked && window.__foliaFontPicked(" +
                 "${JSONObject.quote(callbackId)}, ${JSONObject.quote(json)})",
         )
     }
@@ -75,6 +102,10 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler(
                 "/video/",
                 WebViewAssetLoader.InternalStoragePathHandler(this, VideoStore.root(this)),
+            )
+            .addPathHandler(
+                "/font/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)),
             )
             .build()
     }
@@ -132,6 +163,12 @@ class MainActivity : AppCompatActivity() {
             IntentFilter(ThemePush.ACTION),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            this,
+            assetReceiver,
+            IntentFilter(AssetPush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         applyKeepScreenOn()
     }
 
@@ -186,6 +223,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun pickFont(callbackId: String) {
+        if (pendingFontCallback != null) return
+        pendingFontCallback = callbackId
+        runOnUiThread {
+            runCatching { fontPicker.launch("*/*") }.onFailure {
+                pendingFontCallback = null
+                evaluateJs(
+                    "window.__foliaFontPicked && window.__foliaFontPicked(" +
+                        "${JSONObject.quote(callbackId)}, ${JSONObject.quote(JSONObject().put("ok", false).put("error", "无法打开字体选择器").toString())})",
+                )
+            }
+        }
+    }
+
     /** 开启时让内容避开状态栏/导航栏并一直显示它们；关闭时回到沉浸式全屏。 */
     fun applySystemBars(always: Boolean = Prefs.alwaysShowSystemBars) {
         WindowCompat.setDecorFitsSystemWindows(window, always)
@@ -232,6 +283,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(themeReceiver) }
+        runCatching { unregisterReceiver(assetReceiver) }
         if (::web.isInitialized) {
             web.destroy()
         }
