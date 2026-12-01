@@ -21,6 +21,7 @@ export default function LiteRemotePage({ model }: Props) {
     const stageRef = useRef<HTMLDivElement | null>(null);
     const [scale, setScale] = useState(1);
     const [remoteRev, setRemoteRev] = useState(0);
+    const [lockVisible, setLockVisible] = useState(false);
     const backgroundMode = model.state.remoteWindowBackground || 'default';
     const cardColor = model.state.remoteWindowColor || '#111114';
     const cardOpacity = Math.min(1, Math.max(0.2, Number(model.state.remoteWindowOpacity) || 0.95));
@@ -76,6 +77,20 @@ export default function LiteRemotePage({ model }: Props) {
 
     // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
     useEffect(() => {
+        const show = () => setLockVisible(true);
+        (window as unknown as { __foliaShowLockButton?: () => void }).__foliaShowLockButton = show;
+        return () => {
+            delete (window as unknown as { __foliaShowLockButton?: () => void }).__foliaShowLockButton;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!lockVisible) return undefined;
+        const timer = window.setTimeout(() => setLockVisible(false), 4000);
+        return () => window.clearTimeout(timer);
+    }, [lockVisible]);
+
+    useEffect(() => {
         // If the broadcast was missed (window opened later), ask Kotlin for the active theme.
         const raw = readNativeThemeCache();
         if (raw) {
@@ -117,8 +132,8 @@ export default function LiteRemotePage({ model }: Props) {
                         // 中文关键词可能被拆到多个逐字 span 里：按整行字符范围给重叠的 span 上色。
                         ranges.forEach(range => {
                             if (range.start < end && range.end > start && range.node.textContent) {
+                                // 只改“已唱”的颜色；未唱部分保持原本灰色，扫到歌词时才显出关键词色。
                                 range.node.style.setProperty('--remote-sung', entry.color);
-                                range.node.style.setProperty('--remote-unsung', entry.color);
                             }
                         });
                         from = start + Math.max(1, needle.length);
@@ -153,12 +168,23 @@ export default function LiteRemotePage({ model }: Props) {
             </div>
             <button
                 type="button"
-                aria-label={model.state.remoteWindowLocked ? '解锁妙控窗' : '锁定妙控窗'}
-                onClick={() => setRemoteWindowLocked(!model.state.remoteWindowLocked)}
-                className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white/65 backdrop-blur"
-            >
-                {model.state.remoteWindowLocked ? <Lock size={15} /> : <LockOpen size={15} />}
-            </button>
+                aria-label="显示妙控窗控制"
+                onClick={() => setLockVisible(true)}
+                className="absolute right-0 top-0 z-20 h-10 w-10 bg-transparent"
+            />
+            {lockVisible && (
+                <button
+                    type="button"
+                    aria-label={model.state.remoteWindowLocked ? '解锁妙控窗' : '锁定妙控窗'}
+                    onClick={() => {
+                        setRemoteWindowLocked(!model.state.remoteWindowLocked);
+                        setLockVisible(false);
+                    }}
+                    className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white/65 backdrop-blur"
+                >
+                    {model.state.remoteWindowLocked ? <Lock size={15} /> : <LockOpen size={15} />}
+                </button>
+            )}
         </div>
     );
 }

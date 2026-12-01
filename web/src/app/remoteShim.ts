@@ -173,21 +173,28 @@ export const installRemoteShim = () => {
             pointerListeners.add(callback);
             const enter = () => {
                 pointerListeners.forEach(listener => listener(true));
+                if (pointerTimer) window.clearTimeout(pointerTimer);
+                // 长时间不操作才进入 idle，让上游的封面展开逻辑有机会出现。
+                pointerTimer = window.setTimeout(() => {
+                    pointerListeners.forEach(listener => listener(false));
+                }, 8000);
             };
             const leave = () => {
-                // Touch screens have no hover-out. Once touched, keep the card lit so it cannot
-                // stay collapsed forever; a mouse (when present) still restores the idle state.
+                // A real mouse leaving still restores idle immediately.
+                if (pointerTimer) window.clearTimeout(pointerTimer);
                 pointerListeners.forEach(listener => listener(false));
             };
             document.addEventListener('touchstart', enter, { passive: true });
             document.addEventListener('mousedown', enter);
             document.addEventListener('touchmove', enter, { passive: true });
+            document.addEventListener('mousemove', enter);
             document.addEventListener('mouseleave', leave);
             return () => {
                 pointerListeners.delete(callback);
                 document.removeEventListener('touchstart', enter);
                 document.removeEventListener('mousedown', enter);
                 document.removeEventListener('touchmove', enter);
+                document.removeEventListener('mousemove', enter);
                 document.removeEventListener('mouseleave', leave);
             };
         },

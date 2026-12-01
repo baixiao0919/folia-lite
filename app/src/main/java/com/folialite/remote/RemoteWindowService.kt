@@ -42,7 +42,7 @@ class RemoteWindowService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var params: WindowManager.LayoutParams? = null
-    private var unlockView: android.widget.TextView? = null
+    private var unlockView: android.view.View? = null
     private var unlockParams: WindowManager.LayoutParams? = null
     private lateinit var windowManager: WindowManager
     private val themeReceiver = object : BroadcastReceiver() {
@@ -177,20 +177,18 @@ class RemoteWindowService : Service() {
     private fun ensureUnlockView() {
         if (unlockView != null) return
         val density = resources.displayMetrics.density
-        val size = (42 * density).toInt()
-        val button = android.widget.TextView(this).apply {
-            text = "🔒"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x99000000.toInt())
-                setStroke((1 * density).toInt(), 0x55FFFFFF)
-            }
+        val size = (36 * density).toInt()
+        // 透明触控块盖在原来的锁定按钮位置上：看起来还是原按钮，点它解锁。
+        val button = android.view.View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "解锁妙控窗"
             setOnClickListener {
                 Prefs.remoteWindowLocked = false
                 applyLockState()
+                webView?.evaluateJavascript(
+                    "window.__foliaShowLockButton && window.__foliaShowLockButton()",
+                    null,
+                )
             }
         }
         val lp = WindowManager.LayoutParams(
@@ -215,8 +213,9 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val right = metrics.widthPixels / 2 + params.x + params.width / 2
         val top = metrics.heightPixels - params.y - params.height
-        lp.x = (right - lp.width - (6 * density).toInt()).coerceIn(0, metrics.widthPixels - lp.width)
-        lp.y = (top + (6 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
+        // 页面里的锁定按钮在卡片右上角（right-2/top-2，约 32dp）。
+        lp.x = (right - lp.width - (8 * density).toInt()).coerceIn(0, metrics.widthPixels - lp.width)
+        lp.y = (top + (10 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
         runCatching { windowManager.updateViewLayout(button, lp) }
     }
 
@@ -265,8 +264,8 @@ class RemoteWindowService : Service() {
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    // 底部是进度条和按钮区：从那里拖动应该是 seek/点按，不能带着窗口跑。
-                    dragAllowed = event.y < view.height * 0.62f
+                    // 控制条已隐藏；整张卡片都可以拖动，空白区也能拖。
+                    dragAllowed = true
                     startX = params.x
                     startY = params.y
                     downRawX = event.rawX
