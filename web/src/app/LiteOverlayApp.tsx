@@ -138,9 +138,7 @@ export default function LiteOverlayApp() {
         >
             <PlayerBottomBarLayoutContext.Provider value>
                 {modBackground && <ModBackgroundHost model={model} registration={modBackground} />}
-                {modVisualizer ? (
-                    <ModVisualizerHost model={model} registration={modVisualizer} />
-                ) : mode.startsWith('mod:') ? (
+                {mode.startsWith('mod:') && !modVisualizer ? (
                     <div className="absolute inset-0 z-0 flex items-center justify-center bg-[var(--bg-color)] px-6 text-center text-[12px] text-white/55">
                         模组未加载或已禁用，请切换歌词样式
                     </div>

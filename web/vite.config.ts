@@ -19,6 +19,16 @@ export default defineConfig({
     plugins: [
         react(),
         {
+            name: 'folia-lite-random-mod-modes',
+            transform(code: string, id: string) {
+                if (!id.replace(/\\/g, '/').endsWith('randomVisualizerModes.ts')) return null;
+                return code.replace(
+                    'const modes = BUILTIN_VISUALIZER_MODES.filter(mode => selected.has(mode));',
+                    "const modes = [...BUILTIN_VISUALIZER_MODES.filter(mode => selected.has(mode)), ...Array.from(selected).filter(mode => typeof mode === 'string' && mode.startsWith('mod:'))];",
+                );
+            },
+        },
+        {
             name: 'folia-lite-mod-mode-persist',
             transform(code: string, id: string) {
                 if (!id.replace(/\\/g, '/').endsWith('visualizerSettingsPersistence.ts')) return null;
