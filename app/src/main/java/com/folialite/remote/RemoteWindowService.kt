@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -20,13 +22,16 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import androidx.core.content.ContextCompat
 import com.folialite.CappellaStore
 import com.folialite.FontStore
 import com.folialite.MainActivity
 import com.folialite.Prefs
 import com.folialite.R
+import com.folialite.ThemePush
 import com.folialite.VideoStore
 import com.folialite.overlay.OverlayBridge
+import org.json.JSONObject
 
 /**
  * 妙控窗：把上游的远端控制卡做成一个小尺寸悬浮窗。
@@ -37,12 +42,27 @@ class RemoteWindowService : Service() {
     private var webView: WebView? = null
     private var params: WindowManager.LayoutParams? = null
     private lateinit var windowManager: WindowManager
+    private val themeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val json = intent?.getStringExtra(ThemePush.EXTRA_JSON) ?: return
+            webView?.evaluateJavascript(
+                "window.__foliaThemePushed && window.__foliaThemePushed(${JSONObject.quote(json)})",
+                null,
+            )
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createChannel()
         startForegroundCompat()
+        ContextCompat.registerReceiver(
+            this,
+            themeReceiver,
+            IntentFilter(ThemePush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         createWindow()
     }
 
@@ -57,6 +77,7 @@ class RemoteWindowService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(themeReceiver) }
         webView?.let { view ->
             runCatching { windowManager.removeView(view) }
             view.destroy()

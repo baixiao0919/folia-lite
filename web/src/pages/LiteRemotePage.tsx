@@ -3,7 +3,7 @@ import { Lock, LockOpen } from 'lucide-react';
 import RemoteControlApp from '@/components/remote/RemoteControlApp';
 import '../app/remoteShim';
 import { installRemoteShim } from '../app/remoteShim';
-import { setRemoteWindowLocked } from '../bridge';
+import { setRemoteWindowLocked, readNativeThemeCache } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 type Props = {
@@ -75,6 +75,15 @@ export default function LiteRemotePage({ model }: Props) {
     }, []);
 
     // The remote window keeps its own word-by-word fill; only the theme's keyword colours are applied.
+    useEffect(() => {
+        // If the broadcast was missed (window opened later), ask Kotlin for the active theme.
+        const raw = readNativeThemeCache();
+        if (raw) {
+            (window as unknown as { __foliaThemePushed?: (json: string) => void })
+                .__foliaThemePushed?.(raw);
+        }
+    }, []);
+
     useEffect(() => {
         const root = document.querySelector<HTMLElement>('.remote-window');
         if (!root) return undefined;
