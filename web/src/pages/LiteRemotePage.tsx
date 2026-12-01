@@ -42,6 +42,18 @@ export default function LiteRemotePage({ model }: Props) {
         model.state.remoteLyricPairs,
     ]);
 
+    useEffect(() => {
+        document.documentElement.classList.add('lite-remote');
+        document.documentElement.style.background = 'transparent';
+        document.body.style.background = 'transparent';
+        document.body.style.margin = '0';
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.documentElement.classList.remove('lite-remote');
+            document.body.style.background = '';
+        };
+    }, []);
+
     useLayoutEffect(() => {
         const update = () => {
             const width = stageRef.current?.clientWidth ?? window.innerWidth;
