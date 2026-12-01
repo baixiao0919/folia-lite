@@ -89,6 +89,7 @@ const SettingsSection = ({ title, children }: {
     defaultOpen?: boolean;
 }) => {
     const [open, setOpen] = useState(false);
+    const host = () => document.querySelector('.lite-app') ?? document.body;
     return (
         <>
             <PanelRow label={title}>
@@ -101,15 +102,40 @@ const SettingsSection = ({ title, children }: {
                 </button>
             </PanelRow>
             {open && createPortal(
-                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-3">
-                    <div className="flex max-h-[calc(100vh-24px)] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#17171a] text-white shadow-2xl">
-                        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+                <div
+                    className="fixed inset-0 z-[300] flex items-center justify-center p-3"
+                    style={{ background: 'rgba(0,0,0,.58)', backdropFilter: 'blur(8px)' }}
+                    onClick={() => setOpen(false)}
+                >
+                    <div
+                        className="flex max-h-[calc(100vh-24px)] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border shadow-2xl"
+                        style={{
+                            background: 'var(--st-win, #1a1a1d)',
+                            borderColor: 'var(--st-line2, rgba(255,255,255,.14))',
+                            color: 'var(--st-t1, var(--text-primary))',
+                            '--st-t1': 'var(--text-primary)',
+                            '--st-t2': 'color-mix(in srgb, var(--text-primary) 62%, transparent)',
+                            '--st-t3': 'color-mix(in srgb, var(--text-primary) 42%, transparent)',
+                            '--st-line': 'color-mix(in srgb, var(--text-primary) 8%, transparent)',
+                            '--st-line2': 'color-mix(in srgb, var(--text-primary) 16%, transparent)',
+                            '--st-fill': 'color-mix(in srgb, var(--text-primary) 7%, transparent)',
+                            '--st-fill2': 'color-mix(in srgb, var(--text-primary) 12%, transparent)',
+                            '--st-card': 'color-mix(in srgb, var(--text-primary) 5%, transparent)',
+                            '--st-accent': 'var(--text-accent)',
+                            '--st-on-accent': 'var(--text-on-accent)',
+                        } as React.CSSProperties}
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <div
+                            className="flex shrink-0 items-center justify-between border-b px-4 py-3"
+                            style={{ borderColor: 'var(--st-line)' }}
+                        >
                             <div className="text-[14px] font-semibold">{title}</div>
                             <button
                                 type="button"
                                 aria-label="关闭"
                                 onClick={() => setOpen(false)}
-                                className="rounded-lg p-1 text-white/50 hover:bg-white/10"
+                                className="grid h-8 w-8 place-items-center rounded-lg text-[color:var(--st-t2)] hover:bg-[var(--st-fill)]"
                             >
                                 ✕
                             </button>
@@ -119,7 +145,7 @@ const SettingsSection = ({ title, children }: {
                         </div>
                     </div>
                 </div>,
-                document.body,
+                host(),
             )}
         </>
     );
@@ -515,15 +541,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     return (
         <div>
-            <SettingsSection title="场景">
                 <SceneRow
                     open={scenePickerOpen}
                     onOpenChange={setScenePickerOpen}
                     onOpenMore={() => setSceneSettingsOpen(true)}
                 />
-            </SettingsSection>
 
-            <SettingsSection title="动画与背景">
             <LyricPreviewProvider
                 clock={previewClock}
                 theme={theme}
@@ -622,9 +645,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     })}
                 </div>
             )}
-            </SettingsSection>
 
-            <SettingsSection title="字幕与投影">
                 <PanelRow label="字幕设置" hint="底部字幕的行数、内容、背景、透明度与字号">
                     <PanelIconButton label="打开字幕设置" onClick={onOpenSubtitleSettings}>
                         <Captions size={15} />
@@ -635,7 +656,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         <Projector size={15} />
                     </PanelIconButton>
                 </PanelRow>
-            </SettingsSection>
 
             <SettingsSection title="播放与屏幕">
             <div className="mt-3 px-2 text-[11px] font-medium text-[color:var(--st-t2)]">播放与屏幕</div>
