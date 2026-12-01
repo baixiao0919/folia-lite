@@ -61,6 +61,13 @@ const makeFolium = (modId: string) => {
         registries: {
             visualizers: { register: register('visualizer', modId) },
             backgrounds: { register: register('background', modId) },
+            // 这些注册表不属于歌词/背景，模组探测或注册时给无操作实现，避免整包崩掉。
+            tunings: { register: () => ({ dispose: () => {} }) },
+            settingsSections: { register: () => ({ settings: { get: () => ({}), set: () => {}, reset: () => {}, onChange: () => () => {} } }) },
+            commands: { register: () => ({}) },
+            stageLayers: { register: () => ({}) },
+            playerPanelTabs: { register: () => ({}) },
+            homeTabs: { register: () => ({}) },
         },
         every: (ms: number, fn: () => void) => {
             const timer = window.setInterval(fn, ms);
@@ -83,7 +90,9 @@ const makeFolium = (modId: string) => {
         omni: new Proxy({}, { get: deny('folium.omni') }),
         rpc: new Proxy({}, { get: deny('folium.rpc') }),
         events: new Proxy({}, { get: deny('folium.events') }),
-        lyrics: new Proxy({}, { get: deny('folium.lyrics') }),
+        lyrics: {
+            segmentWords: (line: { words?: unknown[] } | null) => (line?.words?.length ? line.words : null),
+        },
         visualizer: new Proxy({}, { get: deny('folium.visualizer') }),
     };
 };

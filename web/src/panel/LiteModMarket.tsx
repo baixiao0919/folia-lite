@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Boxes, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Boxes, RefreshCw } from 'lucide-react';
 import { fetchModMarketCatalog, installMarketMod, listMods, removeMod, type InstalledMod } from '../bridge';
 import { loadLiteMods } from '../app/liteMods';
 
@@ -13,12 +13,20 @@ type MarketMod = {
     tags?: string[];
     hasMain?: boolean;
     download?: { url: string; sha256: string; size?: number | null };
+    preview?: { url: string; width?: number | null; height?: number | null } | null;
 };
 
 const WANTED = new Set([
     'visualizer', 'visualizer-mode', 'lyrics-animation', 'lyric-animation',
     'background', 'backgrounds', 'wallpaper', '歌词动画', '背景', '壁纸', '动画',
 ]);
+
+const MARKET_ORIGIN = 'https://folium-compound.cielaniska.top';
+const previewUrl = (mod: MarketMod) => {
+    const url = mod.preview?.url ?? '';
+    if (!url) return '';
+    return url.startsWith('/') ? `${MARKET_ORIGIN}${url}` : url;
+};
 
 const isWanted = (mod: MarketMod) => {
     if (mod.hasMain) return false;
@@ -85,6 +93,10 @@ export default function LiteModMarket({ onClose }: Props) {
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                 </button>
             </div>
+            <div className="mb-2 flex items-start gap-2 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-[10px] leading-4 text-amber-200/90">
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                <span>仅支持歌词动画和背景模组。其他类型模组即使安装也不会生效，可能导致播放页崩溃。</span>
+            </div>
             {loading && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">正在获取模组…</div>}
             {notice && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[11px] text-[color:var(--st-t2)]">{notice}</div>}
             {error && <div className="mb-2 rounded-lg bg-red-500/15 px-3 py-2 text-[11px] text-red-300">{error}</div>}
@@ -93,7 +105,15 @@ export default function LiteModMarket({ onClose }: Props) {
                     <div className="rounded-xl bg-[var(--st-fill)] px-3 py-4 text-[11px] text-[color:var(--st-t2)]">暂无兼容模组</div>
                 )}
                 {visible.map(mod => (
-                    <button key={mod.id} type="button" onClick={() => { setSelected(mod); setNotice(''); }} className="w-full rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] p-3 text-left">
+                    <button key={mod.id} type="button" onClick={() => { setSelected(mod); setNotice(''); }} className="w-full overflow-hidden rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] text-left">
+                        <div className="relative aspect-[16/9] w-full overflow-hidden bg-[var(--st-fill2)]">
+                            {previewUrl(mod) ? (
+                                <img src={previewUrl(mod)} alt={mod.name} loading="lazy" className="h-full w-full object-cover" />
+                            ) : (
+                                <div className="flex h-full items-center justify-center text-[color:var(--st-t3)]"><Boxes size={24} /></div>
+                            )}
+                        </div>
+                        <div className="p-3">
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                                 <div className="truncate text-[12px] font-medium text-[color:var(--st-t1)]">{mod.name}</div>
@@ -102,6 +122,7 @@ export default function LiteModMarket({ onClose }: Props) {
                             {installed.some(item => item.id === mod.id) && <span className="shrink-0 rounded-full bg-[var(--st-accent)] px-2 py-0.5 text-[9px] text-[color:var(--st-on-accent)]">已安装</span>}
                         </div>
                         {mod.description && <div className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[color:var(--st-t2)]">{mod.description}</div>}
+                        </div>
                     </button>
                 ))}
             </div>
@@ -116,6 +137,7 @@ export default function LiteModMarket({ onClose }: Props) {
                             <button type="button" onClick={() => setSelected(null)} className="text-[color:var(--st-t2)]">✕</button>
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[11px] leading-5 text-[color:var(--st-t2)]">
+                            {previewUrl(selected) && <img src={previewUrl(selected)} alt={selected.name} className="mb-3 aspect-[16/9] w-full rounded-lg object-cover" />}
                             {selected.description || '暂无简介'}
                             <div className="mt-2 flex flex-wrap gap-1">
                                 {(selected.tags ?? []).map(tag => <span key={tag} className="rounded-full bg-[var(--st-fill2)] px-2 py-0.5 text-[9px]">{tag}</span>)}

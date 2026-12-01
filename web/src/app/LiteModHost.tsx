@@ -21,8 +21,14 @@ type HostProps = {
 const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registration: LiteModRegistration) => {
     const listeners = new Set<(time: number) => void>();
     const onChangeListeners = new Set<() => void>();
+    const subscribeTime = (listener: (time: number) => void) => {
+        listeners.add(listener);
+        const stop = model.lyricTime.on('change', value => listeners.forEach(item => item(value)));
+        return () => { listeners.delete(listener); stop(); };
+    };
     const lyricTime = {
         get: () => model.lyricTime.get(),
+        on: (_event: string, listener: (time: number) => void) => subscribeTime(listener),
         onLyricTime: (listener: (time: number) => void) => {
             listeners.add(listener);
             const stop = model.lyricTime.on('change', value => listeners.forEach(item => item(value)));
@@ -35,6 +41,11 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         staticMode: false,
         staticLineIndex: -1,
         lyricTime,
+        currentTime: lyricTime,
+        subscribe: (listener: () => void) => {
+            onChangeListeners.add(listener);
+            return () => onChangeListeners.delete(listener);
+        },
         onLyricTime: (listener: (time: number) => void) => lyricTime.onLyricTime(listener),
         getLineIndex: () => modelRef.current.currentLineIndex,
         getDuration: () => modelRef.current.duration,
