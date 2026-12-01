@@ -1,4 +1,4 @@
-package com.folialite.overlay
+﻿package com.folialite.overlay
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -31,7 +31,7 @@ class AppFilterWatchService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             watch()
-            handler.postDelayed(this, 600L)
+            handler.postDelayed(this, 400L)
         }
     }
 
@@ -154,3 +154,4 @@ class AppFilterWatchService : Service() {
         }
     }
 }
+

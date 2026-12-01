@@ -52,9 +52,11 @@ object AppVisibility {
     }
 
     fun isAllowed(kind: String, packageName: String?): Boolean {
-        if (packageName.isNullOrBlank()) return true
         val enabled = if (kind == REMOTE) Prefs.remoteOnlyApps else Prefs.overlayOnlyApps
         if (!enabled) return true
+        // 「仅在指定应用显示」开着时，识别不到前台包（UsageStats 返回 null）不能当成允许：
+        // 以前这里返回 true，会在不该出现的 App 上闪一下窗口。
+        if (packageName.isNullOrBlank()) return false
         val raw = if (kind == REMOTE) Prefs.remoteApps else Prefs.overlayApps
         return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.contains(packageName)
     }

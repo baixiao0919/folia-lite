@@ -736,7 +736,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
                     <div className="flex items-center gap-2">
                         <button type="button" onClick={() => { setRemoteOnlyApps(true); setAppFilterKind('remote'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
-                        <Toggle checked={remoteOnlyApps} onChange={value => { setRemoteOnlyApps(value); setAppFilter('remote', value, getAppFilter('remote').packages); if (value) setAppPickerKind('remote'); }} />
+                        <Toggle checked={remoteOnlyApps} onChange={value => { setRemoteOnlyApps(value); setAppFilter('remote', value, getAppFilter('remote').packages); if (value) setAppFilterKind('remote'); }} />
                     </div>
                 </PanelRow>
                 {remoteWindowEnabled && (
@@ -953,8 +953,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </PanelRow>
                 <PanelRow label="仅在指定应用显示" hint="勾选后只在这些应用里出现">
                     <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => { setOverlayOnlyApps(true); setAppPickerKind('overlay'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
-                        <Toggle checked={overlayOnlyApps} onChange={value => { setOverlayOnlyApps(value); setAppFilter('overlay', value, getAppFilter('overlay').packages); if (value) setAppPickerKind('overlay'); }} />
+                        <button type="button" onClick={() => { setOverlayOnlyApps(true); setAppFilterKind('overlay'); }} className="rounded-lg bg-[var(--st-fill2)] px-2 py-1 text-[10px] text-[color:var(--st-t2)]">选择应用</button>
+                        <Toggle checked={overlayOnlyApps} onChange={value => { setOverlayOnlyApps(value); setAppFilter('overlay', value, getAppFilter('overlay').packages); if (value) setAppFilterKind('overlay'); }} />
                     </div>
                 </PanelRow>
                 {overlayEnabled && (

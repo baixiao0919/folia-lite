@@ -1,4 +1,4 @@
-package com.folialite.remote
+﻿package com.folialite.remote
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -73,9 +73,19 @@ class RemoteWindowService : Service() {
             com.folialite.AppVisibility.REMOTE,
             com.folialite.overlay.ForegroundApps.currentPackage(this),
         )
-        if (!force && allowed == lastAllowed) return
-        lastAllowed = allowed
-        animateWindowVisible(allowed)
+        if (allowed) {
+            if (force || lastAllowed != true) {
+                lastAllowed = true
+                animateWindowVisible(true)
+            }
+            return
+        }
+        // 不在白名单就立刻收：检测已经常驻，切换 App 后最多差一个 tick；不能再留缓冲，
+        // 否则窗口会短暂停在不该出现的 App 上。
+        if (force || lastAllowed != false) {
+            lastAllowed = false
+            animateWindowVisible(false)
+        }
     }
 
     private fun animateWindowVisible(show: Boolean) {
