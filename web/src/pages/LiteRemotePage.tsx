@@ -3,7 +3,7 @@ import { Lock, LockOpen } from 'lucide-react';
 import RemoteControlApp from '@/components/remote/RemoteControlApp';
 import '../app/remoteShim';
 import { installRemoteShim } from '../app/remoteShim';
-import { setRemoteWindowLocked, readNativeThemeCache, setRemoteWindowContentWidth } from '../bridge';
+import { setRemoteWindowLocked, readNativeThemeCache } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 type Props = {
@@ -22,14 +22,7 @@ export default function LiteRemotePage({ model }: Props) {
     const [scale, setScale] = useState(1);
     const [remoteRev, setRemoteRev] = useState(0);
     const locked = Boolean(model.state.remoteWindowLocked);
-    const designHeight = locked ? 160 : DESIGN_HEIGHT;
-    const [designWidth, setDesignWidth] = useState(DESIGN_WIDTH);
-    const lyricText = model.lines[model.currentLineIndex]?.fullText || model.title || '';
-    const textWeight = Array.from(lyricText).reduce(
-        (sum, character) => sum + (character.charCodeAt(0) > 255 ? 1 : 0.56),
-        0,
-    );
-    const desiredWidth = Math.max(300, Math.min(DESIGN_WIDTH, 300 + textWeight * 9));
+    const designHeight = DESIGN_HEIGHT;
     const backgroundMode = model.state.remoteWindowBackground || 'default';
     const cardColor = model.state.remoteWindowColor || '#111114';
     const cardOpacity = Math.min(1, Math.max(0.2, Number(model.state.remoteWindowOpacity) || 0.95));
@@ -71,7 +64,7 @@ export default function LiteRemotePage({ model }: Props) {
         const update = () => {
             const width = stageRef.current?.clientWidth ?? window.innerWidth;
             const height = stageRef.current?.clientHeight ?? window.innerHeight;
-            setScale(Math.max(0.2, height / designHeight));
+            setScale(Math.max(0.2, Math.min(width / DESIGN_WIDTH, height / designHeight)));
         };
         update();
         const observer = new ResizeObserver(update);
@@ -156,12 +149,12 @@ export default function LiteRemotePage({ model }: Props) {
                 className={`lite-remote-design${locked ? ' lite-remote-locked' : ''}`}
                 data-remote-bg={backgroundMode}
                 style={{
-                    width: designWidth,
+                    width: DESIGN_WIDTH,
                     height: designHeight,
                     transform: `scale(${scale})`,
                     opacity: backgroundMode === 'transparent' ? cardOpacity : 1,
                     '--lite-remote-bg': cardBackground,
-                    '--lite-remote-width': `${designWidth}px`,
+                    '--lite-remote-width': `${DESIGN_WIDTH}px`,
                 } as CSSProperties}
             >
                 <RemoteControlApp key={remoteRev} />

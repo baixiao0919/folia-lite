@@ -183,7 +183,7 @@ class RemoteWindowService : Service() {
     private fun ensureUnlockView() {
         if (unlockView != null) return
         val density = resources.displayMetrics.density
-        val size = (32 * density).toInt()
+        val size = (48 * density).toInt()
         // 透明触控块正好盖在页面里锁按钮的位置：界面还是原按钮，只有这块吃触摸。
         val button = android.view.View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -215,9 +215,9 @@ class RemoteWindowService : Service() {
         val density = metrics.density
         val right = metrics.widthPixels / 2 + params.x + params.width / 2
         val top = metrics.heightPixels - params.y - params.height
-        // 和页面右上角锁定按钮重合。
-        lp.x = (right - lp.width - (8 * density).toInt()).coerceIn(0, metrics.widthPixels - lp.width)
-        lp.y = (top + (8 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
+        // 覆盖页面右上角锁定按钮；向上留一点余量，避免视觉上落到按钮下面。
+        lp.x = (right - lp.width).coerceIn(0, metrics.widthPixels - lp.width)
+        lp.y = (top - (6 * density).toInt()).coerceIn(0, metrics.heightPixels - lp.height)
         runCatching { windowManager.updateViewLayout(button, lp) }
     }
 
