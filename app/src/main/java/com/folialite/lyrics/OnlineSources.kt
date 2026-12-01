@@ -283,6 +283,54 @@ object AmllSource {
     }
 }
 
+class LrclibSource : OnlineLyricSource {
+    override val id = "lrclib"
+    override val label = "LRCLIB"
+
+    override fun search(query: String, durationMs: Long): List<LyricCandidate> {
+        if (query.isBlank()) return emptyList()
+        val text = Http.get(
+            "https://lrclib.net/api/search?q=${enc(query)}",
+            mapOf("User-Agent" to "Folia-Lite"),
+        ) ?: return emptyList()
+        val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<LyricCandidate>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optLong("id")
+            if (id <= 0) continue
+            val duration = (item.optDouble("duration", 0.0) * 1000).toLong()
+            if (durationMs > 0 && duration > 0 && kotlin.math.abs(duration - durationMs) > 45_000) continue
+            out.add(
+                LyricCandidate(
+                    id = "lrclib:$id",
+                    source = label,
+                    title = item.optString("trackName"),
+                    artist = item.optString("artistName"),
+                    album = item.optString("albumName"),
+                    durationMs = duration,
+                    extra = id.toString(),
+                ),
+            )
+        }
+        return out
+    }
+
+    override fun fetch(candidate: LyricCandidate): LyricDoc? {
+        val id = candidate.extra.ifBlank { candidate.id.substringAfter(':') }
+        val text = Http.get(
+            "https://lrclib.net/api/get/$id",
+            mapOf("User-Agent" to "Folia-Lite"),
+        ) ?: return null
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val lrc = json.optString("syncedLyrics")
+        if (lrc.isBlank()) return null
+        val lines = LyricParser.parseLrc(lrc)
+        if (lines.size < 2) return null
+        return LyricDoc(label, candidate.title, candidate.artist, lines)
+    }
+}
+
 internal fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
 internal fun score(candidate: LyricCandidate, query: String, durationMs: Long): Int {

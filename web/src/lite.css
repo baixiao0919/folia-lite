@@ -216,6 +216,36 @@ html.lite-remote body {
     display: none !important;
 }
 
+/* 大 UI 缩放下歌词匹配窗口不能超出屏幕。 */
+.lite-lyric-match .fixed.inset-0 {
+    padding: 8px !important;
+}
+
+.lite-lyric-match .fixed.inset-0 > div {
+    max-width: 100% !important;
+    max-height: calc(100vh - 16px) !important;
+}
+
+.lite-lyric-match form {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+    .lite-lyric-match .flex-1.flex.min-h-0.overflow-hidden {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .lite-lyric-match .w-\[62\%\],
+    .lite-lyric-match .w-\[38\%\] {
+        width: 100% !important;
+    }
+
+    .lite-lyric-match .border-r {
+        border-right: none !important;
+    }
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;

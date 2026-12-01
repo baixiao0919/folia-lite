@@ -83,18 +83,47 @@ const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundAc
     } as VisualizerBackgroundActions;
 };
 
-const SettingsSection = ({ title, children, defaultOpen = true }: {
+const SettingsSection = ({ title, children }: {
     title: string;
     children: React.ReactNode;
     defaultOpen?: boolean;
-}) => (
-    <details open={defaultOpen} className="st-card mt-2 px-3 pb-2">
-        <summary className="flex cursor-pointer list-none items-center py-2 text-[13px] font-medium text-[color:var(--st-t1)]">
-            {title}
-        </summary>
-        <div className="pt-1">{children}</div>
-    </details>
-);
+}) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <PanelRow label={title}>
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    className="rounded-lg px-2.5 py-1.5 text-[11px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill)]"
+                >
+                    打开
+                </button>
+            </PanelRow>
+            {open && createPortal(
+                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-3">
+                    <div className="flex max-h-[calc(100vh-24px)] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#17171a] text-white shadow-2xl">
+                        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+                            <div className="text-[14px] font-semibold">{title}</div>
+                            <button
+                                type="button"
+                                aria-label="关闭"
+                                onClick={() => setOpen(false)}
+                                className="rounded-lg p-1 text-white/50 hover:bg-white/10"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+                            {children}
+                        </div>
+                    </div>
+                </div>,
+                document.body,
+            )}
+        </>
+    );
+};
 
 export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer }: Props) {
     const { t } = useTranslation();
