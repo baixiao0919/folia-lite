@@ -1,0 +1,103 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Boxes, RefreshCw } from 'lucide-react';
+import { fetchModMarketCatalog } from '../bridge';
+
+type MarketMod = {
+    id: string;
+    name: string;
+    version: string;
+    author?: string | null;
+    description?: string | null;
+    category?: string | null;
+    tags?: string[];
+    hasMain?: boolean;
+    page?: string;
+    readmeUrl?: string | null;
+};
+
+const WANTED = ['visualizer', 'background', 'wallpaper', 'lyric', 'animation', '歌词', '背景', '动画', '壁纸'];
+
+const isWanted = (mod: MarketMod) => {
+    if (mod.hasMain) return false;
+    const words = [mod.category ?? '', ...(mod.tags ?? [])].join(' ').toLowerCase();
+    return WANTED.some(word => words.includes(word.toLowerCase()));
+};
+
+/** 市场列表只显示不带 Node 入口、且注册歌词动画/背景类的模组。 */
+export default function LiteModsTab() {
+    const [mods, setMods] = useState<MarketMod[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    const load = () => {
+        setLoading(true);
+        setError('');
+        window.setTimeout(() => {
+            const answer = fetchModMarketCatalog();
+            if (!answer.ok) {
+                setError(answer.error || '市场读取失败');
+                setLoading(false);
+                return;
+            }
+            try {
+                const parsed = JSON.parse(answer.body) as { mods?: MarketMod[] };
+                setMods(Array.isArray(parsed.mods) ? parsed.mods : []);
+            } catch {
+                setError('市场数据格式错误');
+            }
+            setLoading(false);
+        }, 0);
+    };
+
+    useEffect(load, []);
+    const visible = useMemo(() => mods.filter(isWanted), [mods]);
+
+    return (
+        <div className="px-1 pb-3">
+            <div className="mb-3 flex items-center justify-between">
+                <div>
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-[color:var(--st-t1)]">
+                        <Boxes size={15} /> 模组市场
+                    </div>
+                    <div className="text-[10px] text-[color:var(--st-t2)]">只显示背景与歌词动画模组，Node 入口模组已隐藏</div>
+                </div>
+                <button
+                    type="button"
+                    aria-label="刷新模组市场"
+                    onClick={load}
+                    className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--st-fill)] text-[color:var(--st-t2)]"
+                >
+                    <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                </button>
+            </div>
+            {error && <div className="mb-2 rounded-lg bg-red-500/15 px-3 py-2 text-[11px] text-red-300">{error}</div>}
+            {!loading && !error && visible.length === 0 && (
+                <div className="rounded-xl bg-[var(--st-fill)] px-3 py-4 text-[11px] text-[color:var(--st-t2)]">
+                    暂无兼容模组
+                </div>
+            )}
+            <div className="space-y-2">
+                {visible.map(mod => (
+                    <div key={mod.id} className="rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] p-3">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="truncate text-[12px] font-medium text-[color:var(--st-t1)]">{mod.name}</div>
+                                <div className="truncate text-[10px] text-[color:var(--st-t2)]">
+                                    {mod.author || mod.id} · v{mod.version}
+                                </div>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-[var(--st-fill2)] px-2 py-0.5 text-[9px] text-[color:var(--st-t2)]">
+                                {mod.category || '模组'}
+                            </span>
+                        </div>
+                        {mod.description && (
+                            <div className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[color:var(--st-t2)]">
+                                {mod.description}
+                            </div>
+                        )}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}

@@ -130,6 +130,8 @@ type NativeBridge = {
     pollPreview?: (token: number) => string;
     applyLyric?: (id: string) => void;
     clearMatch?: () => void;
+    modMarketCatalog?: () => string;
+    modMarketReadme?: (url: string) => string;
     openUrl?: (url: string) => void;
     exitApp?: () => void;
 };
@@ -791,6 +793,26 @@ export function applyLyric(id: string) {
 
 export function clearMatch() {
     bridge?.clearMatch?.();
+}
+
+export type ModMarketAnswer = { ok: boolean; body: string; error?: string };
+
+export function fetchModMarketCatalog(): ModMarketAnswer {
+    try {
+        const raw = bridge?.modMarketCatalog?.() ?? '';
+        return raw ? JSON.parse(raw) as ModMarketAnswer : { ok: false, body: '', error: 'bridge-unavailable' };
+    } catch (_) {
+        return { ok: false, body: '', error: 'bridge-error' };
+    }
+}
+
+export function fetchModMarketReadme(url: string): ModMarketAnswer {
+    try {
+        const raw = bridge?.modMarketReadme?.(url) ?? '';
+        return raw ? JSON.parse(raw) as ModMarketAnswer : { ok: false, body: '', error: 'bridge-unavailable' };
+    } catch (_) {
+        return { ok: false, body: '', error: 'bridge-error' };
+    }
 }
 
 export function clearLogs() {

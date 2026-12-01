@@ -338,6 +338,12 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun modMarketCatalog(): String = ModMarketClient.catalog(activity)
+
+    @JavascriptInterface
+    fun modMarketReadme(url: String): String = ModMarketClient.readme(activity, url)
+
+    @JavascriptInterface
     fun openUrl(url: String) {
         runCatching {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
