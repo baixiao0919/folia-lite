@@ -296,27 +296,25 @@ object MediaRepo {
             return
         }
 
-        // 网易云等会把「当前歌词行」写进 METADATA_KEY_TITLE，标题每换一句就变。
-        // 因此身份不能再看标题：优先用包名 + 歌手 + 专辑 + 时长桶，标题只做显示。
-        val normalizedArtist = artist.trim().lowercase()
-        val normalizedAlbum = album.trim().lowercase()
-        val durationBucket = if (duration > 0) duration / 5000 else 0L
-        val key = when {
-            normalizedArtist.isNotBlank() ->
-                "${chosen.packageName}|a:$normalizedArtist|b:$normalizedAlbum|d:$durationBucket"
-            normalizedAlbum.isNotBlank() ->
-                "${chosen.packageName}|b:$normalizedAlbum|d:$durationBucket"
+        // 标题、歌手都可能被播放器改成当前歌词行，不能参与歌曲身份。
+        // 优先 MEDIA_ID；没有就用包名 + 时长；只要当前会话的时长仍相近，就沿用旧 key。
+        val mediaId = meta?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
+        val durationMsValue = duration
+        val computedKey = when {
+            mediaId.isNotBlank() -> "${chosen.packageName}|id:$mediaId"
+            durationMsValue > 0 -> "${chosen.packageName}|dur:${durationMsValue / 5000}"
             else -> "${chosen.packageName}|t:${title.trim().lowercase()}"
         }
-        // 网易云的 artist 字段常是「真实歌名 - 歌手」；标题只是歌词行时用它恢复显示歌名。
-        val displayTitle = if (
-            chosen.packageName == "com.netease.cloudmusic" &&
-            artist.contains(" - ") &&
-            title.trim() != artist.substringBefore(" - ").trim()
-        ) {
-            artist.substringBefore(" - ").trim()
-        } else {
-            title
+        val sameSession = current?.let { old ->
+            old.packageName == chosen.packageName &&
+                (durationMsValue <= 0 || old.durationMs <= 0 ||
+                    kotlin.math.abs(old.durationMs - durationMsValue) <= 2000)
+        } == true
+        val key = if (sameSession) current!!.key else computedKey
+        val displayTitle = when {
+            title.isNotBlank() && !title.contains(" - ") -> title
+            album.isNotBlank() -> album
+            else -> title
         }
         // 同一首歌从暂停/无会话状态恢复时 current 是空的，但 lastTrackKey 可能还留着上一轮的 key：
         // 只比 key 会把它当成「同一首」而不重建 current，界面就一直显示没有播放。
@@ -337,14 +335,11 @@ object MediaRepo {
             durationMs = duration
             notifyListeners()
         } else {
-            // 同一首歌里标题可能被歌词行替换：保持 key 不变，只更新显示字段，绝不重新匹配。
+            // 同一首歌曲内标题/歌手可能被改成歌词行：只补时长和封面，绝不改 key，也不重新匹配。
             val track = current
             if (track != null) {
                 val lateCover = if (track.coverUrl == null) coverFor(key, meta) else null
                 current = track.copy(
-                    title = if (displayTitle.isNotBlank()) displayTitle else track.title,
-                    artist = artist.ifBlank { track.artist },
-                    album = album.ifBlank { track.album },
                     durationMs = if (duration > 0) duration else track.durationMs,
                     coverUrl = lateCover ?: track.coverUrl,
                 )

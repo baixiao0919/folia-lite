@@ -44,6 +44,7 @@ import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from 
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
+import { useLiteModRegistrations } from '../app/LiteModHost';
 import SceneRow from '@/components/scenes/settings/SceneRow';
 import SceneWindow from '@/components/scenes/settings/SceneWindow';
 
@@ -398,15 +399,23 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const backgroundMode = useVisualizerSettingsStore(state => state.visualizerBackgroundMode);
     const resolvedBackgroundMode = resolveVisualizerBackgroundMode(backgroundMode, visualizerMode);
 
+    const mods = useLiteModRegistrations();
+    const modVisualizers = mods.filter(item => item.kind === 'visualizer');
+    const modBackgrounds = mods.filter(item => item.kind === 'background');
     const styleEntry = getVisualizerRegistryEntry(visualizerMode);
     const styleOptions = useMemo(
         () => [
             ...VISUALIZER_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerModeLabel(entry.mode, translate) })),
+            ...modVisualizers.map(item => ({ value: item.mode, label: item.label })),
             { value: RANDOM_VISUALIZER_CHOICE, label: '随机' },
         ],
         [t],
     );
-    const styleModes = useMemo(() => [...VISUALIZER_REGISTRY.map(entry => entry.mode), RANDOM_VISUALIZER_CHOICE], []);
+    const styleModes = useMemo(() => [
+        ...VISUALIZER_REGISTRY.map(entry => entry.mode),
+        ...modVisualizers.map(item => item.mode),
+        RANDOM_VISUALIZER_CHOICE,
+    ], [modVisualizers]);
     const stepStyle = (direction: -1 | 1) => {
         const current = randomVisualizerEnabled ? RANDOM_VISUALIZER_CHOICE : visualizerMode;
         const index = styleModes.indexOf(current);
@@ -419,11 +428,17 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     };
 
     const backgroundOptions = useMemo(
-        () => VISUALIZER_BACKGROUND_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerBackgroundModeLabel(entry.mode, translate) })),
-        [t],
+        () => [
+            ...VISUALIZER_BACKGROUND_REGISTRY.map(entry => ({ value: entry.mode, label: getVisualizerBackgroundModeLabel(entry.mode, translate) })),
+            ...modBackgrounds.map(item => ({ value: item.mode, label: item.label })),
+        ],
+        [t, modBackgrounds],
     );
     const stepBackground = (direction: -1 | 1) => {
-        const modes = VISUALIZER_BACKGROUND_REGISTRY.map(entry => entry.mode);
+        const modes = [
+            ...VISUALIZER_BACKGROUND_REGISTRY.map(entry => entry.mode),
+            ...modBackgrounds.map(item => item.mode),
+        ];
         if (modes.length < 2) return;
         const index = modes.indexOf(resolvedBackgroundMode);
         const next = modes[(index + direction + modes.length) % modes.length];

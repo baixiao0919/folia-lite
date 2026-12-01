@@ -3,6 +3,7 @@ package com.folialite.lyrics
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.folialite.AiClient
 import com.folialite.Prefs
 import com.folialite.media.MediaRepo
@@ -32,6 +33,7 @@ object LyricRepo {
     private var trackListener: (() -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingClear: Runnable? = null
+    private var lastMatchAt = 0L
 
     @Volatile var doc: LyricDoc? = null
         private set
@@ -76,9 +78,19 @@ object LyricRepo {
             } else {
                 pendingClear?.let { mainHandler.removeCallbacks(it) }
                 pendingClear = null
+                val previous = currentTrack
                 currentTrack = track
                 if (track.key != matchedKey) {
-                    matchAuto(track)
+                    val now = SystemClock.elapsedRealtime()
+                    val sameApp = previous?.packageName == track.packageName
+                    val closeDuration = previous == null || previous.durationMs <= 0 || track.durationMs <= 0 ||
+                        abs(previous.durationMs - track.durationMs) < 8000
+                    // 标题/歌手可能被播放器改成歌词行；同一 App 8 秒内只匹配一次。
+                    if (sameApp && now - lastMatchAt < 8000 && closeDuration) {
+                        matchedKey = track.key
+                    } else {
+                        matchAuto(track)
+                    }
                 }
             }
         }
@@ -110,6 +122,7 @@ object LyricRepo {
 
     private fun matchAuto(track: Track) {
         val ctx = appContext ?: return
+        lastMatchAt = SystemClock.elapsedRealtime()
         matchedKey = track.key
         val saved = manualFor(track.key)
         if (saved != null) {

@@ -15,6 +15,7 @@ import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
+import { ModBackgroundHost, ModVisualizerHost, useLiteModRegistrations } from './LiteModHost';
 
 const LOCK_SCREEN_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 import type { Line } from '@/types';
@@ -48,6 +49,10 @@ export default function LiteOverlayApp() {
     const cappellaCustomEmojiImages = useVisualizerAssetStore(state => state.cappellaCustomEmojiImages);
     const visualizerTunings = useVisualizerTunings();
     const background = useVisualizerBackgroundConfig();
+    const mods = useLiteModRegistrations();
+    const modVisualizer = mods.find(item => item.kind === 'visualizer' && item.mode === mode);
+    const modBackground = mods.find(item => item.kind === 'background' && item.mode === background.mode);
+    const effectiveBackground = modBackground ? { ...background, mode: undefined, transparent: true } : background;
     const typography = useTypographySettingsStore(useShallow(state => ({
         lyricsFontScale: state.lyricsFontScale,
         subtitleFontScale: state.subtitleFontScale,
@@ -131,11 +136,15 @@ export default function LiteOverlayApp() {
             style={{ ...themeStyle, backgroundColor: 'transparent', color: 'var(--text-primary)' }}
         >
             <PlayerBottomBarLayoutContext.Provider value>
+                {modBackground && <ModBackgroundHost model={model} registration={modBackground} />}
+                {modVisualizer ? (
+                    <ModVisualizerHost model={model} registration={modVisualizer} />
+                ) : (
                 <SceneHost
                     mode={mode}
                     animateStyleSwitch
                     visualizerTunings={visualizerTunings}
-                    background={background}
+                    background={effectiveBackground}
                     currentTime={currentTime}
                     duration={model.duration}
                     currentLineIndex={model.currentLineIndex}
@@ -168,6 +177,7 @@ export default function LiteOverlayApp() {
                     onBack={undefined}
                     onLyricLineSeek={undefined}
                 />
+                )}
             </PlayerBottomBarLayoutContext.Provider>
         </div>
     );
