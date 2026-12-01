@@ -7,6 +7,7 @@ import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
 import { usePlayingSongLocatorStore } from '@/stores/usePlayingSongLocatorStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { currentTime as foliaCurrentTime, lyricCurrentTime as foliaLyricCurrentTime } from '@/stores/motionSignals';
 import type { LiteModel } from './useLiteModel';
 
@@ -16,6 +17,17 @@ import type { LiteModel } from './useLiteModel';
 // 看到的世界和它在原版里看到的一样；视图（墙面/播放页）也写进去，Lattice 的点击守卫靠它。
 
 export function useFoliaSync(model: LiteModel, view: AppView, lockMode = false): void {
+    useEffect(() => {
+        try {
+            const raw = window.localStorage.getItem('lite_subtitle_rows_v2');
+            const rows = raw ? JSON.parse(raw) as unknown : null;
+            if (Array.isArray(rows) && rows.length > 0) {
+                useTypographySettingsStore.setState({ subtitleOverlayLayout: rows.slice(0, 3).join('+') as never });
+            }
+        } catch {
+            // ignore
+        }
+    }, []);
     useEffect(() => {
         const fill = () => {
             const width = Math.max(window.innerWidth, document.documentElement.clientWidth, window.visualViewport?.width ?? 0);
