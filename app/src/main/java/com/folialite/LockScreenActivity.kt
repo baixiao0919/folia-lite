@@ -19,11 +19,13 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.folialite.overlay.OverlayBridge
+import org.json.JSONObject
 
 /** Full-screen visualizer shown above the keyguard. Back exits to the lockscreen. */
 class LockScreenActivity : AppCompatActivity() {
@@ -35,6 +37,17 @@ class LockScreenActivity : AppCompatActivity() {
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_USER_PRESENT) finish()
+        }
+    }
+    private val themeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val json = intent?.getStringExtra(ThemePush.EXTRA_JSON) ?: return
+            if (::web.isInitialized) {
+                web.evaluateJavascript(
+                    "window.__foliaThemePushed && window.__foliaThemePushed(${JSONObject.quote(json)})",
+                    null,
+                )
+            }
         }
     }
 
@@ -142,6 +155,12 @@ class LockScreenActivity : AppCompatActivity() {
             },
         )
         setContentView(root)
+        ContextCompat.registerReceiver(
+            this,
+            themeReceiver,
+            IntentFilter(ThemePush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -194,6 +213,7 @@ class LockScreenActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(unlockReceiver) }
+        runCatching { unregisterReceiver(themeReceiver) }
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }

@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -22,11 +24,14 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import androidx.core.content.ContextCompat
 import com.folialite.MainActivity
 import com.folialite.Prefs
 import com.folialite.R
+import com.folialite.ThemePush
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
+import org.json.JSONObject
 
 /**
  * 全屏透明悬浮窗：Kotlin 管窗口/生命周期/淡入淡出，里面只放一个加载「可视化舞台」的 WebView。
@@ -45,6 +50,17 @@ class OverlayService : Service() {
     private var contentReady = false
     private var pageReadyAt = 0L
     private var lastLyricRev = -1
+    private val themeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val json = intent?.getStringExtra(ThemePush.EXTRA_JSON) ?: return
+            handler.post {
+                webView?.evaluateJavascript(
+                    "window.__foliaThemePushed && window.__foliaThemePushed(${JSONObject.quote(json)})",
+                    null,
+                )
+            }
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             updateVisibility()
@@ -61,6 +77,12 @@ class OverlayService : Service() {
         createChannel()
         startForegroundCompat()
         createWebView()
+        ContextCompat.registerReceiver(
+            this,
+            themeReceiver,
+            IntentFilter(ThemePush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         LyricRepo.addListener(trackListener)
         handler.post(tick)
         // 页面加载事件偶发不回调时的兜底，保证不会因为一次 WebView 重载就永久不显示。
@@ -93,6 +115,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        runCatching { unregisterReceiver(themeReceiver) }
         LyricRepo.removeListener(trackListener)
         animator?.cancel()
         webView?.let {

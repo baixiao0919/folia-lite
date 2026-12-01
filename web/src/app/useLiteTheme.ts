@@ -28,8 +28,11 @@ import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import type { DualTheme, SongResult, Theme, ThemeMode } from '@/types';
 import {
     generateAiThemeNative,
+    cachedAiTheme,
+    pushThemeNative,
     readNativeThemeCache,
     reloadOverlay,
+    saveAiThemeNative,
     writeNativeThemeCache,
 } from '../bridge';
 
@@ -115,6 +118,8 @@ export function useLiteTheme(
             localStorage.setItem(ACTIVE_THEME_KEY, serialized);
             // 同时写进原生：悬浮窗不需要等主页面/IndexedDB 就能读到同一主题。
             writeNativeThemeCache(serialized);
+            // 广播给播放页、悬浮窗、锁屏三个 WebView。
+            pushThemeNative(serialized);
         } catch {
             // localStorage 被禁用时仍保留本次运行内的主题。
         }
@@ -124,6 +129,27 @@ export function useLiteTheme(
         // 主界面改主题后让悬浮窗重新读同一份缓存；悬浮窗自己没有这个方法，安全忽略。
         reloadOverlay();
     }, []);
+
+    // 原生广播：无论哪个页面生成了主题，另外两个页面都立即应用同一份。
+    useEffect(() => {
+        (window as unknown as { __foliaThemePushed?: (raw: string) => void }).__foliaThemePushed = raw => {
+            try {
+                const parsed = JSON.parse(raw) as DualTheme;
+                const normalized = applyStoredAnimationIntensityToDualTheme(sanitizeDualTheme(parsed));
+                setDualTheme(normalized);
+                setMode('ai');
+                setCachedName(normalized.dark.name || 'AI 主题');
+                setSongHasCache(true);
+                const serialized = JSON.stringify({ dual: normalized, mode: 'ai', songKey });
+                localStorage.setItem(ACTIVE_THEME_KEY, serialized);
+            } catch {
+                // 广播内容不合法就忽略，等下一次同步。
+            }
+        };
+        return () => {
+            delete (window as unknown as { __foliaThemePushed?: (raw: string) => void }).__foliaThemePushed;
+        };
+    }, [songKey]);
 
     // 启动时没有活动主题就从上一次缓存恢复；主界面/悬浮窗共用同一份 IndexedDB。
     useEffect(() => {
@@ -144,6 +170,17 @@ export function useLiteTheme(
     useEffect(() => {
         if (!songKey || !autoSwitchEnabled) return undefined;
         const token = ++requestRef.current;
+        const cachedNative = cachedAiTheme(String(songKey));
+        if (cachedNative) {
+            try {
+                const cachedTheme = applyStoredAnimationIntensityToDualTheme(sanitizeDualTheme(JSON.parse(cachedNative) as DualTheme));
+                setSongHasCache(true);
+                persist(cachedTheme, 'ai', String(songKey));
+                return undefined;
+            } catch {
+                // 原生缓存坏了就继续走 IndexedDB。
+            }
+        }
         void getCachedThemeStateForSong(song).then(cached => {
             if (token !== requestRef.current) return;
             if (cached.kind === 'dual') {
@@ -168,6 +205,20 @@ export function useLiteTheme(
             setStatusMessage({ type: 'error', text: '当前没有歌词，无法生成主题' });
             return false;
         }
+        // 先看原生缓存，三端共用，避免重复请求。
+        if (songKey) {
+            const cached = cachedAiTheme(String(songKey));
+            if (cached) {
+                try {
+                    const theme = applyStoredAnimationIntensityToDualTheme(sanitizeDualTheme(JSON.parse(cached) as DualTheme));
+                    persist(theme, 'ai', String(songKey));
+                    setStatusMessage({ type: 'success', text: `已应用缓存的主题：${theme.dark.name || 'AI 主题'}` });
+                    return true;
+                } catch {
+                    // 缓存损坏就重新请求。
+                }
+            }
+        }
         setGenerating(true);
         setAiError('');
         setStatusMessage({ type: 'info', text: '主题构想中…' });
@@ -188,6 +239,7 @@ export function useLiteTheme(
             }
             const applied = sanitizeDualTheme(parsed as DualTheme);
             persist(applied, 'ai', songKey ? String(songKey) : null);
+            if (songKey) saveAiThemeNative(String(songKey), JSON.stringify(applied));
             setStatusMessage({
                 type: 'success',
                 text: `已应用主题：${applied.dark.name || applied.light.name || 'AI 主题'}`,
@@ -245,6 +297,7 @@ export function useLiteTheme(
     const saveAiTheme = useCallback((next: DualTheme, editedSong: SongResult | null, editedKey: string | number | null) => {
         const key = editedKey != null ? String(editedKey) : (editedSong ? String(getPlaybackSongKey(editedSong)) : songKey);
         persist(next, 'ai', key);
+        if (key) saveAiThemeNative(key, JSON.stringify(next));
     }, [persist, songKey]);
 
     const saveCustomTheme = useCallback((next: DualTheme) => {

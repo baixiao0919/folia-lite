@@ -1,6 +1,9 @@
 package com.folialite
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +16,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -27,6 +31,14 @@ class MainActivity : AppCompatActivity() {
     private var pendingCappellaKind: String? = null
     private var pendingCappellaCallback: String? = null
     private var pendingVideoCallback: String? = null
+    private val themeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val json = intent?.getStringExtra(ThemePush.EXTRA_JSON) ?: return
+            evaluateJs(
+                "window.__foliaThemePushed && window.__foliaThemePushed(${JSONObject.quote(json)})",
+            )
+        }
+    }
     private val cappellaPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val kind = pendingCappellaKind
         val callbackId = pendingCappellaCallback
@@ -114,6 +126,12 @@ class MainActivity : AppCompatActivity() {
             loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=wall")
         }
         setContentView(web)
+        ContextCompat.registerReceiver(
+            this,
+            themeReceiver,
+            IntentFilter(ThemePush.ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         applyKeepScreenOn()
     }
 
@@ -213,6 +231,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(themeReceiver) }
         if (::web.isInitialized) {
             web.destroy()
         }

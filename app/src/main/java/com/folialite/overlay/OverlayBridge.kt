@@ -47,6 +47,20 @@ class OverlayBridge(
         com.folialite.RandomVisualizerStore.choose(songKey, modesJson, current)
 
     @JavascriptInterface
+    fun cachedAiTheme(songKey: String): String = com.folialite.AiThemeStore.get(songKey)
+
+    @JavascriptInterface
+    fun saveAiTheme(songKey: String, json: String) {
+        com.folialite.AiThemeStore.save(songKey, json)
+        com.folialite.ThemePush.push(context, json)
+    }
+
+    @JavascriptInterface
+    fun pushTheme(json: String) {
+        com.folialite.ThemePush.push(context, json)
+    }
+
+    @JavascriptInterface
     fun exitLockScreen() {
         onExitLockScreen?.invoke()
     }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlignJustify, Captions, Check, Projector, Trash2, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
@@ -39,7 +40,7 @@ import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
 import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setSystemBarsVisible, setUiScale } from '../bridge';
-import { resolveLiteUiScale } from '../app/useLiteUiScale';
+import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
@@ -91,7 +92,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
     const [lockScreenVisualizer, setLockScreenVisualizerState] = useState(Boolean(model.state.lockScreenVisualizer));
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
-    const effectiveUiScale = resolveLiteUiScale(uiScaleState);
+    const [uiScalePending, setUiScalePending] = useState<{ preview: number; persist: number } | null>(null);
+    const [uiScaleCountdown, setUiScaleCountdown] = useState(5);
+    const effectiveUiScale = uiScalePending?.preview ?? resolveLiteUiScale(uiScaleState);
     const knownApps = model.state.knownMusicApps ?? [];
     const [fixedWake, setFixedWake] = useState(Boolean(model.state.fixedWakeEnabled));
     const [fixedPackage, setFixedPackage] = useState(
@@ -127,6 +130,42 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     useEffect(() => {
         setUiScaleState(Number(model.state.uiScale ?? 0));
     }, [model.state.uiScale]);
+
+    useEffect(() => {
+        if (!uiScalePending) return undefined;
+        setUiScaleCountdown(5);
+        const started = Date.now();
+        const timer = window.setInterval(() => {
+            const left = Math.max(0, 5 - Math.floor((Date.now() - started) / 1000));
+            setUiScaleCountdown(left);
+            if (left <= 0) {
+                clearLiteUiScalePreview();
+                setUiScalePending(null);
+            }
+        }, 200);
+        return () => window.clearInterval(timer);
+    }, [uiScalePending]);
+
+    useEffect(() => () => clearLiteUiScalePreview(), []);
+
+    const beginUiScaleChange = (preview: number, persist: number) => {
+        previewLiteUiScale(preview);
+        setUiScalePending({ preview, persist });
+    };
+
+    const confirmUiScale = () => {
+        if (!uiScalePending) return;
+        setUiScale(uiScalePending.persist);
+        setUiScaleState(uiScalePending.persist);
+        // 保留 preview，等原生状态轮询回来时不会先跳回旧比例。
+        setUiScalePending(null);
+    };
+
+    const cancelUiScale = () => {
+        clearLiteUiScalePreview();
+        setUiScaleState(Number(model.state.uiScale ?? 0));
+        setUiScalePending(null);
+    };
     useEffect(() => {
         setFixedWake(Boolean(model.state.fixedWakeEnabled));
     }, [model.state.fixedWakeEnabled]);
@@ -467,10 +506,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     <div className="flex items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => {
-                                setUiScaleState(0);
-                                setUiScale(0);
-                            }}
+                            onClick={() => beginUiScaleChange(resolveLiteUiScale(0), 0)}
                             className="rounded-lg px-2 py-1 text-[10px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill)]"
                         >
                             自动
@@ -481,10 +517,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                                 min={1}
                                 max={2.5}
                                 step={0.05}
-                                onChange={value => {
-                                    setUiScaleState(value);
-                                    setUiScale(value);
-                                }}
+                                onChange={value => beginUiScaleChange(value, value)}
                                 format={value => `${Math.round(value * 100)}%`}
                             />
                         </div>
@@ -668,6 +701,36 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </PanelRow>
                 {fontOpen && <LiteFontSettings onClose={() => setFontOpen(false)} />}
             </div>
+            {uiScalePending && createPortal(
+                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 px-5">
+                    <div className="w-full max-w-[320px] rounded-2xl border border-white/10 bg-[#17171a] p-5 text-white shadow-2xl">
+                        <div className="text-[15px] font-semibold">界面缩放预览</div>
+                        <div className="mt-2 text-[12px] leading-5 text-white/65">
+                            当前为 {Math.round(uiScalePending.preview * 100)}%。
+                            {uiScaleCountdown > 0
+                                ? `${uiScaleCountdown} 秒内不确认将自动恢复原缩放。`
+                                : '未确认，已恢复原缩放。'}
+                        </div>
+                        <div className="mt-4 flex gap-2">
+                            <button
+                                type="button"
+                                onClick={cancelUiScale}
+                                className="h-10 flex-1 rounded-xl bg-white/10 text-[12px] text-white/75"
+                            >
+                                恢复
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmUiScale}
+                                className="h-10 flex-1 rounded-xl bg-white text-[12px] font-medium text-black"
+                            >
+                                确认使用
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body,
+            )}
         </div>
     );
 }

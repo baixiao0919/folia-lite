@@ -149,6 +149,20 @@ class NativeBridge(private val activity: MainActivity) {
         RandomVisualizerStore.choose(songKey, modesJson, current)
 
     @JavascriptInterface
+    fun cachedAiTheme(songKey: String): String = AiThemeStore.get(songKey)
+
+    @JavascriptInterface
+    fun saveAiTheme(songKey: String, json: String) {
+        AiThemeStore.save(songKey, json)
+        ThemePush.push(activity, json)
+    }
+
+    @JavascriptInterface
+    fun pushTheme(json: String) {
+        ThemePush.push(activity, json)
+    }
+
+    @JavascriptInterface
     fun clearLyricCache() {
         LyricRepo.clearCache()
     }

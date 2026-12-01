@@ -106,8 +106,23 @@ body {
     display: none !important;
 }
 /* 锁屏不显示胶囊上方的快捷键行，也不显示控制面板入口。 */
-.lite-lock-app .pointer-events-auto.pb-3 {
+.lite-lock-app .pointer-events-auto.pb-3,
+.lite-lock-app .absolute.bottom-full.left-0.right-0 {
     display: none !important;
+}
+
+/* Monet 的歌曲描述在短屏/大 UI 缩放下会被挤出底部，整体往上收。 */
+.lite-player [class*='monet-description'] {
+    margin-top: -1.5rem !important;
+    padding-top: 0.25rem !important;
+    transform: translateY(-32px);
+    z-index: 5;
+}
+
+@media (orientation: landscape) {
+    .lite-player [class*='monet-description'] {
+        transform: translateY(-64px);
+    }
 }
 
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */

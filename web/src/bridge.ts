@@ -68,6 +68,9 @@ type NativeBridge = {
     exitLockScreen?: () => void;
     setLockScreenChromeVisible?: (visible: boolean) => void;
     chooseRandomVisualizerMode?: (songKey: string, modesJson: string, current: string) => string;
+    cachedAiTheme?: (songKey: string) => string;
+    saveAiTheme?: (songKey: string, json: string) => void;
+    pushTheme?: (json: string) => void;
     setFixedWake?: (enabled: boolean, packageName: string) => void;
     checkUpdate?: (force: boolean) => boolean;
     ignoreUpdate?: (version: string) => void;
@@ -252,6 +255,30 @@ export function chooseRandomVisualizerMode(
         return picked && modes.includes(picked) ? picked : null;
     } catch (_) {
         return null;
+    }
+}
+
+export function cachedAiTheme(songKey: string): string {
+    try {
+        return bridge?.cachedAiTheme?.(songKey) ?? '';
+    } catch (_) {
+        return '';
+    }
+}
+
+export function saveAiThemeNative(songKey: string, json: string) {
+    try {
+        bridge?.saveAiTheme?.(songKey, json);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function pushThemeNative(json: string) {
+    try {
+        bridge?.pushTheme?.(json);
+    } catch (_) {
+        // ignore
     }
 }
 

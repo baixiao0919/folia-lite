@@ -6,6 +6,7 @@ import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { control, checkForUpdate, exitLockScreen, ignoreUpdate, reloadOverlay } from '../bridge';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
@@ -90,6 +91,12 @@ export default function LiteApp() {
     useLiteAssets();
     useLiteVideoBackground();
     useLiteUiScale(model.state.uiScale);
+
+    useEffect(() => {
+        if (LOCK_MODE) {
+            usePlayerChromeSettingsStore.setState({ playerCapsuleIsland: [] });
+        }
+    }, []);
 
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const randomModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);

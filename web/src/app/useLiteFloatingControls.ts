@@ -31,7 +31,7 @@ export function useLiteFloatingControls(
     return useMemo<FloatingProps | null>(() => {
         if (!song) return null;
         const previous = model.state.previous;
-        const canPrev = Boolean(previous?.key);
+        const canPrev = true;
         const seek = (time: number) => control('seek', Math.round(time * 1000));
         const toggle = () => control('toggle');
         const prev = () => control('prev');
