@@ -23,6 +23,7 @@ type HostProps = {
 const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registration: LiteModRegistration, container: HTMLElement) => {
     const listeners = new Set<(time: number) => void>();
     const onChangeListeners = new Set<() => void>();
+    const disposers: Array<() => void> = [];
     const subscribeTime = (listener: (time: number) => void) => {
         listeners.add(listener);
         const stop = model.lyricTime.on('change', value => listeners.forEach(item => item(value)));
@@ -40,6 +41,8 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
     return {
         lines: model.lines,
         song: model.song,
+        seed: model.song?.id == null ? null : String(model.song.id),
+        isPreview: false,
         staticMode: false,
         staticLineIndex: -1,
         lyricTime,
@@ -55,7 +58,8 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         getTheme: () => ({ ...model.theme, isDaylight: false }),
         getSubtitleTheme: () => model.theme,
         getCoverUrl: () => model.coverUrl,
-        getSurface: () => ({ hostBackground: false, transparent: false }),
+        getSurface: () => ({ hostBackground: true, transparent: false }),
+        getLayout: () => null,
         getSettings: () => getLiteModValues(registration.mode, (registration.def.settings as never[]) ?? []),
         getDisplay: () => ({
             showText: true,
@@ -88,9 +92,9 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
                 observer?.disconnect();
             };
         },
-        onFrame: (listener: () => void) => {
+        onFrame: (listener: (timestamp: number) => void) => {
             let frame = 0;
-            const tick = () => { listener(); frame = requestAnimationFrame(tick); };
+            const tick = (timestamp: number) => { listener(timestamp); frame = requestAnimationFrame(tick); };
             frame = requestAnimationFrame(tick);
             return () => cancelAnimationFrame(frame);
         },
@@ -98,7 +102,7 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
             const timer = window.setInterval(listener, ms);
             return () => window.clearInterval(timer);
         },
-        onDispose: () => {},
+        onDispose: (disposer: () => void) => { disposers.push(disposer); },
         audio: {
             getPower: () => 0,
             getBands: () => ({ bass: 0, lowMid: 0, mid: 0, vocal: 0, treble: 0 }),
@@ -137,7 +141,8 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
             getSubtitleTheme: () => props.subtitleTheme ?? props.theme,
             getCoverUrl: () => props.coverUrl ?? null,
             getSettings: () => ({}),
-            getSurface: () => ({ hostBackground: false, transparent: false }),
+            getSurface: () => ({ hostBackground: true, transparent: false }),
+        getLayout: () => null,
             getDisplay: () => ({
                 showText: props.showText !== false,
                 lyricsFontScale: props.lyricsFontScale ?? 1,

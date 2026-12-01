@@ -24,7 +24,8 @@ const labelOf = (label: unknown, fallback: string): string => {
     if (typeof label === 'string') return label;
     if (label && typeof label === 'object') {
         const value = label as Record<string, unknown>;
-        return String(value['zh-CN'] ?? value.en ?? fallback);
+        const first = value['zh-CN'] ?? value.en ?? Object.values(value)[0];
+        return typeof first === 'string' && first.trim() ? first : fallback;
     }
     return fallback;
 };
