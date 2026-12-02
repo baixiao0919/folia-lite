@@ -40,8 +40,8 @@ const params = new URLSearchParams(window.location.search);
 const isMainPage = params.get('mode') !== 'overlay'
     && params.get('lock') !== '1'
     && params.get('page') !== 'remote';
-// 悬浮窗也可以自己分析文件/麦克风/随机；系统音频由主界面或原生服务广播，避免重复申请投屏。
-const canCapture = params.get('lock') !== '1' && params.get('page') !== 'remote';
+// 悬浮窗和锁屏也可以自己分析文件/麦克风/随机；系统音频由主界面或原生服务广播，避免重复申请投屏。
+const canCapture = params.get('page') !== 'remote';
 
 // 1.1.4 及以前把频谱设置/音频存在浏览器里；现在全部改到原生文件夹，顺手清掉旧数据。
 try {
