@@ -42,7 +42,16 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
             return () => { listeners.delete(listener); stop(); };
         },
     };
-    return {
+    // 背景模组也要跟随设置面板：面板写入 liteModSettings 后通知 ctx.onChange，模组才会重建。
+    const notifyChange = () => onChangeListeners.forEach(listener => {
+        try {
+            listener();
+        } catch (error) {
+            console.warn('[LiteMod] onChange failed', error);
+        }
+    });
+    const stopSettings = subscribeLiteModSettings(notifyChange);
+    const context = {
         lines: model.lines,
         song: model.song,
         seed: model.song?.id == null ? null : String(model.song.id),
@@ -114,6 +123,7 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
             getSpectrum: () => null,
         },
     };
+    return { context, dispose: stopSettings };
 };
 
 const ModStyleStage = ({ registration, props }: { registration: LiteModRegistration; props: VisualizerSharedProps }) => {
@@ -313,7 +323,7 @@ const useMount = (model: LiteModel, registration: LiteModRegistration, withTime:
         if (!container) return undefined;
         let disposed = false;
         let cleanup: (() => void) | null = null;
-        const context = baseContext(model, modelRef, registration, container);
+        const { context, dispose } = baseContext(model, modelRef, registration, container);
         const mount = registration.def.mount as (container: HTMLElement, ctx: unknown) => unknown;
         setError('');
         try {
@@ -341,6 +351,7 @@ const useMount = (model: LiteModel, registration: LiteModRegistration, withTime:
             } catch (reason) {
                 console.warn(`[LiteMod] ${registration.mode} cleanup failed`, reason);
             }
+            dispose();
             container.replaceChildren();
         };
     }, [model.song?.id, model.lines.length, registration.mode, withTime]);

@@ -15,7 +15,7 @@ import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
-import { ModBackgroundHost, useLiteModRegistrations, useLiteModRegistry } from './LiteModHost';
+import { useLiteModRegistrations, useLiteModRegistry } from './LiteModHost';
 
 const LOCK_SCREEN_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 import type { Line } from '@/types';
@@ -137,7 +137,6 @@ export default function LiteOverlayApp() {
             style={{ ...themeStyle, backgroundColor: 'transparent', color: 'var(--text-primary)' }}
         >
             <PlayerBottomBarLayoutContext.Provider value>
-                {modBackground && <ModBackgroundHost model={model} registration={modBackground} />}
                 {mode.startsWith('mod:') && !modVisualizer ? (
                     <div className="absolute inset-0 z-0 flex items-center justify-center bg-[var(--bg-color)] px-6 text-center text-[12px] text-white/55">
                         模组未加载或已禁用，请切换歌词样式
