@@ -8,13 +8,13 @@ import {
 } from '../app/spectrum';
 
 // src/panel/LiteSpectrumSettings.tsx
-// 频谱设置：开关 + 四种来源（音频文件 / 麦克风 / 系统音频 / 随机模拟）。
+// 频谱设置：开关 + 四种来源（音频文件 / 麦克风 / 系统音频 / 内置模拟）。
 
 const SOURCES: Array<{ value: SpectrumSource; label: string; icon: typeof Activity }> = [
     { value: 'file', label: '音频文件', icon: FileAudio },
     { value: 'mic', label: '麦克风', icon: Mic },
     { value: 'system', label: '系统音频', icon: Radio },
-    { value: 'random', label: '随机模拟', icon: Shuffle },
+    { value: 'random', label: '内置模拟', icon: Shuffle },
 ];
 
 export default function LiteSpectrumSettings({ onClose }: { onClose: () => void }) {

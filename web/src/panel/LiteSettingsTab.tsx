@@ -1081,7 +1081,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 <PanelRow
                     label="频谱"
                     hint={spectrum.settings.enabled
-                        ? `${spectrum.settings.source === 'file' ? '音频文件' : spectrum.settings.source === 'mic' ? '麦克风' : spectrum.settings.source === 'system' ? '系统音频' : '随机模拟'} · ${spectrum.state === 'running' ? '运行中' : spectrum.state === 'error' ? spectrum.message : '启动中'}`
+                        ? `${spectrum.settings.source === 'file' ? '音频文件' : spectrum.settings.source === 'mic' ? '麦克风' : spectrum.settings.source === 'system' ? '系统音频' : '内置模拟'} · ${spectrum.state === 'running' ? '运行中' : spectrum.state === 'error' ? spectrum.message : '启动中'}`
                         : '关闭'}
                 >
                     <PanelIconButton label="频谱设置" onClick={() => setSpectrumOpen(true)}>

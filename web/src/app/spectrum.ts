@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import builtinSpectrumUrl from '../assets/builtinSpectrum.bin?url';
 import { audioBands, audioPower } from '@/stores/motionSignals';
 import {
     getSpectrumSettings as bridgeGetSpectrumSettings,
@@ -133,6 +134,39 @@ const clearSignals = () => {
     audioBands.spectrum.set(new Uint8Array(0));
 };
 
+const broadcastSignals = (
+    data: Uint8Array,
+    bands: { bass: number; lowMid: number; mid: number; vocal: number; treble: number },
+    power: number,
+) => {
+    audioPower.set(power);
+    audioBands.bass.set(bands.bass);
+    audioBands.lowMid.set(bands.lowMid);
+    audioBands.mid.set(bands.mid);
+    audioBands.vocal.set(bands.vocal);
+    audioBands.treble.set(bands.treble);
+    audioBands.spectrum.set(new Uint8Array(data));
+
+    // 主界面负责把频谱推给悬浮窗/锁屏，它们各自只读 motionSignals。
+    if (!isMainPage) return;
+    const now = performance.now();
+    if (now - lastPushAt < 100) return;
+    lastPushAt = now;
+    const bins = new Uint8Array(64);
+    for (let index = 0; index < bins.length; index += 1) {
+        bins[index] = data[Math.min(data.length - 1, Math.floor(index * data.length / bins.length))];
+    }
+    bridgeSetSpectrum(JSON.stringify({
+        power,
+        bass: bands.bass,
+        lowMid: bands.lowMid,
+        mid: bands.mid,
+        vocal: bands.vocal,
+        treble: bands.treble,
+        spectrum: Array.from(bins),
+    }));
+};
+
 const publish = (data: Uint8Array, sampleRate: number, fftSize: number) => {
     const binHz = sampleRate / fftSize;
     const energy = (minHz: number, maxHz: number) => {
@@ -148,32 +182,13 @@ const publish = (data: Uint8Array, sampleRate: number, fftSize: number) => {
     const mid = energy(400, 1200);
     const vocal = energy(1000, 3500);
     const treble = energy(3500, 12000);
-    audioPower.set(process((bass + lowMid) / 2, 3));
-    audioBands.bass.set(process(bass, 1.8));
-    audioBands.lowMid.set(process(lowMid, 2));
-    audioBands.mid.set(process(mid, 2));
-    audioBands.vocal.set(process(vocal, 1.5));
-    audioBands.treble.set(process(treble, 2));
-    audioBands.spectrum.set(new Uint8Array(data));
-
-    // 主界面负责把频谱推给悬浮窗/锁屏，它们各自只读 motionSignals。
-    if (!isMainPage) return;
-    const now = performance.now();
-    if (now - lastPushAt < 100) return;
-    lastPushAt = now;
-    const bins = new Uint8Array(64);
-    for (let index = 0; index < bins.length; index += 1) {
-        bins[index] = data[Math.min(data.length - 1, Math.floor(index * data.length / bins.length))];
-    }
-    bridgeSetSpectrum(JSON.stringify({
-        power: audioPower.get(),
-        bass: audioBands.bass.get(),
-        lowMid: audioBands.lowMid.get(),
-        mid: audioBands.mid.get(),
-        vocal: audioBands.vocal.get(),
-        treble: audioBands.treble.get(),
-        spectrum: Array.from(bins),
-    }));
+    broadcastSignals(data, {
+        bass: process(bass, 1.8),
+        lowMid: process(lowMid, 2),
+        mid: process(mid, 2),
+        vocal: process(vocal, 1.5),
+        treble: process(treble, 2),
+    }, process((bass + lowMid) / 2, 3));
 };
 
 const startAnalyser = (context: AudioContext, analyser: AnalyserNode) => {
@@ -281,8 +296,91 @@ const startMic = async (): Promise<(() => void) | null> => {
     };
 };
 
-const startRandom = (): (() => void) => {
-    setStatus('running', '随机模拟频谱');
+type SimulatedSpectrum = {
+    fps: number;
+    bins: number;
+    frames: number;
+    data: Uint8Array;
+};
+
+let simulatedPromise: Promise<SimulatedSpectrum> | null = null;
+
+/** 随包内置的频谱数据：64 个对数频点 + 5 个频段 + 总能量，30 帧/秒。 */
+const loadSimulated = (): Promise<SimulatedSpectrum> => {
+    if (!simulatedPromise) {
+        simulatedPromise = fetch(builtinSpectrumUrl)
+            .then(response => response.arrayBuffer())
+            .then(buffer => {
+                const bytes = new Uint8Array(buffer);
+                if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'FLSP') {
+                    throw new Error('内置频谱格式错误');
+                }
+                const view = new DataView(buffer);
+                const fps = view.getUint16(5, true);
+                const bins = view.getUint16(7, true);
+                const frames = view.getUint32(9, true);
+                const stride = bins + 6;
+                if (!fps || !bins || !frames || bytes.length < 13 + frames * stride) {
+                    throw new Error('内置频谱数据不完整');
+                }
+                return { fps, bins, frames, data: new Uint8Array(buffer, 13) };
+            })
+            .catch(error => {
+                simulatedPromise = null;
+                throw error;
+            });
+    }
+    return simulatedPromise;
+};
+
+const startSimulated = async (): Promise<(() => void) | null> => {
+    setStatus('starting', '正在载入内置频谱…');
+    let simulated: SimulatedSpectrum;
+    try {
+        simulated = await loadSimulated();
+    } catch {
+        // 数据坏了也不让频谱整个停掉，退回过程化随机。
+        return startProceduralRandom();
+    }
+    setStatus('running', '内置模拟频谱');
+    const { fps, bins, frames, data } = simulated;
+    const stride = bins + 6;
+    const duration = frames / fps;
+    const spectrum = new Uint8Array(bins);
+    const bands = [0, 0, 0, 0, 0];
+    const start = performance.now() / 1000 + Math.random() * duration;
+    let frame = 0;
+    const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount;
+    const tick = (now: number) => {
+        let time = ((now / 1000 - start) % duration + duration) % duration;
+        const position = time * fps;
+        const first = Math.floor(position) % frames;
+        const second = (first + 1) % frames;
+        const amount = position - Math.floor(position);
+        const firstOffset = first * stride;
+        const secondOffset = second * stride;
+        for (let index = 0; index < bins; index += 1) {
+            spectrum[index] = Math.round(lerp(data[firstOffset + index], data[secondOffset + index], amount));
+        }
+        for (let index = 0; index < 5; index += 1) {
+            bands[index] = lerp(data[firstOffset + bins + index], data[secondOffset + bins + index], amount);
+        }
+        const power = lerp(data[firstOffset + bins + 5], data[secondOffset + bins + 5], amount);
+        broadcastSignals(spectrum, {
+            bass: bands[0],
+            lowMid: bands[1],
+            mid: bands[2],
+            vocal: bands[3],
+            treble: bands[4],
+        }, power);
+        frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+};
+
+const startProceduralRandom = (): (() => void) => {
+    setStatus('running', '模拟频谱');
     let frame = 0;
     let last = performance.now();
     let time = Math.random() * 100;
@@ -380,7 +478,7 @@ export const restartSpectrum = () => {
                 startSystemAudio();
                 setStatus('starting', '等待系统音频授权…');
                 stop = () => stopSystemAudio();
-            } else stop = startRandom();
+            } else stop = await startSimulated();
             if (id !== generation) {
                 stop?.();
                 return;
