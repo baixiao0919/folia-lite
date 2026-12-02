@@ -115,6 +115,26 @@ export default defineConfig({
             },
         },
         {
+            // 低帧率挡位只给 Lite：10/30 FPS 方便验证全局限流真的生效，也方便省电。
+            name: 'folia-lite-low-frame-rates',
+            transform(code: string, id: string) {
+                if (!id.replace(/\\/g, '/').endsWith('utils/frameRateLimiter.ts')) return null;
+                const patched = patchCode(code, [
+                    [
+                        /VISUALIZER_FRAME_RATE_OPTIONS = \[\s*60,\s*90,\s*120\s*\]/,
+                        'VISUALIZER_FRAME_RATE_OPTIONS = [10, 30, 60, 90, 120]',
+                        'frame rate options',
+                    ],
+                    [
+                        /isVisualizerFrameRate = \(value\) => value ===/,
+                        'isVisualizerFrameRate = (value) => value === 10 || value === 30 || value ===',
+                        'frame rate validation',
+                    ],
+                ], 'frameRateLimiter.ts');
+                return { code: patched, map: null };
+            },
+        },
+        {
             name: 'folia-lite-locale',
             resolveId(id: string) {
                 if (id === 'virtual:folia-locale-zh-TW') return '\0folia-lite-locale';
