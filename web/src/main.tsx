@@ -29,6 +29,8 @@ const translation = {
         netease: '网易云音乐',
         qq: 'QQ 音乐',
         kugou: '酷狗音乐',
+        qishui: '汽水音乐',
+        lrclib: 'LRCLIB',
     },
 };
 

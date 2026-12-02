@@ -17,6 +17,7 @@ const SOURCES: { id: LyricProviderSource; labelKey: string; label: string; platf
     { id: 'netease', labelKey: 'liteLyrics.netease', label: '网易云音乐', platform: true },
     { id: 'qq', labelKey: 'liteLyrics.qq', label: 'QQ 音乐', platform: true },
     { id: 'kugou', labelKey: 'liteLyrics.kugou', label: '酷狗音乐', platform: true },
+    { id: 'qishui' as LyricProviderSource, labelKey: 'liteLyrics.qishui', label: '汽水音乐', platform: true },
     { id: 'lrclib', labelKey: 'liteLyrics.lrclib', label: 'LRCLIB', platform: true },
 ];
 
@@ -47,6 +48,7 @@ const sourceKeyOf = (item: SearchItem): string => {
     if (item.id.startsWith('netease:')) return 'netease';
     if (item.id.startsWith('qq:')) return 'qq';
     if (item.id.startsWith('kugou:')) return 'kugou';
+    if (item.id.startsWith('qishui:')) return 'qishui';
     if (item.id.startsWith('lrclib:')) return 'lrclib';
     return '';
 };

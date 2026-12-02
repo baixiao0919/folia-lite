@@ -35,6 +35,11 @@ object Prefs {
         get() = sp.getString("last_music_package", null)
         set(value) = sp.edit().putString("last_music_package", value).apply()
 
+    /** 汽水车机协议要求的 19 位设备号，生成一次后固定，换号会导致匿名 token 重新签发。 */
+    var qishuiDeviceId: String?
+        get() = sp.getString("qishui_device_id", null)
+        set(value) = sp.edit().putString("qishui_device_id", value).apply()
+
     /** 记录过播放通知/媒体会话的 App，按最近一次出现排序。 */
     fun knownMusicApps(): JSONArray = try {
         JSONArray(sp.getString("known_music_apps", "[]") ?: "[]")

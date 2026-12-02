@@ -1,4 +1,4 @@
-﻿package com.folialite.lyrics
+package com.folialite.lyrics
 
 import android.content.Context
 import android.os.Handler
@@ -217,7 +217,7 @@ object LyricRepo {
             }
             // 每个来源各取最像的两首：先按可信度（matchScore）排，逐字只在同分时优先。
             // 以前逐字排在最前面，75 分的逐字会盖过 100 分的精确匹配，背景里就会出现错歌词。
-            val sourceOrder = listOf("网易云音乐", "QQ 音乐", "酷狗音乐", "LRCLIB")
+            val sourceOrder = listOf("网易云音乐", "QQ 音乐", "酷狗音乐", "汽水音乐", "LRCLIB")
             val grouped = results.filter { it.title.isNotBlank() }.groupBy { it.source }
             val orderedSources = sourceOrder.filter { grouped.containsKey(it) } +
                 grouped.keys.filter { it !in sourceOrder }
@@ -274,7 +274,7 @@ object LyricRepo {
 
     private fun searchAll(query: String, durationMs: Long): List<LyricCandidate> {
         val results = ArrayList<LyricCandidate>()
-        val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource(), LrclibSource()).map { source ->
+        val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource(), QishuiSource(), LrclibSource()).map { source ->
             Thread {
                 runCatching {
                     val found = source.search(query, durationMs)
@@ -388,8 +388,12 @@ object LyricRepo {
         val albumMatched = if (!hasTargetAlbum) null else if (!hasSearchAlbum) null else (albumSim ?: 0.0) >= 0.65
         val identityReliable = artistMatched || albumMatched == true
         var identity = titleSim * 45.0 + artistSim * 25.0 + albumScore
+        // 汽水的改版经常没有同一张专辑信息；标题和歌手都对上时别让专辑分把它压死。
+        if (candidate.source == "汽水音乐" && titleMatched && artistMatched) {
+            identity = maxOf(identity, 95.0)
+        }
         if (!titleMatched || !identityReliable) identity = minOf(identity, 74.0)
-        val score = (identity * durationMultiplier(track.durationMs, candidate.durationMs))
+        val score = (identity * durationMultiplierFor(candidate, track.durationMs))
             .roundToInt().coerceIn(0, 100)
         return MatchScore(score, titleMatched && identityReliable && score >= 75)
     }
@@ -403,6 +407,12 @@ object LyricRepo {
             in 5001..10000 -> 0.35
             else -> 0.1
         }
+    }
+
+    /** 汽水的翻版/改版时长和原曲可以差出一分钟，时长惩罚只压到 0.85，别把唯一能对上的源筛掉。 */
+    private fun durationMultiplierFor(candidate: LyricCandidate, targetMs: Long): Double {
+        val normal = durationMultiplier(targetMs, candidate.durationMs)
+        return if (candidate.source == "汽水音乐") maxOf(0.85, normal) else normal
     }
 
     private fun titleSimilarity(a: String, b: String): Double {
@@ -467,6 +477,7 @@ object LyricRepo {
                 candidate.id.startsWith("netease:") -> NeteaseSource().fetch(candidate)
                 candidate.id.startsWith("qq:") -> QqSource().fetch(candidate)
                 candidate.id.startsWith("kugou:") -> KugouSource().fetch(candidate)
+                candidate.id.startsWith("qishui:") -> QishuiSource().fetch(candidate)
                 candidate.id.startsWith("lrclib:") -> LrclibSource().fetch(candidate)
                 else -> null
             }
@@ -531,7 +542,7 @@ object LyricRepo {
         val ctx = context.applicationContext
         val results = ArrayList<LyricCandidate>()
         val duration = MediaRepo.current?.durationMs ?: 0
-        val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource(), LrclibSource()).map { source ->
+        val tasks = listOf<OnlineLyricSource>(NeteaseSource(), QqSource(), KugouSource(), QishuiSource(), LrclibSource()).map { source ->
             Thread {
                 runCatching {
                     val found = source.search(query.ifBlank {
@@ -592,6 +603,7 @@ object LyricRepo {
             candidateId.startsWith("netease:") -> LyricCandidate(candidateId, "网易云音乐", "", "")
             candidateId.startsWith("qq:") -> LyricCandidate(candidateId, "QQ 音乐", "", "")
             candidateId.startsWith("kugou:") -> LyricCandidate(candidateId, "酷狗音乐", "", "")
+            candidateId.startsWith("qishui:") -> LyricCandidate(candidateId, "汽水音乐", "", "")
             candidateId.startsWith("lrclib:") -> LyricCandidate(candidateId, "LRCLIB", "", "")
             else -> return false
         }
