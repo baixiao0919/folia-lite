@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignJustify, Captions, Check, Projector, Trash2, Type } from 'lucide-react';
+import { AlignJustify, Captions, Check, Projector, Trash2, Type, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -43,6 +43,7 @@ import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakeP
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import LiteFontSettings from './LiteFontSettings';
 import LiteAppFilter from './LiteAppFilter';
+import LiteSegmentationEditor from './LiteSegmentationEditor';
 import { getAppFilter, setAppFilter } from '../bridge';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
@@ -255,6 +256,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [overlayOnlyApps, setOverlayOnlyApps] = useState(false);
     const [remoteOnlyApps, setRemoteOnlyApps] = useState(false);
     const [appFilterKind, setAppFilterKind] = useState<'overlay' | 'remote' | null>(null);
+    const [segmentationOpen, setSegmentationOpen] = useState(false);
     const [scenePickerOpen, setScenePickerOpen] = useState(false);
     const [sceneSettingsOpen, setSceneSettingsOpen] = useState(false);
     const lyricsFontStyle = useTypographySettingsStore(state => state.lyricsFontStyle);
@@ -608,7 +610,19 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         onOpenMore={() => setStyleParamsOpen(open => !open)}
                         open={stylePickerOpen}
                         onOpenChange={setStylePickerOpen}
-                        params={styleQuickControls}
+                        params={(
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setSegmentationOpen(true)}
+                                    aria-label="歌词分词"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--st-fill)] px-2 py-1 text-[10px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill2)]"
+                                >
+                                    <WholeWord size={11} /> 拆词
+                                </button>
+                                {styleQuickControls}
+                            </>
+                        )}
                     />
                     <ModeStepperRow<VisualizerBackgroundMode>
                         value={resolvedBackgroundMode}
@@ -1111,6 +1125,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     setAppFilterKind(null);
                 }} />,
                 document.body,
+            )}
+            {segmentationOpen && (
+                <LiteSegmentationEditor model={model} theme={theme} onClose={() => setSegmentationOpen(false)} />
             )}
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />

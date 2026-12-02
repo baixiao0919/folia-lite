@@ -1,18 +1,43 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Line, LyricData } from '@/types';
+import type { Line, LyricData, SongResult } from '@/types';
+import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import { HAN_OR_KANA } from '@/utils/lyrics/hanKanaText';
 import { applyAutoWordSegmentation, loadIcuFolia } from '@/utils/lyrics/icuFolia';
+import { applyLyricWordSegmentation } from '@/utils/lyrics/lyricSegmentationRecord';
+import { loadSegmentationBySongKey } from '@/services/lyricSegmentation';
+import {
+    clearLyricSegmentationRecord,
+    setLyricSegmentationRecord,
+    useLyricSegmentationStore,
+} from '@/stores/useLyricSegmentationStore';
 
 // src/app/useLiteSegmentation.ts
-// Lite 的歌词来自原生桥，不经过原版的歌词 setter，所以线上不会自带 icu-folia 的
-// `autoWordSegments`。这里按原版 useIcuFoliaSegmentation 的时机补一次：有中文/日文歌词时
-// 惰性加载拆词引擎，再把切好的词烘到行上。模组的 folium.lyrics.segmentWords(line) 读这份数据。
+// Lite 的歌词来自原生桥，不经过原版歌词 setter，所以线上不会自带 icu-folia 的
+// `autoWordSegments`，也不会带上用户保存的 `wordSegments`。这里按原版的时机补两件事：
+//   1. 有中文/日文歌词时惰性加载拆词引擎，把 autoWordSegments 烘到行上；
+//   2. 按播放 key 读取这首歌保存的分词记录，把用户/导入的分词烘成 wordSegments。
+// 模组的 folium.lyrics.segmentWords(line) 和内置样式都读这份数据。
 
 type Baked = { rev: number; lines: Line[] };
 
-export function useLiteSegmentation(lyrics: LyricData | null, rev: number): Line[] {
+export function useLiteSegmentation(lyrics: LyricData | null, rev: number, song: SongResult | null): Line[] {
     const base = useMemo(() => lyrics?.lines ?? [], [lyrics]);
     const [baked, setBaked] = useState<Baked | null>(null);
+    const record = useLyricSegmentationStore(state => state.record);
+    const songKey = song ? getPlaybackSongKey(song) : null;
+
+    // 换歌先清掉上一首的记录，避免它套到新歌词上；再异步读这一首的。
+    useEffect(() => {
+        clearLyricSegmentationRecord();
+        if (!songKey) return undefined;
+        let cancelled = false;
+        void loadSegmentationBySongKey(songKey).then(saved => {
+            if (!cancelled) setLyricSegmentationRecord(songKey, saved);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [songKey]);
 
     useEffect(() => {
         if (!lyrics || !lyrics.lines.some(line => HAN_OR_KANA.test(line.fullText))) {
@@ -29,5 +54,11 @@ export function useLiteSegmentation(lyrics: LyricData | null, rev: number): Line
         };
     }, [lyrics, rev]);
 
-    return baked && baked.rev === rev ? baked.lines : base;
+    const withAuto = baked && baked.rev === rev ? baked.lines : base;
+
+    return useMemo(() => {
+        if (!lyrics || !record) return withAuto;
+        const applied = applyLyricWordSegmentation({ ...lyrics, lines: withAuto }, record);
+        return applied?.lines ?? withAuto;
+    }, [lyrics, record, withAuto]);
 }

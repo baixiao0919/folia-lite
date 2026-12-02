@@ -173,8 +173,9 @@ export function useLiteModel(): LiteModel {
         () => toFoliaLyric(nativeLyric, song?.name ?? '', song?.artists?.[0]?.name ?? ''),
         [nativeLyric.rev, song?.name, song?.artists?.[0]?.name],
     );
-    // 原版会在歌词 setter 里烘 icu-folia 的拆词；Lite 的歌词来自原生，这里补上同一份。
-    const lines = useLiteSegmentation(parsedLyrics, nativeLyric.rev);
+    // 原版会在歌词 setter 里烘 icu-folia 的拆词；Lite 的歌词来自原生，这里补上同一份，
+    // 并叠加这首歌保存过的用户分词。
+    const lines = useLiteSegmentation(parsedLyrics, nativeLyric.rev, song);
     const lyrics = useMemo<LyricData | null>(
         () => (parsedLyrics && lines.length ? { ...parsedLyrics, lines } : null),
         [parsedLyrics, lines],

@@ -1,14 +1,10 @@
+// 第一个 import：在任何会缓存 requestAnimationFrame 的库之前装上限流器。
+import './frameRateBoot';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import zhCN from '@/i18n/locales/zh-CN';
-import {
-    installGlobalVisualizerFrameRateLimiter,
-    parseVisualizerFrameRate,
-    setGlobalVisualizerFrameRate,
-    VISUALIZER_FRAME_RATE_STORAGE_KEY,
-} from '@/utils/frameRateLimiter';
 import './tw.css';
 import '@/components/modal/settings/kit/kit.css';
 import './lite.css';
@@ -42,17 +38,7 @@ i18n.use(initReactI18next).init({
     returnNull: false,
 });
 
-// 帧率上限是全局设置：主界面、悬浮窗、妙控窗、锁屏各自是一个 WebView，加载时都按存下来的值
-// 安装限流器；其它 WebView 改了值就走 storage 事件或原生广播的 __foliaFrameRateChanged。
-installGlobalVisualizerFrameRateLimiter();
-window.addEventListener('storage', event => {
-    if (event.key !== VISUALIZER_FRAME_RATE_STORAGE_KEY) return;
-    setGlobalVisualizerFrameRate(parseVisualizerFrameRate(event.newValue));
-});
-(window as unknown as { __foliaFrameRateChanged?: (value: unknown) => void }).__foliaFrameRateChanged = value => {
-    setGlobalVisualizerFrameRate(parseVisualizerFrameRate(value == null ? null : String(value)));
-};
-
+// 帧率上限的安装在 frameRateBoot 里完成（每个 WebView 启动时按 localStorage 生效）。
 const root = createRoot(document.getElementById('root')!);
 const overlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
 root.render(overlayMode ? <LiteOverlayApp /> : <LiteApp />);
