@@ -574,12 +574,14 @@ export const restartSpectrum = () => {
     })();
 };
 
-// 主界面启动时按保存的配置拉起；系统音频必须由设置里的按钮重新授权，不自动请求。
+// 主界面启动时按保存的配置拉起；系统音频无法跨重启保留授权，启动后自动再请求一次投屏，
+// 用户确认后继续录制，不用再进设置手动点。
 if (canCapture && settings.enabled) {
     if (settings.source === 'system' && !isMainPage) {
         setStatus('starting', '等待主界面广播系统音频…');
     } else if (settings.source === 'system') {
-        setStatus('error', '系统音频需要重新授权');
+        setStatus('starting', '正在恢复系统音频…');
+        window.setTimeout(() => restartSpectrum(), 500);
     } else {
         window.setTimeout(() => restartSpectrum(), 0);
     }
