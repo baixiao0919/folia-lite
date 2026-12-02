@@ -31,6 +31,15 @@ object MediaRepo {
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private val coverCache = LruCache<String, String>(8)
 
+    // 汽水音乐把歌名和歌手一起塞进 ARTIST，TITLE 只放当前歌词行。
+    private val QISHUI_PACKAGES = setOf("com.luna.music", "com.qishui.music")
+    private val QISHUI_ARTIST_SEPARATOR = Regex("\\s+-\\s+|\\s+–\\s+|\\s+—\\s+")
+    // 汽水切歌后会先发一版合规字段、再翻脸改成歌词 TITLE；等它稳定下来再建 Track / 触发匹配。
+    private const val QISHUI_SETTLE_MS = 700L
+    private var qishuiPendingSignature = ""
+    private var qishuiPendingAt = 0L
+    private val qishuiSettlePoll = Runnable { pollOnce() }
+
     @Volatile var current: Track? = null
         private set
     @Volatile var previous: Track? = null
@@ -273,14 +282,32 @@ object MediaRepo {
 
         val meta = chosen.metadata
         val state = chosen.playbackState
-        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        var title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
             ?: ""
-        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+        var artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
             ?: ""
-        val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        var album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+
+        // 汽水音乐（com.luna.music）最抽象的地方：切歌时它**先按规范发一遍**——
+        // TITLE=歌名、ARTIST=歌手，看起来像个正常播放器；过一会儿突然翻脸，
+        // 改成 TITLE=当前歌词行、ARTIST=「歌名 - 歌手」。
+        // 哪有人先守法 0.2 秒、再当场把 MediaMetadata 的字段定义撕了？
+        // TITLE/ARTIST 不是给你塞私货的垃圾桶：锁屏、车机、所有歌词匹配全被这一手坑死。
+        // 所以这里只在**真的换过字段**时才换回来（ARTIST 里有空格包着的分隔符）；
+        // 第一次那种合规的 TITLE/ARTIST 必须原样保留，不许再自作聪明拿 ARTIST 当歌名——
+        // 之前就是这么把正确的歌名又解释成错的。
+        if (chosen.packageName in QISHUI_PACKAGES) {
+            val rawArtist = artist.trim()
+            val split = rawArtist.split(QISHUI_ARTIST_SEPARATOR, limit = 2).map { it.trim() }
+            if (split.size == 2 && split[0].isNotBlank() && split[1].isNotBlank()) {
+                title = split[0]
+                artist = split[1]
+                album = ""
+            }
+        }
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
 
         if (title.isBlank()) {
@@ -302,11 +329,38 @@ object MediaRepo {
         val durationMsValue = duration
         val computedKey = when {
             mediaId.isNotBlank() -> "${chosen.packageName}|id:$mediaId"
+            // 汽水没有 MEDIA_ID 时不能只按时长认歌：上一首/下一首时长经常只差一两秒，
+            // 会被当成同一首，界面一直停着切歌前那首。汽水的 TITLE/ARTIST 已经在上面换回
+            // 歌名和歌手了，这里直接用它们做身份。
+            chosen.packageName in QISHUI_PACKAGES ->
+                "${chosen.packageName}|t:${title.trim().lowercase()}|a:${artist.trim().lowercase()}"
             durationMsValue > 0 -> "${chosen.packageName}|dur:${durationMsValue / 5000}"
             else -> "${chosen.packageName}|t:${title.trim().lowercase()}"
         }
+
+        // 汽水先合规、后发癫：等同一个签名稳定 700ms 再建 Track 和触发匹配，
+        // 否则会先拿正确的第一版字段建一次，又被后面那版歌词 TITLE 带偏。
+        if (chosen.packageName in QISHUI_PACKAGES) {
+            val signature = "$computedKey|${title.trim().lowercase()}|${artist.trim().lowercase()}|$durationMsValue"
+            val now = SystemClock.elapsedRealtime()
+            if (signature != qishuiPendingSignature) {
+                qishuiPendingSignature = signature
+                qishuiPendingAt = now
+            }
+            val newSong = current == null || current!!.key != computedKey
+            if (newSong && now - qishuiPendingAt < QISHUI_SETTLE_MS) {
+                main.removeCallbacks(qishuiSettlePoll)
+                main.postDelayed(qishuiSettlePoll, QISHUI_SETTLE_MS)
+                return
+            }
+        }
+        val mediaIdChanged = mediaId.isNotBlank() && current?.let { !it.key.endsWith("|id:$mediaId") } == true
+        val qishuiTitleChanged = chosen.packageName in QISHUI_PACKAGES && current?.let { old ->
+            old.title.isNotBlank() && title.isNotBlank() && old.title.trim() != title.trim()
+        } == true
         val sameSession = current?.let { old ->
             old.packageName == chosen.packageName &&
+                !mediaIdChanged && !qishuiTitleChanged &&
                 (durationMsValue <= 0 || old.durationMs <= 0 ||
                     kotlin.math.abs(old.durationMs - durationMsValue) <= 2000)
         } == true

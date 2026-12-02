@@ -1,11 +1,11 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-// 签名信息只在本地 local.properties 里（已 gitignore），不把 keystore 路径和口令写进仓库。
+// 绛惧悕淇℃伅鍙湪鏈湴 local.properties 閲岋紙宸?gitignore锛夛紝涓嶆妸 keystore 璺緞鍜屽彛浠ゅ啓杩涗粨搴撱€?
 val localSigning = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.reader(Charsets.UTF_8).use { load(it) }
@@ -19,15 +19,15 @@ android {
         applicationId = "folia.maimai.cn"
         minSdk = 26
         targetSdk = 36
-        // 本地默认；CI 用 -PversionName=... -PversionCode=... 从 release tag 注入。
-        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 207
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.1.6"
+        // 鏈湴榛樿锛汣I 鐢?-PversionName=... -PversionCode=... 浠?release tag 娉ㄥ叆銆?
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 208
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.1.7"
         buildConfigField(
             "String",
             "UPDATE_REPO",
             "\"${providers.gradleProperty("updateRepo").orNull ?: "furry-maimai-fork/folia-lite"}\"",
         )
-        // 仓库公开时用 GitHub Releases；仓库私有则填一个公开的 version.json 地址。
+        // 浠撳簱鍏紑鏃剁敤 GitHub Releases锛涗粨搴撶鏈夊垯濉竴涓叕寮€鐨?version.json 鍦板潃銆?
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -80,3 +80,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.12.1")
 }
+
+
+

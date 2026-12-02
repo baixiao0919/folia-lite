@@ -373,7 +373,15 @@ object LyricRepo {
     // 移植上游 matchScore.ts：标题/歌手/专辑/时长加权，身份字段不匹配时最高只到 74 分，
     // 低于 75 分不自动采用。这样不会再因为只搜到同名歌就把别人的歌词写进缓存。
     private fun matchScore(candidate: LyricCandidate, track: Track): MatchScore {
-        val titleSim = titleSimilarity(track.title, candidate.title)
+        val isQishui = candidate.source == "汽水音乐"
+        // 汽水的标题经常是「歌名 + 一堆副标题/版本说明」，整串算相似度会被拉得很低。
+        // 只要规范化后的歌名被目标标题整段包含，就按包含处理，不再让长标题把分数压死。
+        val normalizedTrackTitle = normalize(titleForMatch(track.title))
+        val normalizedCandidateTitle = normalize(titleForMatch(candidate.title))
+        val qishuiTitleContained = isQishui && normalizedCandidateTitle.isNotBlank() &&
+            normalizedTrackTitle.contains(normalizedCandidateTitle)
+        val rawTitleSim = titleSimilarity(track.title, candidate.title)
+        val titleSim = if (qishuiTitleContained) maxOf(rawTitleSim, 0.85) else rawTitleSim
         val artistSim = if (track.artist.isBlank()) 1.0 else artistSimilarity(track.artist, candidate.artist)
         val hasTargetAlbum = track.album.isNotBlank()
         val hasSearchAlbum = candidate.album.isNotBlank()
@@ -383,19 +391,23 @@ object LyricRepo {
             !hasTargetAlbum -> 30.0
             else -> 0.0
         }
-        val titleMatched = titleSim >= 0.65
+        val titleMatched = titleSim >= (if (isQishui) 0.35 else 0.65)
         val artistMatched = track.artist.isBlank() || artistSim >= 0.5
         val albumMatched = if (!hasTargetAlbum) null else if (!hasSearchAlbum) null else (albumSim ?: 0.0) >= 0.65
         val identityReliable = artistMatched || albumMatched == true
         var identity = titleSim * 45.0 + artistSim * 25.0 + albumScore
         // 汽水的改版经常没有同一张专辑信息；标题和歌手都对上时别让专辑分把它压死。
-        if (candidate.source == "汽水音乐" && titleMatched && artistMatched) {
+        if (isQishui && titleMatched && artistMatched) {
             identity = maxOf(identity, 95.0)
         }
         if (!titleMatched || !identityReliable) identity = minOf(identity, 74.0)
         val score = (identity * durationMultiplierFor(candidate, track.durationMs))
             .roundToInt().coerceIn(0, 100)
-        return MatchScore(score, titleMatched && identityReliable && score >= 75)
+        // 汽水单独放宽：长标题里包含歌名、或标题/歌手至少一边对得上，就允许低于 75 分进候选。
+        // 只放宽汽水，其它源仍按原来的 75 分门槛，避免把翻唱/同名歌的歌词写进来。
+        val qishuiRelaxed = isQishui && candidate.title.isNotBlank() &&
+            (qishuiTitleContained || titleMatched || artistMatched)
+        return MatchScore(score, (titleMatched && identityReliable && score >= 75) || qishuiRelaxed)
     }
 
     private fun durationMultiplier(targetMs: Long, searchMs: Long): Double {
