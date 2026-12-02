@@ -61,6 +61,7 @@ class SystemAudioService : Service() {
     private var projection: MediaProjection? = null
     private var record: AudioRecord? = null
     private var worker: Thread? = null
+    private var channelCount = 1
 
     @Volatile
     private var running = false
@@ -87,7 +88,12 @@ class SystemAudioService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForegroundWithNotification()
+        runCatching { startForegroundWithNotification() }
+            .onFailure { error ->
+                pushState("error", "系统音频前台服务启动失败：${error.message}")
+                stopSelf()
+                return START_NOT_STICKY
+            }
         if (Build.VERSION.SDK_INT < 29) {
             pushState("error", "系统音频需要 Android 10 及以上")
             stopSelf()
@@ -140,48 +146,80 @@ class SystemAudioService : Service() {
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
             .build()
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(SAMPLE_RATE)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-            .build()
-        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val audioRecord = AudioRecord.Builder()
-            .setAudioFormat(format)
-            .setAudioPlaybackCaptureConfig(captureConfig)
-            .setBufferSizeInBytes(maxOf(minBuffer * 2, FFT_SIZE * 4))
-            .build()
-        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
-            audioRecord.release()
-            throw IllegalStateException("无法初始化系统音频采集")
+        var audioRecord: AudioRecord? = null
+        var channels = 1
+        // 有些设备只接受立体声采集；单声道失败时换立体声再试。
+        for (candidate in intArrayOf(AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO)) {
+            val channelCount = if (candidate == AudioFormat.CHANNEL_IN_STEREO) 2 else 1
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(candidate)
+                .build()
+            val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, candidate, AudioFormat.ENCODING_PCM_16BIT)
+            val candidateRecord = runCatching {
+                AudioRecord.Builder()
+                    .setAudioFormat(format)
+                    .setAudioPlaybackCaptureConfig(captureConfig)
+                    .setBufferSizeInBytes(maxOf(minBuffer * 2, FFT_SIZE * 4 * channelCount))
+                    .build()
+            }.getOrNull()
+            if (candidateRecord != null && candidateRecord.state == AudioRecord.STATE_INITIALIZED) {
+                audioRecord = candidateRecord
+                channels = channelCount
+                break
+            }
+            candidateRecord?.release()
         }
-        record = audioRecord
-        audioRecord.startRecording()
+        val record = audioRecord ?: throw IllegalStateException("无法初始化系统音频采集")
+        this.record = record
+        runCatching { record.startRecording() }
+            .onFailure { error ->
+                record.release()
+                this.record = null
+                throw IllegalStateException("系统音频采集启动失败：${error.message}")
+            }
         running = true
+        channelCount = channels
         pushState("running", "正在分析系统音频")
-        worker = Thread({ captureLoop(audioRecord) }, "folia-system-audio").apply {
+        worker = Thread({ captureLoop(record) }, "folia-system-audio").apply {
             isDaemon = true
             start()
         }
     }
 
     private fun captureLoop(audioRecord: AudioRecord) {
-        val samples = ShortArray(FFT_SIZE)
+        val samples = ShortArray(FFT_SIZE * channelCount)
         val re = DoubleArray(FFT_SIZE)
         val im = DoubleArray(FFT_SIZE)
         var lastPush = 0L
+        val startedAt = System.currentTimeMillis()
+        var peakSeen = 0
+        var silenceReported = false
         while (running) {
             val read = audioRecord.read(samples, 0, samples.size)
             if (read <= 0) {
                 Thread.sleep(10)
                 continue
             }
-            for (index in 0 until read) {
-                val window = 0.5 - 0.5 * cos(2.0 * PI * index / (read - 1).coerceAtLeast(1))
-                re[index] = samples[index] / 32768.0 * window
-                im[index] = 0.0
+            val frames = read / channelCount
+            var localPeak = 0
+            for (frame in 0 until frames) {
+                val sample = samples[frame * channelCount]
+                localPeak = maxOf(localPeak, kotlin.math.abs(sample.toInt()))
+                val window = 0.5 - 0.5 * cos(2.0 * PI * frame / (frames - 1).coerceAtLeast(1))
+                re[frame] = sample / 32768.0 * window
+                im[frame] = 0.0
             }
-            for (index in read until FFT_SIZE) {
+            peakSeen = maxOf(peakSeen, localPeak)
+            if (localPeak > 500) {
+                if (silenceReported) {
+                    silenceReported = false
+                    pushState("running", "正在分析系统音频")
+                }
+                peakSeen = maxOf(peakSeen, localPeak)
+            }
+            for (index in frames until FFT_SIZE) {
                 re[index] = 0.0
                 im[index] = 0.0
             }
@@ -190,6 +228,10 @@ class SystemAudioService : Service() {
             if (now - lastPush < 45) continue
             lastPush = now
             pushSpectrum(re, im)
+            if (!silenceReported && now - startedAt > 8000 && peakSeen < 300) {
+                silenceReported = true
+                pushState("error", "系统音频没有信号：只录其他应用且允许被捕获的媒体声音")
+            }
         }
     }
 

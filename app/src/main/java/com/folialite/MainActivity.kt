@@ -41,12 +41,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingFontCallback: String? = null
     private var pendingModCallback: String? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
-    private val spectrumAudioPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val context = applicationContext
-            Thread { SpectrumStore.savePickedAudio(context, uri) }.start()
-        }
-    }
+    private var pendingSystemAudioAfterPermission = false
     private val modPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val callbackId = pendingModCallback
         pendingModCallback = null
@@ -262,15 +257,31 @@ class MainActivity : AppCompatActivity() {
         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
     }
 
-    /** 设置里选频谱音频：原生文件选择器，选完复制进 filesDir/spectrum 并广播新设置。 */
+    /** 设置里选频谱音频：显式 ACTION_OPEN_DOCUMENT，避免部分 ROM 上 GetContent 没有处理器。 */
     fun pickSpectrumAudio() {
-        runCatching { spectrumAudioPicker.launch("audio/*") }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*"))
+        }
+        runCatching { startActivityForResult(intent, SPECTRUM_AUDIO_REQUEST) }
+            .onFailure { error ->
+                evaluateJs(
+                    "window.__foliaSpectrumPickFailed&&window.__foliaSpectrumPickFailed(" +
+                        "${JSONObject.quote(error.message ?: "没有可用的文件管理器")})",
+                )
+            }
     }
 
     /** 系统音频要一次 MediaProjection 授权，结果在 onActivityResult 里交给前台服务。 */
     fun requestSystemAudioCapture() {
         if (android.os.Build.VERSION.SDK_INT < 29) {
             evaluateJs("window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error','系统音频需要 Android 10 及以上')")
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingSystemAudioAfterPermission = true
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
             return
         }
         runCatching {
@@ -398,6 +409,14 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SPECTRUM_AUDIO_REQUEST) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                val context = applicationContext
+                Thread { SpectrumStore.savePickedAudio(context, uri) }.start()
+            }
+            return
+        }
         if (requestCode == SYSTEM_AUDIO_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
                 SystemAudioService.start(this, resultCode, data)
@@ -420,6 +439,11 @@ class MainActivity : AppCompatActivity() {
         pendingAudioPermissionRequest = null
         if (pending != null) {
             if (granted) pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else pending.deny()
+        }
+        if (pendingSystemAudioAfterPermission) {
+            pendingSystemAudioAfterPermission = false
+            if (granted) requestSystemAudioCapture()
+            else evaluateJs("window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error','没有录音权限，无法分析系统音频')")
         }
         evaluateJs("window.__foliaMicPermission&&window.__foliaMicPermission($granted)")
     }
@@ -509,6 +533,7 @@ class MainActivity : AppCompatActivity() {
         private const val FILE_CHOOSER_REQUEST = 4104
         private const val AUDIO_PERMISSION_REQUEST = 4105
         private const val SYSTEM_AUDIO_REQUEST = 4106
+        private const val SPECTRUM_AUDIO_REQUEST = 4107
 
         @Volatile
         private var instance: MainActivity? = null

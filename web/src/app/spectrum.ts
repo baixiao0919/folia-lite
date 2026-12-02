@@ -220,15 +220,45 @@ const startFile = async (): Promise<(() => void) | null> => {
     };
 };
 
-const startMic = async (): Promise<(() => void) | null> => {
+const waitForMicPermission = () => new Promise<boolean>(resolve => {
+    const native = (window as unknown as {
+        FoliaNative?: { requestMicrophonePermission?: () => void };
+    }).FoliaNative;
+    if (typeof native?.requestMicrophonePermission !== 'function') {
+        resolve(true);
+        return;
+    }
+    let settled = false;
+    let timer: number | undefined;
+    const finish = (granted: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) window.clearTimeout(timer);
+        resolve(granted);
+    };
+    (window as unknown as { __foliaMicPermission?: (granted: boolean) => void }).__foliaMicPermission = finish;
+    timer = window.setTimeout(() => finish(false), 15000);
     requestMicrophonePermission();
+});
+
+const startMic = async (): Promise<(() => void) | null> => {
+    if (!await waitForMicPermission()) {
+        setStatus('error', '没有麦克风权限');
+        return null;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
         setStatus('error', '当前 WebView 不支持麦克风');
         return null;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    let stream: MediaStream;
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+    } catch {
+        // 部分设备不接受这一组约束，退回最简单的麦克风请求。
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
     const context = new AudioContext();
     const source = context.createMediaStreamSource(stream);
     const analyser = context.createAnalyser();
@@ -255,23 +285,60 @@ const startRandom = (): (() => void) => {
     setStatus('running', '随机模拟频谱');
     let frame = 0;
     let last = performance.now();
-    let beat = 0;
+    let time = Math.random() * 100;
+    let nextChange = 2 + Math.random() * 3;
+    let beatClock = 0;
+    let beatInterval = 0.45 + Math.random() * 0.35;
+    let beatAmp = 0;
+    const target = [150, 130, 110, 90, 70].map(value => value + (Math.random() - 0.5) * 50);
+    const current = [...target];
     const data = new Uint8Array(64);
+    const fract = (value: number) => value - Math.floor(value);
+    const hash = (value: number) => fract(Math.sin(value * 127.1) * 43758.5453);
+    const noise = (x: number, seed = 0) => {
+        const i = Math.floor(x);
+        const f = x - i;
+        const u = f * f * (3 - 2 * f);
+        return hash(i + seed * 19.7) * (1 - u) + hash(i + 1 + seed * 19.7) * u;
+    };
+    const nextTargets = () => {
+        const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
+        target[0] = randomBetween(120, 230);
+        target[1] = randomBetween(90, 205);
+        target[2] = randomBetween(70, 190);
+        target[3] = randomBetween(55, 165);
+        target[4] = randomBetween(45, 150);
+        beatInterval = 0.4 + Math.random() * 0.55;
+    };
     const tick = (now: number) => {
         const dt = Math.min(0.1, (now - last) / 1000);
         last = now;
-        beat += dt;
-        const kick = Math.max(0, 1 - (beat % 0.5) / 0.08);
-        const bass = 80 + kick * 150 + Math.random() * 25;
-        const lowMid = 60 + Math.sin(now / 700) * 30 + Math.random() * 30;
-        const mid = 50 + Math.sin(now / 430 + 1) * 25 + Math.random() * 35;
-        const vocal = 35 + Math.sin(now / 900 + 2) * 20 + Math.random() * 30;
-        const treble = 30 + Math.sin(now / 280 + 3) * 20 + Math.random() * 40;
-        const bands = [bass, lowMid, mid, vocal, treble];
+        time += dt;
+        if (time > nextChange) {
+            nextChange = time + 2.5 + Math.random() * 3.5;
+            nextTargets();
+        }
+        // 目标值本身缓慢随机游走，画面因此一直变化，但不会一帧一个跳变。
+        const follow = 1 - Math.exp(-dt * 0.9);
+        for (let index = 0; index < current.length; index += 1) {
+            current[index] += (target[index] - current[index]) * follow;
+        }
+        beatClock += dt;
+        if (beatClock >= beatInterval) {
+            beatClock = 0;
+            beatAmp = 0.35 + Math.random() * 0.55;
+            beatInterval = 0.4 + Math.random() * 0.55;
+        }
+        beatAmp *= Math.exp(-dt * 6.5);
         for (let index = 0; index < data.length; index += 1) {
-            const tilt = Math.pow(1 - index / data.length, 1.4);
+            const x = index / (data.length - 1);
+            const bandIndex = Math.min(current.length - 1, Math.floor(x * current.length));
+            const envelope = Math.pow(1 - x, 0.85);
+            const texture = 0.55 + 0.45 * noise(time * 1.1 + index * 0.16, index + 1);
+            const slowWave = 0.85 + 0.15 * Math.sin(time * 0.7 + index * 0.22);
+            const kick = beatAmp * 150 * Math.pow(1 - x, 4);
             data[index] = Math.max(0, Math.min(255, Math.round(
-                bands[Math.min(4, Math.floor(index / (data.length / 5)))] * tilt * (0.6 + Math.random() * 0.6),
+                (current[bandIndex] * envelope * texture * slowWave) + kick,
             )));
         }
         publish(data, 44100, 2048);
@@ -327,7 +394,11 @@ export const restartSpectrum = () => {
             if (id !== generation) return;
             clearSignals();
             const text = error instanceof Error ? error.message : String(error);
-            setStatus('error', /NotAllowed|Permission/i.test(text) ? '没有麦克风权限' : text);
+            setStatus('error', /NotAllowed|Permission/i.test(text)
+                ? '没有麦克风权限'
+                : /Could not start audio source|NotReadable/i.test(text)
+                    ? '麦克风不可用（可能被其他应用占用）'
+                    : text);
         }
     })();
 };
@@ -375,6 +446,11 @@ const applyPayload = (payload: unknown) => {
     settings = next;
     emit();
     restartSpectrum();
+};
+(window as unknown as {
+    __foliaSpectrumPickFailed?: (message: string) => void;
+}).__foliaSpectrumPickFailed = (text) => {
+    setStatus('error', text || '没有可用的文件管理器');
 };
 (window as unknown as {
     __foliaSystemAudioState?: (state: string, text: string) => void;

@@ -104,7 +104,9 @@ export default function LiteSpectrumSettings({ onClose }: { onClose: () => void 
                     {settings.source === 'system' && (
                         <div className="rounded-xl bg-white/5 p-3">
                             <div className="flex items-center justify-between gap-2">
-                                <div className="text-[11px] text-white/55">需要系统投屏授权，只能录到允许被捕获的媒体音频。</div>
+                                <div className="text-[11px] text-white/55">
+                                    需要系统投屏授权。只捕获其他应用且允许被捕获的媒体音频；本应用自己播放的声音不会出现在这里。
+                                </div>
                                 <button
                                     type="button"
                                     onClick={() => { setSpectrumSettings({ source: 'system', enabled: true }); }}
