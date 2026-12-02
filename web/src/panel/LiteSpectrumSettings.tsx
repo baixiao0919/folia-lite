@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Activity, FileAudio, Mic, Radio, RefreshCw, Shuffle, X } from 'lucide-react';
 import {
-    saveSpectrumFile,
+    pickSpectrumAudio,
     setSpectrumSettings,
     useSpectrumSettings,
     type SpectrumSource,
@@ -20,18 +19,6 @@ const SOURCES: Array<{ value: SpectrumSource; label: string; icon: typeof Activi
 
 export default function LiteSpectrumSettings({ onClose }: { onClose: () => void }) {
     const { settings, state, message } = useSpectrumSettings();
-    const fileRef = useRef<HTMLInputElement | null>(null);
-    const [fileError, setFileError] = useState('');
-
-    const pickFile = async (file: File | undefined) => {
-        if (!file) return;
-        setFileError('');
-        try {
-            await saveSpectrumFile(file);
-        } catch (error) {
-            setFileError(error instanceof Error ? error.message : '读取音频文件失败');
-        }
-    };
 
     const choose = (source: SpectrumSource) => {
         setSpectrumSettings({ source, enabled: true });
@@ -101,18 +88,10 @@ export default function LiteSpectrumSettings({ onClose }: { onClose: () => void 
                                     <div className="truncate text-white/80">{settings.fileName || '还没有选择音频文件'}</div>
                                     <div className="mt-0.5 text-[10px] text-white/40">音频只用于分析，不会外放</div>
                                 </div>
-                                <button type="button" onClick={() => fileRef.current?.click()} className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-[11px] text-white/85">
+                                <button type="button" onClick={() => pickSpectrumAudio()} className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-[11px] text-white/85">
                                     选择文件
                                 </button>
                             </div>
-                            <input
-                                ref={fileRef}
-                                type="file"
-                                accept="audio/*"
-                                className="hidden"
-                                onChange={event => void pickFile(event.target.files?.[0])}
-                            />
-                            {fileError && <div className="mt-1 text-[10px] text-red-300">{fileError}</div>}
                         </div>
                     )}
 

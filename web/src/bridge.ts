@@ -89,6 +89,10 @@ type NativeBridge = {
     stopSystemAudio?: () => void;
     /** 麦克风权限（Android 运行时权限）。 */
     requestMicrophonePermission?: () => void;
+    /** 频谱设置与音频文件由原生保存和广播。 */
+    getSpectrumSettings?: () => string;
+    setSpectrumSettings?: (json: string) => void;
+    pickSpectrumAudio?: () => void;
     /** 主界面把频谱推给其它 WebView。 */
     setSpectrum?: (payload: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
@@ -309,6 +313,30 @@ export function stopSystemAudio() {
 export function requestMicrophonePermission() {
     try {
         bridge?.requestMicrophonePermission?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function getSpectrumSettings(): string | null {
+    try {
+        return bridge?.getSpectrumSettings?.() ?? null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function setSpectrumSettingsNative(json: string) {
+    try {
+        bridge?.setSpectrumSettings?.(json);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function pickSpectrumAudio() {
+    try {
+        bridge?.pickSpectrumAudio?.();
     } catch (_) {
         // ignore
     }

@@ -53,6 +53,17 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun getSpectrumSettings(): String = SpectrumStore.settingsJson(activity)
+
+    @JavascriptInterface
+    fun setSpectrumSettings(json: String): String = SpectrumStore.applyJson(activity, json)
+
+    @JavascriptInterface
+    fun pickSpectrumAudio() {
+        activity.pickSpectrumAudio()
+    }
+
+    @JavascriptInterface
     fun startSystemAudio() {
         activity.requestSystemAudioCapture()
     }

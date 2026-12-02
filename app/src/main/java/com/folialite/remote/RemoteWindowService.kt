@@ -31,6 +31,7 @@ import com.folialite.ModAssetHandler
 import com.folialite.ModStore
 import com.folialite.Prefs
 import com.folialite.R
+import com.folialite.SpectrumStore
 import com.folialite.ThemePush
 import com.folialite.VideoStore
 import com.folialite.overlay.OverlayBridge
@@ -415,6 +416,7 @@ class RemoteWindowService : Service() {
             .addPathHandler("/user/", WebViewAssetLoader.InternalStoragePathHandler(this, CappellaStore.root(this)))
             .addPathHandler("/video/", WebViewAssetLoader.InternalStoragePathHandler(this, VideoStore.root(this)))
             .addPathHandler("/font/", WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)))
+            .addPathHandler("/spectrum/", WebViewAssetLoader.InternalStoragePathHandler(this, SpectrumStore.root(this)))
             .addPathHandler("/mods/", ModAssetHandler(ModStore.root(this)))
             .build()
     }

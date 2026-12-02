@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { audioBands, audioPower } from '@/stores/motionSignals';
 import {
+    getSpectrumSettings as bridgeGetSpectrumSettings,
+    pickSpectrumAudio as bridgePickSpectrumAudio,
     requestMicrophonePermission,
     setSpectrum as bridgeSetSpectrum,
+    setSpectrumSettingsNative,
     startSystemAudio,
     stopSystemAudio,
 } from '../bridge';
@@ -17,6 +20,8 @@ export type SpectrumSettings = {
     enabled: boolean;
     source: SpectrumSource;
     fileName: string;
+    audioName: string;
+    updatedAt: number;
 };
 
 export type SpectrumState = 'off' | 'starting' | 'running' | 'error';
@@ -27,9 +32,6 @@ type Snapshot = {
     message: string;
 };
 
-const STORAGE_KEY = 'lite_spectrum_settings_v1';
-const FILE_DB = 'folia_lite_spectrum';
-const FILE_STORE = 'files';
 const params = new URLSearchParams(window.location.search);
 const isMainPage = params.get('mode') !== 'overlay'
     && params.get('lock') !== '1'
@@ -37,23 +39,48 @@ const isMainPage = params.get('mode') !== 'overlay'
 // 悬浮窗也可以自己分析文件/麦克风/随机；系统音频由主界面或原生服务广播，避免重复申请投屏。
 const canCapture = params.get('lock') !== '1' && params.get('page') !== 'remote';
 
-const readSettings = (): SpectrumSettings => {
+// 1.1.4 及以前把频谱设置/音频存在浏览器里；现在全部改到原生文件夹，顺手清掉旧数据。
+try {
+    window.localStorage.removeItem('lite_spectrum_settings_v1');
+    indexedDB.deleteDatabase('folia_lite_spectrum');
+} catch {
+    // ignore
+}
+
+const parseSettings = (raw: string | null): SpectrumSettings | null => {
+    if (!raw) return null;
     try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw) as Partial<SpectrumSettings>;
-            const source = parsed.source;
-            return {
-                enabled: Boolean(parsed.enabled),
-                source: source === 'mic' || source === 'system' || source === 'random' ? source : 'file',
-                fileName: typeof parsed.fileName === 'string' ? parsed.fileName : '',
-            };
-        }
+        const parsed = JSON.parse(raw) as Partial<SpectrumSettings>;
+        const source = parsed.source;
+        return {
+            enabled: Boolean(parsed.enabled),
+            source: source === 'mic' || source === 'system' || source === 'random' ? source : 'file',
+            fileName: typeof parsed.fileName === 'string' ? parsed.fileName : '',
+            audioName: typeof parsed.audioName === 'string' ? parsed.audioName : '',
+            updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+        };
     } catch {
-        // ignore
+        return null;
     }
-    return { enabled: false, source: 'random', fileName: '' };
 };
+
+const readSettings = (): SpectrumSettings => (
+    parseSettings(bridgeGetSpectrumSettings()) ?? {
+        enabled: false,
+        source: 'random',
+        fileName: '',
+        audioName: '',
+        updatedAt: 0,
+    }
+);
+
+const sameSettings = (left: SpectrumSettings, right: SpectrumSettings) => (
+    left.enabled === right.enabled
+    && left.source === right.source
+    && left.fileName === right.fileName
+    && left.audioName === right.audioName
+    && left.updatedAt === right.updatedAt
+);
 
 let settings = readSettings();
 let state: SpectrumState = settings.enabled ? 'starting' : 'off';
@@ -68,11 +95,7 @@ const emit = () => {
 };
 
 const persist = () => {
-    try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    } catch {
-        // ignore
-    }
+    setSpectrumSettingsNative(JSON.stringify(settings));
 };
 
 export const subscribeSpectrum = (listener: () => void) => {
@@ -97,38 +120,8 @@ export const setSpectrumSettings = (patch: Partial<SpectrumSettings>) => {
     restartSpectrum();
 };
 
-const openFileDb = () => new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(FILE_DB, 1);
-    request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(FILE_STORE)) request.result.createObjectStore(FILE_STORE);
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-});
-
-export const saveSpectrumFile = async (file: File) => {
-    const db = await openFileDb();
-    await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(FILE_STORE, 'readwrite');
-        tx.objectStore(FILE_STORE).put(file, 'current');
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-    setSpectrumSettings({ enabled: true, source: 'file', fileName: file.name });
-};
-
-const loadSpectrumFile = async (): Promise<Blob | null> => {
-    const db = await openFileDb();
-    const blob = await new Promise<Blob | null>((resolve, reject) => {
-        const tx = db.transaction(FILE_STORE, 'readonly');
-        const request = tx.objectStore(FILE_STORE).get('current');
-        request.onsuccess = () => resolve(request.result instanceof Blob ? request.result : null);
-        request.onerror = () => reject(request.error);
-    });
-    db.close();
-    return blob;
-};
+/** 原生文件选择器选完会广播新设置；这里不再写任何浏览器存储。 */
+export const pickSpectrumAudio = () => bridgePickSpectrumAudio();
 
 const clearSignals = () => {
     audioPower.set(0);
@@ -196,14 +189,13 @@ const startAnalyser = (context: AudioContext, analyser: AnalyserNode) => {
 };
 
 const startFile = async (): Promise<(() => void) | null> => {
-    const blob = await loadSpectrumFile();
-    if (!blob) {
+    if (!settings.audioName) {
         setStatus('error', '还没有选择音频文件');
         return null;
     }
     const context = new AudioContext();
     const element = new Audio();
-    const url = URL.createObjectURL(blob);
+    const url = `/spectrum/${encodeURIComponent(settings.audioName)}?v=${settings.updatedAt}`;
     element.src = url;
     element.loop = true;
     const source = context.createMediaElementSource(element);
@@ -224,7 +216,6 @@ const startFile = async (): Promise<(() => void) | null> => {
         element.pause();
         source.disconnect();
         silent.disconnect();
-        URL.revokeObjectURL(url);
         void context.close();
     };
 };
@@ -372,8 +363,19 @@ const applyPayload = (payload: unknown) => {
 
 (window as unknown as {
     __foliaSpectrum?: (payload: unknown) => void;
+    __foliaSpectrumSettings?: (raw: unknown) => void;
     __foliaSystemAudioState?: (state: string, text: string) => void;
 }).__foliaSpectrum = applyPayload;
+(window as unknown as {
+    __foliaSpectrumSettings?: (raw: unknown) => void;
+}).__foliaSpectrumSettings = (raw) => {
+    const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+    const next = parseSettings(text);
+    if (!next || sameSettings(settings, next)) return;
+    settings = next;
+    emit();
+    restartSpectrum();
+};
 (window as unknown as {
     __foliaSystemAudioState?: (state: string, text: string) => void;
 }).__foliaSystemAudioState = (next, text) => {

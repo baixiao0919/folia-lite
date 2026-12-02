@@ -41,6 +41,12 @@ class MainActivity : AppCompatActivity() {
     private var pendingFontCallback: String? = null
     private var pendingModCallback: String? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
+    private val spectrumAudioPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val context = applicationContext
+            Thread { SpectrumStore.savePickedAudio(context, uri) }.start()
+        }
+    }
     private val modPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val callbackId = pendingModCallback
         pendingModCallback = null
@@ -131,6 +137,7 @@ class MainActivity : AppCompatActivity() {
                 "/font/",
                 WebViewAssetLoader.InternalStoragePathHandler(this, FontStore.root(this)),
             )
+            .addPathHandler("/spectrum/", WebViewAssetLoader.InternalStoragePathHandler(this, SpectrumStore.root(this)))
             .addPathHandler("/mods/", ModAssetHandler(ModStore.root(this)))
             .build()
     }
@@ -253,6 +260,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+    }
+
+    /** 设置里选频谱音频：原生文件选择器，选完复制进 filesDir/spectrum 并广播新设置。 */
+    fun pickSpectrumAudio() {
+        runCatching { spectrumAudioPicker.launch("audio/*") }
     }
 
     /** 系统音频要一次 MediaProjection 授权，结果在 onActivityResult 里交给前台服务。 */
