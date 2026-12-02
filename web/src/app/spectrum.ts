@@ -235,6 +235,20 @@ const startFile = async (): Promise<(() => void) | null> => {
     const url = `/spectrum/${encodeURIComponent(settings.audioName)}?v=${settings.updatedAt}`;
     element.src = url;
     element.loop = true;
+    // 部分 WebView 对 MediaElementSource 的 loop 不生效，手动补一次从头播放。
+    const restart = () => {
+        try {
+            element.currentTime = 0;
+            void element.play();
+        } catch {
+            // ignore
+        }
+    };
+    element.addEventListener('ended', restart);
+    // 另一个兜底：某些 WebView 把 loop 吞了但会留下 ended 状态。
+    const watchdog = window.setInterval(() => {
+        if (element.ended) restart();
+    }, 1000);
     const source = context.createMediaElementSource(element);
     const analyser = context.createAnalyser();
     analyser.fftSize = 2048;
@@ -250,6 +264,8 @@ const startFile = async (): Promise<(() => void) | null> => {
     const stopFrames = startAnalyser(context, analyser);
     return () => {
         stopFrames();
+        window.clearInterval(watchdog);
+        element.removeEventListener('ended', restart);
         element.pause();
         source.disconnect();
         silent.disconnect();
@@ -396,18 +412,21 @@ const startSimulated = async (): Promise<(() => void) | null> => {
         // 数据坏了也不让频谱整个停掉，退回过程化随机。
         return startProceduralRandom();
     }
-    setStatus('running', '内置模拟频谱');
+    setStatus('running', '内置模拟频谱（循环）');
     const { fps, bins, frames, data } = simulated;
     const stride = bins + 6;
     const duration = frames / fps;
     const spectrum = new Uint8Array(bins);
     const bands = [0, 0, 0, 0, 0];
-    const start = performance.now() / 1000 + Math.random() * duration;
+    const startedAt = performance.now() / 1000;
     let frame = 0;
     const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount;
     const tick = (now: number) => {
-        let time = ((now / 1000 - start) % duration + duration) % duration;
-        const position = time * fps;
+        // 明确按「一个完整时长」取模：播完就从头循环，不会停在最后一帧。
+        let elapsed = now / 1000 - startedAt;
+        if (!Number.isFinite(elapsed) || elapsed < 0) elapsed = 0;
+        elapsed %= duration;
+        const position = elapsed * fps;
         const first = Math.floor(position) % frames;
         const second = (first + 1) % frames;
         const amount = position - Math.floor(position);
