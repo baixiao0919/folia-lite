@@ -184,8 +184,32 @@ class OverlayService : Service() {
                     view.translationY = 0f
                 }
                 view.requestLayout()
+                root.postDelayed({ applyOverlayBottomInset() }, 120)
+                root.postDelayed({ applyOverlayBottomInset() }, 600)
             }
         }
+    }
+
+    /** 把系统栏实际高度交给网页：频谱贴在系统栏上沿，不再用固定 48/96px。 */
+    private fun applyOverlayBottomInset() {
+        val view = webView ?: return
+        val root = rootView ?: return
+        val insets = root.rootWindowInsets ?: return
+        val bottom = if (view.rotation == 0f) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.stableInsetBottom
+            }
+        } else {
+            // 强制横屏是旋转内容，内容底部对应手机侧边，系统栏不在底部。
+            0
+        }
+        view.evaluateJavascript(
+            "document.documentElement.style.setProperty('--lite-overlay-bottom-inset','${bottom}px')",
+            null,
+        )
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -454,6 +478,7 @@ class OverlayService : Service() {
                     "window.__foliaOverlayRefresh && window.__foliaOverlayRefresh();",
                     null,
                 )
+                view.postDelayed({ applyOverlayBottomInset() }, 60)
             }
         }
         animator = ValueAnimator.ofFloat(view.alpha, target).apply {

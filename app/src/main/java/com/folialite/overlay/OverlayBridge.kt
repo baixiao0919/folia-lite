@@ -4,7 +4,9 @@ import android.content.Context
 import android.webkit.JavascriptInterface
 import com.folialite.AiClient
 import com.folialite.Prefs
+import com.folialite.SpectrumStore
 import com.folialite.StateJson
+import com.folialite.audio.SystemAudioService
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
 import org.json.JSONObject
@@ -49,6 +51,23 @@ class OverlayBridge(
 
     @JavascriptInterface
     fun themeCache(): String = Prefs.activeThemeJson.orEmpty()
+
+    /** 悬浮窗自己要能读到频谱设置（主界面不在前台时由它本地分析文件/模拟/麦克风）。 */
+    @JavascriptInterface
+    fun getSpectrumSettings(): String = SpectrumStore.settingsJson(context)
+
+    @JavascriptInterface
+    fun setSpectrumSettings(json: String): String = SpectrumStore.applyJson(context, json)
+
+    @JavascriptInterface
+    fun startMicrophoneSpectrum() {
+        SystemAudioService.startMicrophone(context)
+    }
+
+    @JavascriptInterface
+    fun stopMicrophoneSpectrum() {
+        SystemAudioService.stop(context)
+    }
 
     @JavascriptInterface
     fun cappellaAssets(kind: String): String =

@@ -62,7 +62,7 @@ const parseSettings = (raw: string | null): SpectrumSettings | null => {
             fileName: typeof parsed.fileName === 'string' ? parsed.fileName : '',
             audioName: typeof parsed.audioName === 'string' ? parsed.audioName : '',
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
-            gain: typeof parsed.gain === 'number' ? Math.min(3, Math.max(0.5, parsed.gain)) : 1,
+            gain: typeof parsed.gain === 'number' ? Math.min(3, Math.max(0.5, parsed.gain)) : 2.2,
         };
     } catch {
         return null;
@@ -76,7 +76,7 @@ const readSettings = (): SpectrumSettings => (
         fileName: '',
         audioName: '',
         updatedAt: 0,
-        gain: 1,
+        gain: 2.2,
     }
 );
 

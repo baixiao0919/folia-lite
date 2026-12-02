@@ -273,21 +273,13 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; --lite-safe-top
     --st-on-accent: var(--text-on-accent);
 }
 
-/* 悬浮窗没有底栏，Monet 的歌曲描述和底部频谱在横屏会被窗口边缘裁掉，单独往上收。 */
+/* 悬浮窗没有底栏：Monet 的底部频谱贴住系统栏上沿，歌曲描述跟着让同样的距离。
+   具体抬多高由原生按 WindowInsets 注入，横竖屏/导航栏都按实际安全区算。 */
 .lite-overlay-stage [class*='monet-description'] {
-    transform: translateY(-48px) !important;
+    transform: translateY(calc(-1 * var(--lite-overlay-bottom-inset, 0px))) !important;
 }
 .lite-overlay-stage [class*='absolute'][class*='bottom-0'][class*='z-20'][class*='h-10'] {
-    bottom: 48px !important;
-}
-
-@media (orientation: landscape) {
-    .lite-overlay-stage [class*='monet-description'] {
-        transform: translateY(-96px) !important;
-    }
-    .lite-overlay-stage [class*='absolute'][class*='bottom-0'][class*='z-20'][class*='h-10'] {
-        bottom: 96px !important;
-    }
+    bottom: var(--lite-overlay-bottom-inset, 0px) !important;
 }
 
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */

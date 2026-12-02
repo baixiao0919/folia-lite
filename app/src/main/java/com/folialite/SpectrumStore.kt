@@ -24,7 +24,16 @@ object SpectrumStore {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** 1.1.4 之前默认增益是 1.0；第一次升上来统一改成 2.2，之后用户自己调的值不再覆盖。 */
+    private fun ensureGainDefault(context: Context): Boolean {
+        val sp = prefs(context)
+        if (sp.getBoolean("gain_default_22", false)) return false
+        sp.edit().putFloat("gain", 2.2f).putBoolean("gain_default_22", true).apply()
+        return true
+    }
+
     fun settingsJson(context: Context): String {
+        ensureGainDefault(context)
         val sp = prefs(context)
         val audioFile = sp.getString("audio_name", null)
         val hasAudio = audioFile != null && File(root(context), audioFile).isFile
@@ -34,11 +43,12 @@ object SpectrumStore {
             .put("fileName", if (hasAudio) sp.getString("file_name", "") else "")
             .put("audioName", if (hasAudio) audioFile else "")
             .put("updatedAt", sp.getLong("updated_at", 0L))
-            .put("gain", sp.getFloat("gain", 1f).coerceIn(0.5f, 3f))
+            .put("gain", sp.getFloat("gain", 2.2f).coerceIn(0.5f, 3f))
             .toString()
     }
 
     fun applyJson(context: Context, raw: String): String = synchronized(LOCK) {
+        val migrated = ensureGainDefault(context)
         runCatching {
             val json = JSONObject(raw)
             val source = json.optString("source", "random").let {
@@ -48,7 +58,7 @@ object SpectrumStore {
             sp.edit()
                 .putBoolean("enabled", json.optBoolean("enabled", false))
                 .putString("source", source)
-                .putFloat("gain", json.optDouble("gain", 1.0).toFloat().coerceIn(0.5f, 3f))
+                .putFloat("gain", if (migrated) 2.2f else json.optDouble("gain", 2.2).toFloat().coerceIn(0.5f, 3f))
                 .apply()
         }
         val json = settingsJson(context)
