@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiteModel } from '../app/useLiteModel';
 import { appendVisualizerEntry, removeVisualizerEntry } from '@/components/visualizer/registry';
+import {
+    appendVisualizerBackgroundEntry,
+    removeVisualizerBackgroundEntry,
+} from '@/components/visualizer/backgrounds/registry';
 import type { VisualizerSharedProps } from '@/components/visualizer/definition';
 import { getLiteModValues, subscribeLiteModSettings, type LiteModSettingField } from './liteModSettings';
 import {
@@ -262,10 +266,11 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
     return <div ref={ref} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />;
 };
 
-/** 把模组动画补进原版注册表：预览、随机池、切换提示都走同一套。 */
+/** 把模组动画/背景补进原版注册表：预览、随机池、切换提示都走同一套。 */
 export const useLiteModRegistry = (registrations: LiteModRegistration[]) => {
     useEffect(() => {
         const modes: string[] = [];
+        const backgroundModes: string[] = [];
         registrations.filter(item => item.kind === 'visualizer').forEach((item, index) => {
             const ok = appendVisualizerEntry({
                 mode: item.mode as never,
@@ -280,7 +285,21 @@ export const useLiteModRegistry = (registrations: LiteModRegistration[]) => {
             });
             if (ok) modes.push(item.mode);
         });
-        return () => modes.forEach(mode => removeVisualizerEntry(mode as never));
+        // 背景模组也要进背景注册表，否则背景选择器里根本看不到它；实际绘制由 ModBackgroundHost 负责。
+        registrations.filter(item => item.kind === 'background').forEach((item, index) => {
+            const ok = appendVisualizerBackgroundEntry({
+                mode: item.mode as never,
+                order: 1000 + index,
+                labelKey: `liteMod.${item.mode.split(':').join('.')}`,
+                labelFallback: item.label,
+                render: () => null,
+            });
+            if (ok) backgroundModes.push(item.mode);
+        });
+        return () => {
+            modes.forEach(mode => removeVisualizerEntry(mode as never));
+            backgroundModes.forEach(mode => removeVisualizerBackgroundEntry(mode as never));
+        };
     }, [registrations]);
 };
 

@@ -686,13 +686,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </div>
             )}
 
-            {backgroundParamsOpen && backgroundEntry.renderSettingsPanel && (
+            {backgroundParamsOpen && (modBackgroundRegistration || backgroundEntry.renderSettingsPanel) && (
                 <div className="st-card mt-2 px-3 pb-2">
                     <div className="flex items-center gap-2 py-2 text-[13px] text-[color:var(--st-t2)]">
                         <AlignJustify size={14} />
                         {getVisualizerBackgroundModeLabel(resolvedBackgroundMode, translate)}
                     </div>
-                    {backgroundEntry.renderSettingsPanel({
+                    {modBackgroundRegistration
+                        ? <LiteModSettingsPanel registration={modBackgroundRegistration} />
+                        : backgroundEntry.renderSettingsPanel?.({
                         config: backgroundConfig,
                         actions: backgroundActions,
                         t: translate,

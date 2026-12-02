@@ -100,6 +100,11 @@ export default defineConfig({
                         "return typeof saved === 'string' && (saved.startsWith('mod:') || isBuiltinVisualizerMode(saved)) ? saved : DEFAULT_VISUALIZER_MODE;",
                         'readStoredVisualizerMode',
                     ],
+                    [
+                        /return isBuiltinVisualizerBackgroundMode\(saved\)\s*\?\s*saved\s*:\s*null;/,
+                        "return typeof saved === 'string' && (saved.startsWith('mod:') || isBuiltinVisualizerBackgroundMode(saved)) ? saved : null;",
+                        'readStoredVisualizerBackgroundMode',
+                    ],
                 ], 'visualizerSettingsPersistence.ts');
                 return { code: patched, map: null };
             },
