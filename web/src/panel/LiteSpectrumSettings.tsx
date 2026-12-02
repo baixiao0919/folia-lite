@@ -22,6 +22,7 @@ export default function LiteSpectrumSettings({ onClose }: { onClose: () => void 
 
     const choose = (source: SpectrumSource) => {
         setSpectrumSettings({ source, enabled: true });
+        if (source === 'file') pickSpectrumAudio();
     };
 
     return createPortal(

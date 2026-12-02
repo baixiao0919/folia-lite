@@ -28,11 +28,9 @@ object SpectrumStore {
         val sp = prefs(context)
         val audioFile = sp.getString("audio_name", null)
         val hasAudio = audioFile != null && File(root(context), audioFile).isFile
-        val storedSource = sp.getString("source", "random")
-        val source = if (storedSource == "file" && !hasAudio) "random" else storedSource
         return JSONObject()
             .put("enabled", sp.getBoolean("enabled", false))
-            .put("source", source)
+            .put("source", sp.getString("source", "random"))
             .put("fileName", if (hasAudio) sp.getString("file_name", "") else "")
             .put("audioName", if (hasAudio) audioFile else "")
             .put("updatedAt", sp.getLong("updated_at", 0L))
@@ -47,11 +45,9 @@ object SpectrumStore {
                 if (it == "file" || it == "mic" || it == "system" || it == "random") it else "random"
             }
             val sp = prefs(context)
-            val hasAudio = sp.getString("audio_name", null)?.let { File(root(context), it).isFile } == true
-            val effectiveSource = if (source == "file" && !hasAudio) "random" else source
             sp.edit()
                 .putBoolean("enabled", json.optBoolean("enabled", false))
-                .putString("source", effectiveSource)
+                .putString("source", source)
                 .putFloat("gain", json.optDouble("gain", 1.0).toFloat().coerceIn(0.5f, 3f))
                 .apply()
         }
