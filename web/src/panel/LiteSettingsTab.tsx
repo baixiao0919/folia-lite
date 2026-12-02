@@ -1072,10 +1072,10 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             </SettingsSection>
 
             <SettingsSection title="性能与歌词">
-                <PanelRow label="限制帧率" hint="降低动画帧率，省电、降温">
+                <PanelRow label="限制帧率" hint="整个界面一起降帧，省电、降温">
                     <Toggle
                         checked={frameRateLimited}
-                        onChange={enabled => setFrameRate(enabled ? 120 : 'off')}
+                        onChange={enabled => setFrameRate(enabled ? 60 : 'off')}
                     />
                 </PanelRow>
                 {frameRateLimited && (

@@ -146,6 +146,24 @@ export default defineConfig({
                         '',
                         'installGlobalVisualizerFrameRateLimiter off',
                     ],
+                    // 模块一被求值就装上限流器。只把安装放在 main.tsx 的 body 里不够：
+                    // 打包后入口的静态 import 全部先于入口 body 求值，motion-dom
+                    // （framer-motion 的帧循环）在模块求值时就缓存了 requestAnimationFrame，
+                    // 等 body 再装，面板、胶囊、卡片这些界面动画永远不受上限约束。
+                    // frameRateLimiter 是入口第一个 import 的 chunk，在这里安装能先于所有库；
+                    // 主界面、悬浮窗、妙控窗、锁屏都是同一个入口，四块 WebView 都会装上。
+                    [
+                        /window\.requestAnimationFrame = installedLimiter\.requestAnimationFrame;\s*window\.cancelAnimationFrame = installedLimiter\.cancelAnimationFrame;\s*\};/,
+                        'window.requestAnimationFrame = installedLimiter.requestAnimationFrame;\n' +
+                        '    window.cancelAnimationFrame = installedLimiter.cancelAnimationFrame;\n' +
+                        '};\n\n' +
+                        'try {\n' +
+                        '    installGlobalVisualizerFrameRateLimiter();\n' +
+                        '} catch (error) {\n' +
+                        "    console.warn('[frame-rate] 安装全局限流器失败', error);\n" +
+                        '}',
+                        'install at module load',
+                    ],
                 ], 'frameRateLimiter.ts');
                 return { code: patched, map: null };
             },

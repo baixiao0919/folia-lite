@@ -1,4 +1,4 @@
-// 第一个 import：在任何会缓存 requestAnimationFrame 的库之前装上限流器。
+// 第一个 import：限流器在 frameRateLimiter 模块求值时安装，这里最早引入它并挂上运行中的监听。
 import './frameRateBoot';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -38,7 +38,8 @@ i18n.use(initReactI18next).init({
     returnNull: false,
 });
 
-// 帧率上限的安装在 frameRateBoot 里完成（每个 WebView 启动时按 localStorage 生效）。
+// 帧率上限在 frameRateLimiter 模块求值时安装（每个 WebView 启动时按 localStorage 生效），
+// frameRateBoot 只补运行中的 storage 事件和原生广播。
 const root = createRoot(document.getElementById('root')!);
 const overlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
 root.render(overlayMode ? <LiteOverlayApp /> : <LiteApp />);
