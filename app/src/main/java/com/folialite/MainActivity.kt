@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingModCallback: String? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
     private var pendingSystemAudioAfterPermission = false
+    private var pendingMicrophoneAfterPermission = false
     private val modPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val callbackId = pendingModCallback
         pendingModCallback = null
@@ -273,6 +274,16 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
+    /** 麦克风频谱：原生 AudioRecord 采集，不再依赖 WebView 的 getUserMedia。 */
+    fun startMicrophoneSpectrum() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingMicrophoneAfterPermission = true
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            return
+        }
+        SystemAudioService.startMicrophone(this)
+    }
+
     /** 系统音频要一次 MediaProjection 授权，结果在 onActivityResult 里交给前台服务。 */
     fun requestSystemAudioCapture() {
         if (android.os.Build.VERSION.SDK_INT < 29) {
@@ -444,6 +455,11 @@ class MainActivity : AppCompatActivity() {
             pendingSystemAudioAfterPermission = false
             if (granted) requestSystemAudioCapture()
             else evaluateJs("window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error','没有录音权限，无法分析系统音频')")
+        }
+        if (pendingMicrophoneAfterPermission) {
+            pendingMicrophoneAfterPermission = false
+            if (granted) SystemAudioService.startMicrophone(this)
+            else evaluateJs("window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error','没有录音权限')")
         }
         evaluateJs("window.__foliaMicPermission&&window.__foliaMicPermission($granted)")
     }

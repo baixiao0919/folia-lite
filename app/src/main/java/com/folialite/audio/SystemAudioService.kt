@@ -1,5 +1,6 @@
 package com.folialite.audio
 
+import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,17 +9,20 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.folialite.LockScreenActivity
 import com.folialite.MainActivity
 import com.folialite.R
@@ -43,6 +47,9 @@ class SystemAudioService : Service() {
         private const val NOTIFICATION_ID = 4403
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_DATA = "data"
+        private const val EXTRA_MODE = "mode"
+        private const val MODE_SYSTEM = "system"
+        private const val MODE_MIC = "mic"
         private const val SAMPLE_RATE = 44100
         private const val FFT_SIZE = 2048
 
@@ -50,6 +57,12 @@ class SystemAudioService : Service() {
             val intent = Intent(context, SystemAudioService::class.java)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_DATA, data)
+                .putExtra(EXTRA_MODE, MODE_SYSTEM)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
+
+        fun startMicrophone(context: Context) {
+            val intent = Intent(context, SystemAudioService::class.java).putExtra(EXTRA_MODE, MODE_MIC)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
         }
 
@@ -62,6 +75,7 @@ class SystemAudioService : Service() {
     private var record: AudioRecord? = null
     private var worker: Thread? = null
     private var channelCount = 1
+    private var inputLabel = "系统音频"
 
     @Volatile
     private var running = false
@@ -80,6 +94,26 @@ class SystemAudioService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val mode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_SYSTEM
+        if (mode == MODE_MIC) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                pushState("error", "没有麦克风权限")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            runCatching { startForegroundWithNotification(isMicrophone = true) }
+                .onFailure { error ->
+                    pushState("error", "麦克风前台服务启动失败：${error.message}")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+            runCatching { startMicrophoneCapture() }
+                .onFailure { error ->
+                    pushState("error", error.message ?: "麦克风启动失败")
+                    stopSelf()
+                }
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA)
@@ -107,7 +141,7 @@ class SystemAudioService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startForegroundWithNotification() {
+    private fun startForegroundWithNotification(isMicrophone: Boolean = false) {
         val channelId = CHANNEL_ID
         val pending = PendingIntent.getActivity(
             this,
@@ -118,14 +152,63 @@ class SystemAudioService : Service() {
         val notification: Notification = Notification.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Folia-Lite 频谱")
-            .setContentText("正在分析系统音频")
+            .setContentText(if (isMicrophone) "正在分析麦克风" else "正在分析系统音频")
             .setContentIntent(pending)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (isMicrophone) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } else if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun startMicrophoneCapture() {
+        var audioRecord: AudioRecord? = null
+        var channels = 1
+        for (candidate in intArrayOf(AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO)) {
+            val channelCount = if (candidate == AudioFormat.CHANNEL_IN_STEREO) 2 else 1
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(candidate)
+                .build()
+            val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, candidate, AudioFormat.ENCODING_PCM_16BIT)
+            val candidateRecord = runCatching {
+                AudioRecord.Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.MIC)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(maxOf(minBuffer * 2, FFT_SIZE * 4 * channelCount))
+                    .build()
+            }.getOrNull()
+            if (candidateRecord != null && candidateRecord.state == AudioRecord.STATE_INITIALIZED) {
+                audioRecord = candidateRecord
+                channels = channelCount
+                break
+            }
+            candidateRecord?.release()
+        }
+        val record = audioRecord ?: throw IllegalStateException("麦克风不可用")
+        this.record = record
+        runCatching { record.startRecording() }
+            .onFailure { error ->
+                record.release()
+                this.record = null
+                throw IllegalStateException("麦克风启动失败：${error.message}")
+            }
+        running = true
+        channelCount = channels
+        inputLabel = "麦克风"
+        pushState("running", "正在分析麦克风")
+        worker = Thread({ captureLoop(record) }, "folia-microphone-spectrum").apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -181,6 +264,7 @@ class SystemAudioService : Service() {
             }
         running = true
         channelCount = channels
+        inputLabel = "系统音频"
         pushState("running", "正在分析系统音频")
         worker = Thread({ captureLoop(record) }, "folia-system-audio").apply {
             isDaemon = true
@@ -215,7 +299,7 @@ class SystemAudioService : Service() {
             if (localPeak > 500) {
                 if (silenceReported) {
                     silenceReported = false
-                    pushState("running", "正在分析系统音频")
+                    pushState("running", "正在分析$inputLabel")
                 }
                 peakSeen = maxOf(peakSeen, localPeak)
             }
@@ -230,7 +314,7 @@ class SystemAudioService : Service() {
             pushSpectrum(re, im)
             if (!silenceReported && now - startedAt > 8000 && peakSeen < 300) {
                 silenceReported = true
-                pushState("error", "系统音频没有信号：只录其他应用且允许被捕获的媒体声音")
+                pushState("error", "$inputLabel 没有信号：请确认权限和音频来源")
             }
         }
     }

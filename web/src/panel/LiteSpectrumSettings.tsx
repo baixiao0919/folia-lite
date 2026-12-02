@@ -118,6 +118,26 @@ export default function LiteSpectrumSettings({ onClose }: { onClose: () => void 
                         </div>
                     )}
 
+                    <div>
+                        <div className="mb-2 flex items-center justify-between text-[11px] text-white/55">
+                            <span>频谱增益</span>
+                            <span className="font-mono text-white/80">×{settings.gain.toFixed(2)}</span>
+                        </div>
+                        <input
+                            type="range"
+                            min={0.5}
+                            max={3}
+                            step={0.05}
+                            value={settings.gain}
+                            onChange={event => setSpectrumSettings({ gain: Number(event.target.value) })}
+                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-[var(--text-accent)]"
+                        />
+                        <div className="mt-1 flex justify-between text-[10px] text-white/35">
+                            <span>×0.5</span>
+                            <span>×3</span>
+                        </div>
+                    </div>
+
                     <div className="rounded-lg bg-white/5 px-3 py-2 text-[11px] text-white/55">
                         状态：{state === 'running' ? (message || '运行中') : state === 'error' ? message : state === 'starting' ? (message || '启动中…') : '已停止'}
                     </div>

@@ -36,6 +36,7 @@ object SpectrumStore {
             .put("fileName", if (hasAudio) sp.getString("file_name", "") else "")
             .put("audioName", if (hasAudio) audioFile else "")
             .put("updatedAt", sp.getLong("updated_at", 0L))
+            .put("gain", sp.getFloat("gain", 1f).coerceIn(0.5f, 3f))
             .toString()
     }
 
@@ -51,6 +52,7 @@ object SpectrumStore {
             sp.edit()
                 .putBoolean("enabled", json.optBoolean("enabled", false))
                 .putString("source", effectiveSource)
+                .putFloat("gain", json.optDouble("gain", 1.0).toFloat().coerceIn(0.5f, 3f))
                 .apply()
         }
         val json = settingsJson(context)

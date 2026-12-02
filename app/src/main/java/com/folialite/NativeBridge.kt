@@ -49,7 +49,8 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun requestMicrophonePermission() {
-        activity.requestMicrophonePermission()
+        // JavascriptInterface 跑在 JavaBridge 线程，弹权限/开 Activity 必须回主线程。
+        activity.runOnUiThread { activity.requestMicrophonePermission() }
     }
 
     @JavascriptInterface
@@ -60,12 +61,22 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun pickSpectrumAudio() {
-        activity.pickSpectrumAudio()
+        activity.runOnUiThread { activity.pickSpectrumAudio() }
     }
 
     @JavascriptInterface
     fun startSystemAudio() {
-        activity.requestSystemAudioCapture()
+        activity.runOnUiThread { activity.requestSystemAudioCapture() }
+    }
+
+    @JavascriptInterface
+    fun startMicrophoneSpectrum() {
+        activity.runOnUiThread { activity.startMicrophoneSpectrum() }
+    }
+
+    @JavascriptInterface
+    fun stopMicrophoneSpectrum() {
+        SystemAudioService.stop(activity)
     }
 
     @JavascriptInterface

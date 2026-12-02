@@ -7,7 +7,9 @@ import {
     requestMicrophonePermission,
     setSpectrum as bridgeSetSpectrum,
     setSpectrumSettingsNative,
+    startMicrophoneSpectrum,
     startSystemAudio,
+    stopMicrophoneSpectrum,
     stopSystemAudio,
 } from '../bridge';
 
@@ -23,6 +25,7 @@ export type SpectrumSettings = {
     fileName: string;
     audioName: string;
     updatedAt: number;
+    gain: number;
 };
 
 export type SpectrumState = 'off' | 'starting' | 'running' | 'error';
@@ -59,6 +62,7 @@ const parseSettings = (raw: string | null): SpectrumSettings | null => {
             fileName: typeof parsed.fileName === 'string' ? parsed.fileName : '',
             audioName: typeof parsed.audioName === 'string' ? parsed.audioName : '',
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+            gain: typeof parsed.gain === 'number' ? Math.min(3, Math.max(0.5, parsed.gain)) : 1,
         };
     } catch {
         return null;
@@ -72,6 +76,7 @@ const readSettings = (): SpectrumSettings => (
         fileName: '',
         audioName: '',
         updatedAt: 0,
+        gain: 1,
     }
 );
 
@@ -81,6 +86,7 @@ const sameSettings = (left: SpectrumSettings, right: SpectrumSettings) => (
     && left.fileName === right.fileName
     && left.audioName === right.audioName
     && left.updatedAt === right.updatedAt
+    && left.gain === right.gain
 );
 
 let settings = readSettings();
@@ -115,10 +121,12 @@ const setStatus = (next: SpectrumState, text: string) => {
 };
 
 export const setSpectrumSettings = (patch: Partial<SpectrumSettings>) => {
+    const restart = (patch.enabled !== undefined && patch.enabled !== settings.enabled)
+        || (patch.source !== undefined && patch.source !== settings.source);
     settings = { ...settings, ...patch };
     persist();
     emit();
-    restartSpectrum();
+    if (restart) restartSpectrum();
 };
 
 /** 原生文件选择器选完会广播新设置；这里不再写任何浏览器存储。 */
@@ -139,13 +147,26 @@ const broadcastSignals = (
     bands: { bass: number; lowMid: number; mid: number; vocal: number; treble: number },
     power: number,
 ) => {
-    audioPower.set(power);
-    audioBands.bass.set(bands.bass);
-    audioBands.lowMid.set(bands.lowMid);
-    audioBands.mid.set(bands.mid);
-    audioBands.vocal.set(bands.vocal);
-    audioBands.treble.set(bands.treble);
-    audioBands.spectrum.set(new Uint8Array(data));
+    const gain = Math.min(3, Math.max(0.5, settings.gain || 1));
+    const spectrumData = new Uint8Array(data.length);
+    for (let index = 0; index < data.length; index += 1) {
+        spectrumData[index] = Math.min(255, Math.round(data[index] * gain));
+    }
+    const scaled = {
+        bass: Math.min(255, bands.bass * gain),
+        lowMid: Math.min(255, bands.lowMid * gain),
+        mid: Math.min(255, bands.mid * gain),
+        vocal: Math.min(255, bands.vocal * gain),
+        treble: Math.min(255, bands.treble * gain),
+    };
+    const scaledPower = Math.min(255, power * gain);
+    audioPower.set(scaledPower);
+    audioBands.bass.set(scaled.bass);
+    audioBands.lowMid.set(scaled.lowMid);
+    audioBands.mid.set(scaled.mid);
+    audioBands.vocal.set(scaled.vocal);
+    audioBands.treble.set(scaled.treble);
+    audioBands.spectrum.set(spectrumData);
 
     // 主界面负责把频谱推给悬浮窗/锁屏，它们各自只读 motionSignals。
     if (!isMainPage) return;
@@ -154,15 +175,16 @@ const broadcastSignals = (
     lastPushAt = now;
     const bins = new Uint8Array(64);
     for (let index = 0; index < bins.length; index += 1) {
-        bins[index] = data[Math.min(data.length - 1, Math.floor(index * data.length / bins.length))];
+        bins[index] = spectrumData[Math.min(spectrumData.length - 1, Math.floor(index * spectrumData.length / bins.length))];
     }
     bridgeSetSpectrum(JSON.stringify({
-        power,
-        bass: bands.bass,
-        lowMid: bands.lowMid,
-        mid: bands.mid,
-        vocal: bands.vocal,
-        treble: bands.treble,
+        scaled: true,
+        power: scaledPower,
+        bass: scaled.bass,
+        lowMid: scaled.lowMid,
+        mid: scaled.mid,
+        vocal: scaled.vocal,
+        treble: scaled.treble,
         spectrum: Array.from(bins),
     }));
 };
@@ -256,7 +278,19 @@ const waitForMicPermission = () => new Promise<boolean>(resolve => {
     requestMicrophonePermission();
 });
 
+let activeMicStream: MediaStream | null = null;
+
 const startMic = async (): Promise<(() => void) | null> => {
+    // Android 上直接用原生 AudioRecord：WebView 的 getUserMedia 在部分机型上会报
+    // “Could not start audio source”，而原生采集只依赖 RECORD_AUDIO。
+    const native = (window as unknown as {
+        FoliaNative?: { startMicrophoneSpectrum?: () => void; stopMicrophoneSpectrum?: () => void };
+    }).FoliaNative;
+    if (typeof native?.startMicrophoneSpectrum === 'function') {
+        native.startMicrophoneSpectrum();
+        setStatus('starting', '正在启动麦克风…');
+        return () => native.stopMicrophoneSpectrum?.();
+    }
     if (!await waitForMicPermission()) {
         setStatus('error', '没有麦克风权限');
         return null;
@@ -265,15 +299,34 @@ const startMic = async (): Promise<(() => void) | null> => {
         setStatus('error', '当前 WebView 不支持麦克风');
         return null;
     }
-    let stream: MediaStream;
-    try {
-        stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        });
-    } catch {
-        // 部分设备不接受这一组约束，退回最简单的麦克风请求。
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // 切来源时系统音频可能还占着录音设备一小会儿，先停掉并给它让路。
+    stopSystemAudio();
+    if (activeMicStream) {
+        activeMicStream.getTracks().forEach(track => track.stop());
+        activeMicStream = null;
     }
+    await new Promise(resolve => window.setTimeout(resolve, 250));
+    let stream: MediaStream | null = null;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 3 && !stream; attempt += 1) {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+            });
+        } catch (error) {
+            lastError = error;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (fallbackError) {
+                lastError = fallbackError;
+                await new Promise(resolve => window.setTimeout(resolve, 300));
+            }
+        }
+    }
+    if (!stream) {
+        throw lastError instanceof Error ? lastError : new Error('无法打开麦克风');
+    }
+    activeMicStream = stream;
     const context = new AudioContext();
     const source = context.createMediaStreamSource(stream);
     const analyser = context.createAnalyser();
@@ -290,6 +343,7 @@ const startMic = async (): Promise<(() => void) | null> => {
     return () => {
         stopFrames();
         stream.getTracks().forEach(track => track.stop());
+        if (activeMicStream === stream) activeMicStream = null;
         source.disconnect();
         silent.disconnect();
         void context.close();
@@ -495,7 +549,7 @@ export const restartSpectrum = () => {
             setStatus('error', /NotAllowed|Permission/i.test(text)
                 ? '没有麦克风权限'
                 : /Could not start audio source|NotReadable/i.test(text)
-                    ? '麦克风不可用（可能被其他应用占用）'
+                    ? '麦克风启动失败：系统没有给出可用的录音源。请确认录音权限已允许，或改用音频文件/内置模拟'
                     : text);
         }
     })();
@@ -518,14 +572,16 @@ const applyPayload = (payload: unknown) => {
     if (!value || typeof value !== 'object') return;
     const record = value as Record<string, unknown>;
     const number = (key: string) => (typeof record[key] === 'number' ? record[key] as number : 0);
-    audioPower.set(number('power'));
-    audioBands.bass.set(number('bass'));
-    audioBands.lowMid.set(number('lowMid'));
-    audioBands.mid.set(number('mid'));
-    audioBands.vocal.set(number('vocal'));
-    audioBands.treble.set(number('treble'));
+    // 主界面广播的数值已经乘过增益；原生系统音频/麦克风推来的还是原始值。
+    const gain = record.scaled === true ? 1 : Math.min(3, Math.max(0.5, settings.gain || 1));
+    audioPower.set(Math.min(255, number('power') * gain));
+    audioBands.bass.set(Math.min(255, number('bass') * gain));
+    audioBands.lowMid.set(Math.min(255, number('lowMid') * gain));
+    audioBands.mid.set(Math.min(255, number('mid') * gain));
+    audioBands.vocal.set(Math.min(255, number('vocal') * gain));
+    audioBands.treble.set(Math.min(255, number('treble') * gain));
     const spectrum = Array.isArray(record.spectrum)
-        ? new Uint8Array(record.spectrum.map(item => Math.max(0, Math.min(255, Number(item) || 0))))
+        ? new Uint8Array(record.spectrum.map(item => Math.min(255, Math.max(0, Math.round((Number(item) || 0) * gain)))))
         : new Uint8Array(0);
     audioBands.spectrum.set(spectrum);
 };
@@ -541,9 +597,10 @@ const applyPayload = (payload: unknown) => {
     const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
     const next = parseSettings(text);
     if (!next || sameSettings(settings, next)) return;
+    const restart = next.enabled !== settings.enabled || next.source !== settings.source;
     settings = next;
     emit();
-    restartSpectrum();
+    if (restart) restartSpectrum();
 };
 (window as unknown as {
     __foliaSpectrumPickFailed?: (message: string) => void;

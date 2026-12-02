@@ -87,6 +87,9 @@ type NativeBridge = {
     /** 系统音频（MediaProjection）开始/停止。 */
     startSystemAudio?: () => void;
     stopSystemAudio?: () => void;
+    /** 原生麦克风频谱。 */
+    startMicrophoneSpectrum?: () => void;
+    stopMicrophoneSpectrum?: () => void;
     /** 麦克风权限（Android 运行时权限）。 */
     requestMicrophonePermission?: () => void;
     /** 频谱设置与音频文件由原生保存和广播。 */
@@ -305,6 +308,22 @@ export function startSystemAudio() {
 export function stopSystemAudio() {
     try {
         bridge?.stopSystemAudio?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function startMicrophoneSpectrum() {
+    try {
+        bridge?.startMicrophoneSpectrum?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function stopMicrophoneSpectrum() {
+    try {
+        bridge?.stopMicrophoneSpectrum?.();
     } catch (_) {
         // ignore
     }
