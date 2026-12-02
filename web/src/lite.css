@@ -273,6 +273,23 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; --lite-safe-top
     --st-on-accent: var(--text-on-accent);
 }
 
+/* 悬浮窗没有底栏，Monet 的歌曲描述和底部频谱在横屏会被窗口边缘裁掉，单独往上收。 */
+.lite-overlay-stage [class*='monet-description'] {
+    transform: translateY(-48px) !important;
+}
+.lite-overlay-stage [class*='absolute'][class*='bottom-0'][class*='z-20'][class*='h-10'] {
+    bottom: 48px !important;
+}
+
+@media (orientation: landscape) {
+    .lite-overlay-stage [class*='monet-description'] {
+        transform: translateY(-96px) !important;
+    }
+    .lite-overlay-stage [class*='absolute'][class*='bottom-0'][class*='z-20'][class*='h-10'] {
+        bottom: 96px !important;
+    }
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;
