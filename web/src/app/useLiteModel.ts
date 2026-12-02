@@ -4,6 +4,7 @@ import { useLiteSegmentation } from './useLiteSegmentation';
 import { useMotionValue, type MotionValue } from 'framer-motion';
 import { PlayerState, type Line, type LyricData, type SongResult, type Theme } from '@/types';
 import { findLatestActiveLineIndex } from '@/utils/appPlaybackHelpers';
+import { buildTimedWords } from '@/utils/lyrics/estimatedLineTiming';
 import {
     beginStatusLoading,
     completeStatusLoading,
@@ -64,24 +65,34 @@ export function toSong(track: TrackData | null | undefined): SongResult | null {
     } as unknown as SongResult;
 }
 
-/** 原生的行（毫秒、可选逐词）→ folia-major 的 LyricData（秒、每行必有 words）。 */
+/** 原生的行（毫秒、可选逐词）→ folia-major 的 LyricData（秒、每行必有 words）。
+ *  原生只给整行时间时，按原版 `buildTimedWords` 把这一行摊成逐字/逐词时间，
+ *  否则云阶、提示词这类按 words 排版的样式会把整行当成一个词。 */
 export function toFoliaLyric(native: NativeLyricData | null, title: string, artist: string): LyricData | null {
     if (!native?.lines?.length) return null;
     return {
         title,
         artist,
         isWordByWord: native.lines.some(line => (line.w?.length ?? 0) > 1),
-        lines: native.lines.map((line: LineData, index: number): Line => ({
-            id: String(index),
-            startTime: line.s / 1000,
-            endTime: line.e / 1000,
-            fullText: line.t,
-            translation: line.tr,
-            romanization: line.ro,
-            words: line.w?.length
-                ? line.w.map(word => ({ text: word.t, startTime: word.s / 1000, endTime: word.e / 1000 }))
-                : [{ text: line.t, startTime: line.s / 1000, endTime: line.e / 1000 }],
-        })),
+        lines: native.lines.map((line: LineData, index: number): Line => {
+            const startTime = line.s / 1000;
+            const endTime = line.e / 1000;
+            const nativeWords = line.w?.length ? line.w : [];
+            const nativeText = nativeWords.map(word => word.t).join('');
+            const hasWordTiming = nativeWords.length > 1 && nativeText === line.t;
+            const words = hasWordTiming
+                ? nativeWords.map(word => ({ text: word.t, startTime: word.s / 1000, endTime: word.e / 1000 }))
+                : buildTimedWords(line.t, startTime, endTime);
+            return {
+                id: String(index),
+                startTime,
+                endTime,
+                fullText: line.t,
+                translation: line.tr,
+                romanization: line.ro,
+                words,
+            };
+        }),
     };
 }
 

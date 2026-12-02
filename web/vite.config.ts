@@ -134,6 +134,18 @@ export default defineConfig({
                         'isVisualizerFrameRate = (value) => value === 10 || value === 30 || value ===',
                         'frame rate validation',
                     ],
+                    // 「关」也保留 rAF 包装器：pixi/framer-motion 在模块加载时就缓存了当时的
+                    // rAF，如果关着时不装、运行中再装，它们拿到的还是原生 rAF，上限永远不生效。
+                    [
+                        /if \(frameRate === [`"']off[`"']\) \{\s*restoreGlobalVisualizerFrameRateLimiter\(\);\s*return;\s*\}/,
+                        "if (frameRate === 'off' && installedLimiter) { installedLimiter.setFrameRate('off'); return; }",
+                        'setGlobalVisualizerFrameRate off',
+                    ],
+                    [
+                        /if \(initialFrameRate === [`"']off[`"']\) \{\s*restoreGlobalVisualizerFrameRateLimiter\(\);\s*return;\s*\}/,
+                        '',
+                        'installGlobalVisualizerFrameRateLimiter off',
+                    ],
                 ], 'frameRateLimiter.ts');
                 return { code: patched, map: null };
             },

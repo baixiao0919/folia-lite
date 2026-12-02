@@ -57,8 +57,19 @@ export function useLiteSegmentation(lyrics: LyricData | null, rev: number, song:
     const withAuto = baked && baked.rev === rev ? baked.lines : base;
 
     return useMemo(() => {
-        if (!lyrics || !record) return withAuto;
-        const applied = applyLyricWordSegmentation({ ...lyrics, lines: withAuto }, record);
-        return applied?.lines ?? withAuto;
+        let next = withAuto;
+        if (lyrics && record) {
+            const applied = applyLyricWordSegmentation({ ...lyrics, lines: next }, record);
+            next = applied?.lines ?? next;
+        }
+        // 模组只拿得到 wordSegments（FoliumLine 没有 autoWordSegments）；没有用户记录时把
+        // icu-folia 的默认切分当作 wordSegments 提供，提示词这类模组才不会退回逐字。
+        let changed = false;
+        const effective = next.map(line => {
+            if (line.wordSegments || !line.autoWordSegments?.length) return line;
+            changed = true;
+            return { ...line, wordSegments: line.autoWordSegments };
+        });
+        return changed ? effective : next;
     }, [lyrics, record, withAuto]);
 }
