@@ -1,0 +1,325 @@
+package com.folialite.audio
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import com.folialite.LockScreenActivity
+import com.folialite.MainActivity
+import com.folialite.R
+import com.folialite.overlay.OverlayService
+import com.folialite.remote.RemoteWindowService
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * 系统音频频谱：MediaProjection + AudioPlaybackCapture 录播放音频，在原生侧做 FFT，
+ * 把 5 个频段 + 64 根频谱推给所有 WebView。Android 10 以下或应用禁止捕获时只会读到静音。
+ */
+class SystemAudioService : Service() {
+    companion object {
+        private const val CHANNEL_ID = "folia_lite_system_audio"
+        private const val NOTIFICATION_ID = 4403
+        private const val EXTRA_RESULT_CODE = "resultCode"
+        private const val EXTRA_DATA = "data"
+        private const val SAMPLE_RATE = 44100
+        private const val FFT_SIZE = 2048
+
+        fun start(context: Context, resultCode: Int, data: Intent) {
+            val intent = Intent(context, SystemAudioService::class.java)
+                .putExtra(EXTRA_RESULT_CODE, resultCode)
+                .putExtra(EXTRA_DATA, data)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, SystemAudioService::class.java))
+        }
+    }
+
+    private var projection: MediaProjection? = null
+    private var record: AudioRecord? = null
+    private var worker: Thread? = null
+
+    @Volatile
+    private var running = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "系统音频频谱", NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
+            )
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+        @Suppress("DEPRECATION")
+        val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA)
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            pushState("error", "没有拿到系统音频授权")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startForegroundWithNotification()
+        if (Build.VERSION.SDK_INT < 29) {
+            pushState("error", "系统音频需要 Android 10 及以上")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        runCatching { startCapture(resultCode, data) }
+            .onFailure { error ->
+                pushState("error", error.message ?: "系统音频启动失败")
+                stopSelf()
+            }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundWithNotification() {
+        val channelId = CHANNEL_ID
+        val pending = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification: Notification = Notification.Builder(this, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Folia-Lite 频谱")
+            .setContentText("正在分析系统音频")
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun startCapture(resultCode: Int, data: Intent) {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        val mediaProjection = manager.getMediaProjection(resultCode, data)
+            ?: throw IllegalStateException("MediaProjection 为空")
+        projection = mediaProjection
+        mediaProjection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                pushState("stopped", "")
+                stopSelf()
+            }
+        }, Handler(Looper.getMainLooper()))
+
+        val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .build()
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(SAMPLE_RATE)
+            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            .build()
+        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val audioRecord = AudioRecord.Builder()
+            .setAudioFormat(format)
+            .setAudioPlaybackCaptureConfig(captureConfig)
+            .setBufferSizeInBytes(maxOf(minBuffer * 2, FFT_SIZE * 4))
+            .build()
+        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+            audioRecord.release()
+            throw IllegalStateException("无法初始化系统音频采集")
+        }
+        record = audioRecord
+        audioRecord.startRecording()
+        running = true
+        pushState("running", "正在分析系统音频")
+        worker = Thread({ captureLoop(audioRecord) }, "folia-system-audio").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun captureLoop(audioRecord: AudioRecord) {
+        val samples = ShortArray(FFT_SIZE)
+        val re = DoubleArray(FFT_SIZE)
+        val im = DoubleArray(FFT_SIZE)
+        var lastPush = 0L
+        while (running) {
+            val read = audioRecord.read(samples, 0, samples.size)
+            if (read <= 0) {
+                Thread.sleep(10)
+                continue
+            }
+            for (index in 0 until read) {
+                val window = 0.5 - 0.5 * cos(2.0 * PI * index / (read - 1).coerceAtLeast(1))
+                re[index] = samples[index] / 32768.0 * window
+                im[index] = 0.0
+            }
+            for (index in read until FFT_SIZE) {
+                re[index] = 0.0
+                im[index] = 0.0
+            }
+            fft(re, im)
+            val now = System.currentTimeMillis()
+            if (now - lastPush < 45) continue
+            lastPush = now
+            pushSpectrum(re, im)
+        }
+    }
+
+    private fun pushSpectrum(re: DoubleArray, im: DoubleArray) {
+        val magnitudes = DoubleArray(FFT_SIZE / 2)
+        for (index in 1 until magnitudes.size) {
+            val magnitude = sqrt(re[index] * re[index] + im[index] * im[index]) / (FFT_SIZE / 4.0)
+            magnitudes[index] = magnitude.coerceIn(0.0, 1.0)
+        }
+        val binHz = SAMPLE_RATE.toDouble() / FFT_SIZE
+        fun energy(minHz: Double, maxHz: Double): Double {
+            val start = maxOf(1, (minHz / binHz).toInt())
+            val end = minOf(magnitudes.size - 1, (maxHz / binHz).toInt())
+            if (end < start) return 0.0
+            var sum = 0.0
+            for (index in start..end) sum += magnitudes[index]
+            return sum / (end - start + 1)
+        }
+        fun process(value: Double, boost: Double): Double = Math.pow(value, boost) * 255.0
+        val bass = process(energy(20.0, 150.0), 1.8)
+        val lowMid = process(energy(150.0, 400.0), 2.0)
+        val mid = process(energy(400.0, 1200.0), 2.0)
+        val vocal = process(energy(1000.0, 3500.0), 1.5)
+        val treble = process(energy(3500.0, 12000.0), 2.0)
+        val power = process((energy(20.0, 150.0) + energy(150.0, 400.0)) / 2.0, 3.0)
+
+        val spectrum = JSONArray()
+        val minBin = maxOf(2, (40.0 / binHz).toInt())
+        val maxBin = minOf(magnitudes.size - 1, (16000.0 / binHz).toInt())
+        for (index in 0 until 64) {
+            val ratio = index / 63.0
+            val from = (minBin * exp(ln(maxBin.toDouble() / minBin) * ratio)).toInt()
+            val to = (minBin * exp(ln(maxBin.toDouble() / minBin) * ((index + 1) / 63.0))).toInt()
+            var peak = 0.0
+            for (bin in from..to.coerceAtMost(magnitudes.size - 1)) peak = maxOf(peak, magnitudes[bin])
+            spectrum.put((255.0 * sqrt(peak)).toInt().coerceIn(0, 255))
+        }
+
+        val payload = JSONObject()
+            .put("power", power)
+            .put("bass", bass)
+            .put("lowMid", lowMid)
+            .put("mid", mid)
+            .put("vocal", vocal)
+            .put("treble", treble)
+            .put("spectrum", spectrum)
+            .toString()
+        SystemAudioBus.pushSpectrum(payload)
+    }
+
+    private fun fft(re: DoubleArray, im: DoubleArray) {
+        val n = re.size
+        var j = 0
+        for (index in 1 until n) {
+            var bit = n shr 1
+            while (j and bit != 0) {
+                j = j xor bit
+                bit = bit shr 1
+            }
+            j = j xor bit
+            if (index < j) {
+                val tr = re[index]; re[index] = re[j]; re[j] = tr
+                val ti = im[index]; im[index] = im[j]; im[j] = ti
+            }
+        }
+        var length = 2
+        while (length <= n) {
+            val angle = -2.0 * PI / length
+            val wLengthRe = cos(angle)
+            val wLengthIm = sin(angle)
+            var offset = 0
+            while (offset < n) {
+                var wRe = 1.0
+                var wIm = 0.0
+                for (k in 0 until length / 2) {
+                    val even = offset + k
+                    val odd = even + length / 2
+                    val oddRe = re[odd] * wRe - im[odd] * wIm
+                    val oddIm = re[odd] * wIm + im[odd] * wRe
+                    val evenRe = re[even]
+                    val evenIm = im[even]
+                    re[even] = evenRe + oddRe
+                    im[even] = evenIm + oddIm
+                    re[odd] = evenRe - oddRe
+                    im[odd] = evenIm - oddIm
+                    val nextRe = wRe * wLengthRe - wIm * wLengthIm
+                    wIm = wRe * wLengthIm + wIm * wLengthRe
+                    wRe = nextRe
+                }
+                offset += length
+            }
+            length = length shl 1
+        }
+    }
+
+    private fun pushState(state: String, message: String) {
+        SystemAudioBus.pushState(state, message)
+    }
+
+    override fun onDestroy() {
+        running = false
+        runCatching { worker?.join(300) }
+        worker = null
+        runCatching { record?.stop() }
+        runCatching { record?.release() }
+        record = null
+        runCatching { projection?.stop() }
+        projection = null
+        pushState("stopped", "")
+        super.onDestroy()
+    }
+}
+
+/** 把系统音频结果和状态送到各 WebView。 */
+object SystemAudioBus {
+    fun pushSpectrum(json: String) {
+        val quoted = JSONObject.quote(json)
+        val code = "window.__foliaSpectrum&&window.__foliaSpectrum($quoted)"
+        MainActivity.evaluateJsGlobal(code)
+        OverlayService.evaluateJs(code)
+        RemoteWindowService.evaluateJs(code)
+        LockScreenActivity.evaluateJs(code)
+    }
+
+    fun pushState(state: String, message: String) {
+        val code = "window.__foliaSystemAudioState&&window.__foliaSystemAudioState(" +
+            "${JSONObject.quote(state)},${JSONObject.quote(message)})"
+        MainActivity.evaluateJsGlobal(code)
+        OverlayService.evaluateJs(code)
+        RemoteWindowService.evaluateJs(code)
+        LockScreenActivity.evaluateJs(code)
+    }
+}

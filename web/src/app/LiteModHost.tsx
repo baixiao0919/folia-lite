@@ -7,6 +7,7 @@ import {
 } from '@/components/visualizer/backgrounds/registry';
 import type { VisualizerSharedProps } from '@/components/visualizer/definition';
 import { getLiteModValues, subscribeLiteModSettings, type LiteModSettingField } from './liteModSettings';
+import { audioBands, audioPower } from '@/stores/motionSignals';
 import {
     getLiteModRegistrations,
     loadLiteMods,
@@ -23,6 +24,11 @@ type HostProps = {
     model: LiteModel;
     registration: LiteModRegistration;
 };
+
+/** 原版 analyser 写 0..255，Folium 的模组契约是 0..1。 */
+const normalizeAudio = (value: number) => (
+    Number.isFinite(value) && value > 1 ? Math.min(1, value / 255) : Math.max(0, value)
+);
 
 const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registration: LiteModRegistration, container: HTMLElement) => {
     const listeners = new Set<(time: number) => void>();
@@ -118,9 +124,18 @@ const baseContext = (model: LiteModel, modelRef: { current: LiteModel }, registr
         },
         onDispose: (disposer: () => void) => { disposers.push(disposer); },
         audio: {
-            getPower: () => 0,
-            getBands: () => ({ bass: 0, lowMid: 0, mid: 0, vocal: 0, treble: 0 }),
-            getSpectrum: () => null,
+            getPower: () => normalizeAudio(audioPower.get()),
+            getBands: () => ({
+                bass: normalizeAudio(audioBands.bass.get()),
+                lowMid: normalizeAudio(audioBands.lowMid.get()),
+                mid: normalizeAudio(audioBands.mid.get()),
+                vocal: normalizeAudio(audioBands.vocal.get()),
+                treble: normalizeAudio(audioBands.treble.get()),
+            }),
+            getSpectrum: () => {
+                const spectrum = audioBands.spectrum.get();
+                return spectrum.length > 0 ? spectrum : null;
+            },
         },
     };
     return { context, dispose: stopSettings };
@@ -221,12 +236,18 @@ const ModStyleStage = ({ registration, props }: { registration: LiteModRegistrat
             },
             onDispose: (disposer: () => void) => { disposeListeners.push(disposer); },
             audio: {
-                getPower: () => props.audioPower.get(),
+                getPower: () => normalizeAudio(props.audioPower.get()),
                 getBands: () => ({
-                    bass: props.audioBands.bass.get(), lowMid: props.audioBands.lowMid.get(),
-                    mid: props.audioBands.mid.get(), vocal: props.audioBands.vocal.get(), treble: props.audioBands.treble.get(),
+                    bass: normalizeAudio(props.audioBands.bass.get()),
+                    lowMid: normalizeAudio(props.audioBands.lowMid.get()),
+                    mid: normalizeAudio(props.audioBands.mid.get()),
+                    vocal: normalizeAudio(props.audioBands.vocal.get()),
+                    treble: normalizeAudio(props.audioBands.treble.get()),
                 }),
-                getSpectrum: () => null,
+                getSpectrum: () => {
+                    const spectrum = props.audioBands.spectrum?.get();
+                    return spectrum && spectrum.length > 0 ? spectrum : null;
+                },
             },
         };
         try {

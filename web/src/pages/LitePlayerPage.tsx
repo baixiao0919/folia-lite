@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motionValue, useMotionValue } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
 import SceneHost from '@/components/scenes/engine/SceneHost';
@@ -10,6 +9,7 @@ import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunin
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
+import { audioBands, audioPower } from '@/stores/motionSignals';
 import { Timer, Projector } from 'lucide-react';
 import type { Line } from '@/types';
 import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
@@ -42,13 +42,6 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
     const [hudActive, setHudActive] = useState(false);
     const [uiHidden, setUiHidden] = useState(false);
     const currentTime = model.lyricTime;
-    const audioPower = useMotionValue(0);
-    const zero = useMemo(() => motionValue(0), []);
-    const spectrum = useMemo(() => motionValue(new Uint8Array(0)), []);
-    const audioBands = useMemo(
-        () => ({ bass: zero, lowMid: zero, mid: zero, vocal: zero, treble: zero, spectrum }),
-        [zero, spectrum],
-    );
 
     // 原版的视觉设置：和设置窗口/播放面板是同一份 store。
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);

@@ -49,9 +49,15 @@ export function useFoliaSync(model: LiteModel, view: AppView, lockMode = false):
             window.clearTimeout(timer);
         };
     }, []);
+    // 之前 Lite 没有频谱数据，启动时把 Monet 的底部频谱强制关掉了；现在接上了，只在老存档上恢复一次。
     useEffect(() => {
-        // 不显示 Monet 底部频谱可视化；对应设置组也在 lite.css 里隐藏。
-        useVisualizerSettingsStore.getState().handleSetMonetTuning({ showAudioVisualization: false });
+        const key = 'lite_monet_audio_restored_v1';
+        if (window.localStorage.getItem(key)) return;
+        window.localStorage.setItem(key, '1');
+        const state = useVisualizerSettingsStore.getState() as { monetTuning?: { showAudioVisualization?: boolean } };
+        if (state.monetTuning?.showAudioVisualization === false) {
+            useVisualizerSettingsStore.getState().handleSetMonetTuning({ showAudioVisualization: true });
+        }
     }, []);
 
     // 图省事的地方：Lite 只有两页，播放页就是原版的 player，墙面就是原版的 lattice。

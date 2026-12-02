@@ -84,6 +84,13 @@ type NativeBridge = {
     setFrameRate?: (frameRate: string) => void;
     /** 设置改了：让其它 WebView 重读配置（目前是模组设置）。 */
     notifySettingsChanged?: () => void;
+    /** 系统音频（MediaProjection）开始/停止。 */
+    startSystemAudio?: () => void;
+    stopSystemAudio?: () => void;
+    /** 麦克风权限（Android 运行时权限）。 */
+    requestMicrophonePermission?: () => void;
+    /** 主界面把频谱推给其它 WebView。 */
+    setSpectrum?: (payload: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
     setSystemBarsVisible?: (visible: boolean) => void;
     setLockScreenVisualizer?: (enabled: boolean) => void;
@@ -278,6 +285,38 @@ export function setFrameRate(frameRate: string) {
 export function notifySettingsChanged() {
     try {
         bridge?.notifySettingsChanged?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function startSystemAudio() {
+    try {
+        bridge?.startSystemAudio?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function stopSystemAudio() {
+    try {
+        bridge?.stopSystemAudio?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function requestMicrophonePermission() {
+    try {
+        bridge?.requestMicrophonePermission?.();
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function setSpectrum(payload: string) {
+    try {
+        bridge?.setSpectrum?.(payload);
     } catch (_) {
         // ignore
     }

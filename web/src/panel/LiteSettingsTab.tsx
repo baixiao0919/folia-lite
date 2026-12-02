@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignJustify, Captions, Check, Projector, Trash2, Type, WholeWord } from 'lucide-react';
+import { AlignJustify, Captions, Check, Projector, Trash2, Type, WholeWord, Activity } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -44,6 +44,8 @@ import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from 
 import LiteFontSettings from './LiteFontSettings';
 import LiteAppFilter from './LiteAppFilter';
 import LiteSegmentationEditor from './LiteSegmentationEditor';
+import LiteSpectrumSettings from './LiteSpectrumSettings';
+import { useSpectrumSettings } from '../app/spectrum';
 import { getAppFilter, setAppFilter } from '../bridge';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
@@ -257,6 +259,8 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [remoteOnlyApps, setRemoteOnlyApps] = useState(false);
     const [appFilterKind, setAppFilterKind] = useState<'overlay' | 'remote' | null>(null);
     const [segmentationOpen, setSegmentationOpen] = useState(false);
+    const [spectrumOpen, setSpectrumOpen] = useState(false);
+    const spectrum = useSpectrumSettings();
     const [scenePickerOpen, setScenePickerOpen] = useState(false);
     const [sceneSettingsOpen, setSceneSettingsOpen] = useState(false);
     const lyricsFontStyle = useTypographySettingsStore(state => state.lyricsFontStyle);
@@ -1074,6 +1078,16 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             </SettingsSection>
 
             <SettingsSection title="性能与歌词">
+                <PanelRow
+                    label="频谱"
+                    hint={spectrum.settings.enabled
+                        ? `${spectrum.settings.source === 'file' ? '音频文件' : spectrum.settings.source === 'mic' ? '麦克风' : spectrum.settings.source === 'system' ? '系统音频' : '随机模拟'} · ${spectrum.state === 'running' ? '运行中' : spectrum.state === 'error' ? spectrum.message : '启动中'}`
+                        : '关闭'}
+                >
+                    <PanelIconButton label="频谱设置" onClick={() => setSpectrumOpen(true)}>
+                        <Activity size={15} />
+                    </PanelIconButton>
+                </PanelRow>
                 <PanelRow label="限制帧率" hint="整个界面一起降帧，省电、降温">
                     <Toggle
                         checked={frameRateLimited}
@@ -1127,6 +1141,9 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                     setAppFilterKind(null);
                 }} />,
                 document.body,
+            )}
+            {spectrumOpen && (
+                <LiteSpectrumSettings onClose={() => setSpectrumOpen(false)} />
             )}
             {segmentationOpen && (
                 <LiteSegmentationEditor model={model} theme={theme} onClose={() => setSegmentationOpen(false)} />

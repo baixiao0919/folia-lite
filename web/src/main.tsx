@@ -11,6 +11,7 @@ import './lite.css';
 import LiteApp from './app/LiteApp';
 import LiteOverlayApp from './app/LiteOverlayApp';
 import { reloadLiteModSettings } from './app/liteModSettings';
+import './app/spectrum';
 
 // src/main.tsx
 // Folia-Lite 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），

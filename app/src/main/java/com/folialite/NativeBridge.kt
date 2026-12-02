@@ -10,6 +10,7 @@ import android.webkit.JavascriptInterface
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
 import com.folialite.overlay.OverlayService
+import com.folialite.audio.SystemAudioService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -44,6 +45,30 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun setKeepScreenOn(enabled: Boolean) {
         activity.setKeepScreenOn(enabled)
+    }
+
+    @JavascriptInterface
+    fun requestMicrophonePermission() {
+        activity.requestMicrophonePermission()
+    }
+
+    @JavascriptInterface
+    fun startSystemAudio() {
+        activity.requestSystemAudioCapture()
+    }
+
+    @JavascriptInterface
+    fun stopSystemAudio() {
+        SystemAudioService.stop(activity)
+    }
+
+    /** 主界面算出的频谱，推给悬浮窗/妙控窗/锁屏（主界面自己已经写进 motionSignals）。 */
+    @JavascriptInterface
+    fun setSpectrum(payload: String) {
+        val code = "window.__foliaSpectrum&&window.__foliaSpectrum(${JSONObject.quote(payload)})"
+        runCatching { OverlayService.evaluateJs(code) }
+        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(code) }
+        runCatching { LockScreenActivity.evaluateJs(code) }
     }
 
     @JavascriptInterface

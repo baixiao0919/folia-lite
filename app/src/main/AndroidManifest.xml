@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- 空电台卡要把上一次放歌的 App 从桌面入口拉起来（Android 11+ 需要可查询）。 -->
@@ -48,6 +50,10 @@
             android:theme="@style/Theme.FoliaLite"
             android:turnScreenOn="false" />
 
+        <service
+            android:name=".audio.SystemAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".LockScreenService"
             android:exported="false"

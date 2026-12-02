@@ -1,6 +1,5 @@
 import { useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { motionValue, useMotionValue } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import SceneHost from '@/components/scenes/engine/SceneHost';
 import { PlayerBottomBarLayoutContext } from '@/components/floating-player/PlayerBottomBarLayoutContext';
@@ -10,6 +9,7 @@ import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunings';
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
+import { audioBands, audioPower } from '@/stores/motionSignals';
 import { useLiteModel } from './useLiteModel';
 import { useFoliaSync } from './useFoliaSync';
 import { useLiteAssets } from './useLiteAssets';
@@ -66,13 +66,6 @@ export default function LiteOverlayApp() {
     })));
 
     const currentTime = model.lyricTime;
-    const audioPower = useMotionValue(0);
-    const zero = useMemo(() => motionValue(0), []);
-    const spectrum = useMemo(() => motionValue(new Uint8Array(0)), []);
-    const audioBands = useMemo(
-        () => ({ bass: zero, lowMid: zero, mid: zero, vocal: zero, treble: zero, spectrum }),
-        [zero, spectrum],
-    );
 
     const themeStyle = useMemo<CSSProperties>(() => ({
         '--bg-color': model.theme.backgroundColor,

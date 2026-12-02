@@ -1,22 +1,27 @@
 package com.folialite
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,6 +29,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.folialite.overlay.OverlayService
+import com.folialite.audio.SystemAudioService
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -34,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingVideoCallback: String? = null
     private var pendingFontCallback: String? = null
     private var pendingModCallback: String? = null
+    private var pendingAudioPermissionRequest: PermissionRequest? = null
     private val modPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val callbackId = pendingModCallback
         pendingModCallback = null
@@ -130,6 +137,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        instance = this
         applyForceLandscape()
         applySystemBars()
         window.statusBarColor = Color.TRANSPARENT
@@ -161,6 +169,27 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Exception) {
                         fileChooserCallback = null
                         false
+                    }
+                }
+
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    if (!wantsAudio) {
+                        request.deny()
+                        return
+                    }
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        pendingAudioPermissionRequest?.deny()
+                        pendingAudioPermissionRequest = request
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            AUDIO_PERMISSION_REQUEST,
+                        )
                     }
                 }
             }
@@ -214,6 +243,32 @@ class MainActivity : AppCompatActivity() {
     fun evaluateJs(script: String) {
         if (::web.isInitialized) {
             runOnUiThread { web.evaluateJavascript(script, null) }
+        }
+    }
+
+    /** 设置里选麦克风时先要 Android 录音权限；WebView 的 getUserMedia 会等在 onPermissionRequest。 */
+    fun requestMicrophonePermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            evaluateJs("window.__foliaMicPermission&&window.__foliaMicPermission(true)")
+            return
+        }
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+    }
+
+    /** 系统音频要一次 MediaProjection 授权，结果在 onActivityResult 里交给前台服务。 */
+    fun requestSystemAudioCapture() {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            evaluateJs("window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error','系统音频需要 Android 10 及以上')")
+            return
+        }
+        runCatching {
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            startActivityForResult(manager.createScreenCaptureIntent(), SYSTEM_AUDIO_REQUEST)
+        }.onFailure { error ->
+            evaluateJs(
+                "window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error'," +
+                    "${JSONObject.quote(error.message ?: "无法请求系统音频授权")})",
+            )
         }
     }
 
@@ -331,13 +386,34 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SYSTEM_AUDIO_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                SystemAudioService.start(this, resultCode, data)
+            } else {
+                evaluateJs("window.__foliaSystemAudioState&&window.__foliaSystemAudioState('error','已取消系统音频授权')")
+            }
+            return
+        }
         if (requestCode != FILE_CHOOSER_REQUEST) return
         val callback = fileChooserCallback ?: return
         fileChooserCallback = null
         callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != AUDIO_PERMISSION_REQUEST) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        val pending = pendingAudioPermissionRequest
+        pendingAudioPermissionRequest = null
+        if (pending != null) {
+            if (granted) pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else pending.deny()
+        }
+        evaluateJs("window.__foliaMicPermission&&window.__foliaMicPermission($granted)")
+    }
+
     override fun onDestroy() {
+        if (instance === this) instance = null
         runCatching { unregisterReceiver(themeReceiver) }
         runCatching { unregisterReceiver(assetReceiver) }
         if (::web.isInitialized) {
@@ -419,5 +495,15 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val FILE_CHOOSER_REQUEST = 4104
+        private const val AUDIO_PERMISSION_REQUEST = 4105
+        private const val SYSTEM_AUDIO_REQUEST = 4106
+
+        @Volatile
+        private var instance: MainActivity? = null
+
+        /** 原生服务把频谱推给主界面时用；没有实例就丢弃。 */
+        fun evaluateJsGlobal(script: String) {
+            instance?.evaluateJs(script)
+        }
     }
 }
