@@ -597,7 +597,10 @@ const applyPayload = (payload: unknown) => {
     const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
     const next = parseSettings(text);
     if (!next || sameSettings(settings, next)) return;
-    const restart = next.enabled !== settings.enabled || next.source !== settings.source;
+    const restart = next.enabled !== settings.enabled
+        || next.source !== settings.source
+        || (next.source === 'file'
+            && (next.audioName !== settings.audioName || next.updatedAt !== settings.updatedAt));
     settings = next;
     emit();
     if (restart) restartSpectrum();
