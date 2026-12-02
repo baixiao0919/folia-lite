@@ -14,7 +14,7 @@ import kotlin.math.abs
  * 汽水车机协议里只取歌词需要的两个公开读接口：
  * `/search/` 找歌，`/media/mget/` 拿 `display_info.lyric_info`。
  *
- * 汽水这个破玩意儿一首歌能拆出十几个版本、时长全不一样，普通时长匹配直接被它坑死；
+ * 汽水音乐这垃圾源一首歌能拆出十几个版本、时长全不一样，普通时长匹配直接被它坑死；
  * 只有它自己的歌词源能对上，真他妈折腾。匿名 client_token 足够读公开歌词，不需要登录。
  */
 class QishuiSource : OnlineLyricSource {
