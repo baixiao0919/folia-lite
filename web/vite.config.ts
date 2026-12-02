@@ -2,6 +2,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { icuFoliaDataPlugin } from '../../folia-major/dev/icuFolia/icuFoliaDataPlugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const folia = path.resolve(
@@ -43,6 +44,9 @@ export default defineConfig({
     base: './',
     plugins: [
         react(),
+        // 拆词系统：真实接入原版的 jieba + BudouX 数据（以前 Lite 用空字典把 icu-folia 阉割了，
+        // 模组拿到的分词和原版不一致，中文还会退化成逐字）。
+        icuFoliaDataPlugin(),
         {
             name: 'folia-lite-random-pool-ui',
             transform(code: string, id: string) {
@@ -138,14 +142,10 @@ export default defineConfig({
             name: 'folia-lite-locale',
             resolveId(id: string) {
                 if (id === 'virtual:folia-locale-zh-TW') return '\0folia-lite-locale';
-                if (id === 'virtual:icu-folia-dict') return '\0lite-icu-dict';
-                if (id === 'virtual:icu-folia-hmm') return '\0lite-icu-hmm';
                 return null;
             },
             load(id: string) {
                 if (id === '\0folia-lite-locale') return 'export default {};';
-                if (id === '\0lite-icu-dict') return 'export const DICT_WORDS = []; export const DICT_FREQS = []; export const DICT_TOTAL = 0;';
-                if (id === '\0lite-icu-hmm') return 'export const HMM_START = {}; export const HMM_TRANS = {}; export const HMM_EMIT = {};';
                 return null;
             },
         },

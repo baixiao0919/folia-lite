@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiteTheme } from './useLiteTheme';
+import { useLiteSegmentation } from './useLiteSegmentation';
 import { useMotionValue, type MotionValue } from 'framer-motion';
 import { PlayerState, type Line, type LyricData, type SongResult, type Theme } from '@/types';
 import { findLatestActiveLineIndex } from '@/utils/appPlaybackHelpers';
@@ -168,8 +169,16 @@ export function useLiteModel(): LiteModel {
 
     const song = useMemo(() => toSong(state.track), [state.track?.key, state.track?.title, state.track?.artist, state.track?.album, state.track?.duration, state.track?.cover]);
     const queue = useMemo<SongResult[]>(() => (song ? [song] : []), [song]);
-    const lines = useMemo(() => toFoliaLyric(nativeLyric, song?.name ?? '', song?.artists?.[0]?.name ?? '')?.lines ?? [], [nativeLyric.rev, song?.name]);
-    const lyrics = useMemo<LyricData | null>(() => (lines.length ? toFoliaLyric(nativeLyric, song?.name ?? '', song?.artists?.[0]?.name ?? '') : null), [lines, nativeLyric.rev, song?.name]);
+    const parsedLyrics = useMemo(
+        () => toFoliaLyric(nativeLyric, song?.name ?? '', song?.artists?.[0]?.name ?? ''),
+        [nativeLyric.rev, song?.name, song?.artists?.[0]?.name],
+    );
+    // 原版会在歌词 setter 里烘 icu-folia 的拆词；Lite 的歌词来自原生，这里补上同一份。
+    const lines = useLiteSegmentation(parsedLyrics, nativeLyric.rev);
+    const lyrics = useMemo<LyricData | null>(
+        () => (parsedLyrics && lines.length ? { ...parsedLyrics, lines } : null),
+        [parsedLyrics, lines],
+    );
     const playerState = state.track
         ? state.playing ? PlayerState.PLAYING : PlayerState.PAUSED
         : PlayerState.IDLE;
