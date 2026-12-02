@@ -31,9 +31,11 @@ const STORAGE_KEY = 'lite_spectrum_settings_v1';
 const FILE_DB = 'folia_lite_spectrum';
 const FILE_STORE = 'files';
 const params = new URLSearchParams(window.location.search);
-const isPrimary = params.get('mode') !== 'overlay'
+const isMainPage = params.get('mode') !== 'overlay'
     && params.get('lock') !== '1'
     && params.get('page') !== 'remote';
+// 悬浮窗也可以自己分析文件/麦克风/随机；系统音频由主界面或原生服务广播，避免重复申请投屏。
+const canCapture = params.get('lock') !== '1' && params.get('page') !== 'remote';
 
 const readSettings = (): SpectrumSettings => {
     try {
@@ -162,7 +164,7 @@ const publish = (data: Uint8Array, sampleRate: number, fftSize: number) => {
     audioBands.spectrum.set(new Uint8Array(data));
 
     // 主界面负责把频谱推给悬浮窗/锁屏，它们各自只读 motionSignals。
-    if (!isPrimary) return;
+    if (!isMainPage) return;
     const now = performance.now();
     if (now - lastPushAt < 100) return;
     lastPushAt = now;
@@ -300,9 +302,13 @@ export const stopSpectrum = () => {
 
 export const restartSpectrum = () => {
     stopSpectrum();
-    if (!isPrimary) return;
+    if (!canCapture) return;
     if (!settings.enabled) {
         setStatus('off', '');
+        return;
+    }
+    if (!isMainPage && settings.source === 'system') {
+        setStatus('starting', '等待主界面广播系统音频…');
         return;
     }
     const id = generation;
@@ -336,8 +342,10 @@ export const restartSpectrum = () => {
 };
 
 // 主界面启动时按保存的配置拉起；系统音频必须由设置里的按钮重新授权，不自动请求。
-if (isPrimary && settings.enabled) {
-    if (settings.source === 'system') {
+if (canCapture && settings.enabled) {
+    if (settings.source === 'system' && !isMainPage) {
+        setStatus('starting', '等待主界面广播系统音频…');
+    } else if (settings.source === 'system') {
         setStatus('error', '系统音频需要重新授权');
     } else {
         window.setTimeout(() => restartSpectrum(), 0);
