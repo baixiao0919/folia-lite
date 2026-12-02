@@ -86,3 +86,16 @@ export const subscribeLiteModSettings = (listener: () => void) => {
 };
 
 export const liteModFieldLabel = text;
+
+/**
+ * 另一个 WebView（主界面）改了模组设置后，原生广播到这里：重读 localStorage 并通知所有挂载中的模组。
+ * 只改 localStorage 不会触发别的 WebView 的 storage 事件（Android WebView 不可靠），所以要显式刷新。
+ */
+export const reloadLiteModSettings = () => {
+    loaded = false;
+    values.clear();
+    snapshot = new Map();
+    load();
+    snapshot = new Map(values);
+    listeners.forEach(listener => listener());
+};

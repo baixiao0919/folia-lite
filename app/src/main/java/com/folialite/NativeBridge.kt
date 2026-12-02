@@ -158,6 +158,15 @@ class NativeBridge(private val activity: MainActivity) {
         runCatching { LockScreenActivity.evaluateJs(script) }
     }
 
+    /** 设置变更：让其它 WebView 重读模组设置等配置（主界面写入 localStorage 后调用）。 */
+    @JavascriptInterface
+    fun notifySettingsChanged() {
+        val script = "window.__foliaSettingsChanged&&window.__foliaSettingsChanged()"
+        runCatching { OverlayService.evaluateJs(script) }
+        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(script) }
+        runCatching { LockScreenActivity.evaluateJs(script) }
+    }
+
     @JavascriptInterface
     fun aiSettings(): String = AiClient.settingsJson()
 

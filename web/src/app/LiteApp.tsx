@@ -4,7 +4,8 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, exitLockScreen, ignoreUpdate, reloadOverlay, setFrameRate } from '../bridge';
+import { control, checkForUpdate, exitLockScreen, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
+import { subscribeLiteModSettings } from './liteModSettings';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
@@ -108,6 +109,19 @@ export default function LiteApp() {
     useEffect(() => {
         setFrameRate(String(frameRate));
     }, [frameRate]);
+    // 模组设置：本页已挂载的模组由 subscribeLiteModSettings 就地重建；其它 WebView 收不到
+    // Android WebView 的 storage 事件，保存后让原生广播一次，它们重读 localStorage。
+    useEffect(() => {
+        let timer: number | undefined;
+        const stop = subscribeLiteModSettings(() => {
+            if (timer !== undefined) window.clearTimeout(timer);
+            timer = window.setTimeout(() => notifySettingsChanged(), 200);
+        });
+        return () => {
+            stop();
+            if (timer !== undefined) window.clearTimeout(timer);
+        };
+    }, []);
     useLiteRandomVisualizerMode({
         currentSong: model.song,
         enabled: randomEnabled,

@@ -10,6 +10,7 @@ import '@/components/modal/settings/kit/kit.css';
 import './lite.css';
 import LiteApp from './app/LiteApp';
 import LiteOverlayApp from './app/LiteOverlayApp';
+import { reloadLiteModSettings } from './app/liteModSettings';
 
 // src/main.tsx
 // Folia-Lite 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），
@@ -40,6 +41,11 @@ i18n.use(initReactI18next).init({
 
 // 帧率上限在 frameRateLimiter 模块求值时安装（每个 WebView 启动时按 localStorage 生效），
 // frameRateBoot 只补运行中的 storage 事件和原生广播。
+// 主界面改了模组设置后由原生广播到这里：重读 localStorage，挂载中的模组跟着重建。
+(window as unknown as { __foliaSettingsChanged?: () => void }).__foliaSettingsChanged = () => {
+    reloadLiteModSettings();
+};
+
 const root = createRoot(document.getElementById('root')!);
 const overlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
 root.render(overlayMode ? <LiteOverlayApp /> : <LiteApp />);
