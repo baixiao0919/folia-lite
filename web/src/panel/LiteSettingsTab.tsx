@@ -229,6 +229,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         setRemoteWindowOptions(next);
     };
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
+    const [uiScaleDraft, setUiScaleDraft] = useState<number | null>(null);
     const [uiScalePending, setUiScalePending] = useState<{ preview: number; persist: number } | null>(null);
     const [uiScaleCountdown, setUiScaleCountdown] = useState(5);
     const effectiveUiScale = uiScalePending?.preview ?? resolveLiteUiScale(uiScaleState);
@@ -867,13 +868,21 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         >
                             自动
                         </button>
-                        <div className="w-[130px]">
+                        <div
+                            className="w-[130px]"
+                            onPointerUp={() => {
+                                if (uiScaleDraft === null) return;
+                                beginUiScaleChange(uiScaleDraft, uiScaleDraft);
+                                setUiScaleDraft(null);
+                            }}
+                            onPointerCancel={() => setUiScaleDraft(null)}
+                        >
                             <Slider
-                                value={effectiveUiScale}
+                                value={uiScaleDraft ?? effectiveUiScale}
                                 min={0.6}
                                 max={2.5}
                                 step={0.05}
-                                onChange={value => beginUiScaleChange(value, value)}
+                                onChange={value => setUiScaleDraft(value)}
                                 format={value => `${Math.round(value * 100)}%`}
                             />
                         </div>

@@ -6,14 +6,16 @@ import { clearLiteUiScalePreview, previewLiteUiScale } from './useLiteUiScale';
 // 缩放预览：设置面板会先收起，这个浮层挂在播放页最上层，倒计时结束自动恢复。
 
 type Pending = { preview: number; persist: number };
+type Props = { nativeScale: number };
 const EVENT = 'lite-ui-scale-preview';
 
 export const requestLiteUiScalePreview = (preview: number, persist: number) => {
     window.dispatchEvent(new CustomEvent<Pending>(EVENT, { detail: { preview, persist } }));
 };
 
-export default function LiteUiScalePreview() {
+export default function LiteUiScalePreview({ nativeScale }: Props) {
     const [pending, setPending] = useState<Pending | null>(null);
+    const [confirmed, setConfirmed] = useState(false);
     const [countdown, setCountdown] = useState(0);
 
     useEffect(() => {
@@ -22,6 +24,7 @@ export default function LiteUiScalePreview() {
             if (!detail) return;
             previewLiteUiScale(detail.preview);
             setPending(detail);
+            setConfirmed(false);
         };
         window.addEventListener(EVENT, onRequest);
         return () => {
@@ -31,7 +34,7 @@ export default function LiteUiScalePreview() {
     }, []);
 
     useEffect(() => {
-        if (!pending) return undefined;
+        if (!pending || confirmed) return undefined;
         setCountdown(5);
         const started = Date.now();
         const timer = window.setInterval(() => {
@@ -44,19 +47,29 @@ export default function LiteUiScalePreview() {
             }
         }, 200);
         return () => window.clearInterval(timer);
-    }, [pending]);
+    }, [pending, confirmed]);
+
+    // 确认后不要按固定时间清预览：等原生状态真的带回新值再撤，
+    // 否则轮询稍慢就会在几百毫秒后又跳回旧比例。
+    useEffect(() => {
+        if (!pending || !confirmed) return;
+        if (Math.abs(nativeScale - pending.persist) < 0.001) {
+            clearLiteUiScalePreview();
+            setPending(null);
+            setConfirmed(false);
+        }
+    }, [confirmed, nativeScale, pending]);
 
     if (!pending) return null;
 
     const confirm = () => {
         setUiScale(pending.persist);
-        setPending(null);
-        // 等原生状态轮询把值带回来再撤掉预览，避免界面先跳回旧比例。
-        window.setTimeout(() => clearLiteUiScalePreview(), 900);
+        setConfirmed(true);
     };
     const cancel = () => {
         clearLiteUiScalePreview();
         setPending(null);
+        setConfirmed(false);
     };
 
     return (
@@ -68,15 +81,19 @@ export default function LiteUiScalePreview() {
                 <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-semibold">界面缩放预览 {Math.round(pending.preview * 100)}%</div>
                     <div className="mt-0.5 text-[11px] text-white/55">
-                        {countdown > 0 ? `${countdown} 秒后自动恢复原缩放` : '正在恢复…'}
+                        {confirmed ? '正在保存…' : (countdown > 0 ? `${countdown} 秒后自动恢复原缩放` : '正在恢复…')}
                     </div>
                 </div>
-                <button type="button" onClick={cancel} className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] text-white/75">
-                    取消
-                </button>
-                <button type="button" onClick={confirm} className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[11px] font-medium text-black">
-                    确认
-                </button>
+                {!confirmed && (
+                    <>
+                        <button type="button" onClick={cancel} className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] text-white/75">
+                            取消
+                        </button>
+                        <button type="button" onClick={confirm} className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[11px] font-medium text-black">
+                            确认
+                        </button>
+                    </>
+                )}
             </div>
         </div>
     );

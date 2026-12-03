@@ -77,7 +77,7 @@ export default function LiteSegmentationEditor({ model, theme, onClose }: Props)
     return createPortal(
         <div className="fixed inset-0 z-[600] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
             <div
-                className="flex h-[82vh] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 text-zinc-100 shadow-2xl backdrop-blur-md"
+                className="lite-ui-zoom flex h-[82vh] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 text-zinc-100 shadow-2xl backdrop-blur-md"
                 onClick={event => event.stopPropagation()}
             >
                 <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-3">

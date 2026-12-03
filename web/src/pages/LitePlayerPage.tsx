@@ -253,7 +253,8 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     type="button"
                     aria-label="HUD 投影"
                     onClick={() => setHudActive(true)}
-                    className="lite-ui-zoom absolute right-4 top-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
+                    className="lite-ui-zoom absolute right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
+                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
                 >
                     <Projector size={18} />
                 </button>
@@ -290,7 +291,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
             {sleepOpen && !hudActive && (
                 <LiteSleepTimer theme={model.theme} onClose={() => setSleepOpen(false)} />
             )}
-            <LiteUiScalePreview />
+            <LiteUiScalePreview nativeScale={Number(model.state.uiScale ?? 0)} />
             {hudActive && (
                 <div
                     data-testid="hud-layer"

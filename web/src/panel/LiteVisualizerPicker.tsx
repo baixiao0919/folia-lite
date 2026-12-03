@@ -55,7 +55,7 @@ export default function LiteVisualizerPicker({ theme, onClose }: Props) {
             onClick={onClose}
         >
             <div
-                className="st-window flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
+                className="st-window lite-ui-zoom flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
                 style={{ ...settingsTokens(false, theme), ...kitMotionTokens(reduced) }}
                 onClick={event => event.stopPropagation()}
             >

@@ -30,7 +30,7 @@ export default function LiteAppFilter({ kind, title, onClose }: Props) {
 
     return (
         <div className="fixed inset-0 z-[350] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-            <div className="flex h-[70vh] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--st-line2)] bg-[var(--st-win)]" onClick={event => event.stopPropagation()}>
+            <div className="lite-ui-zoom flex h-[70vh] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--st-line2)] bg-[var(--st-win)]" onClick={event => event.stopPropagation()}>
                 <div className="flex shrink-0 items-center justify-between border-b border-[var(--st-line)] px-4 py-3">
                     <div className="text-[14px] font-semibold text-[color:var(--st-t1)]">{title} · 选择应用</div>
                     <button type="button" onClick={onClose} aria-label="关闭" className="text-[color:var(--st-t2)]"><X size={18} /></button>

@@ -10,7 +10,7 @@ export default function LiteSubtitleSettings({ theme, onClose }: Props) {
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xl" onClick={onClose}>
             <div
                 data-testid="subtitle-settings-panel"
-                className="lite-subtitle-settings flex h-[78vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
+                className="lite-subtitle-settings lite-ui-zoom flex h-[78vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
                 onClick={event => event.stopPropagation()}
             >
                 <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-2.5">

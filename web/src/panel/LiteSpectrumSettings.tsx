@@ -28,7 +28,7 @@ export default function LiteSpectrumSettings({ onClose }: { onClose: () => void 
     return createPortal(
         <div className="fixed inset-0 z-[320] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
             <div
-                className="w-full max-w-[460px] overflow-hidden rounded-2xl border border-white/10 bg-[#17171a] text-white shadow-2xl"
+                className="lite-ui-zoom w-full max-w-[460px] overflow-hidden rounded-2xl border border-white/10 bg-[#17171a] text-white shadow-2xl"
                 onClick={event => event.stopPropagation()}
             >
                 <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">

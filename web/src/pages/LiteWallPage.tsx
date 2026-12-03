@@ -1,26 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Lattice from '@/components/app/lattice/Lattice';
-import type { LatticePlaybackActions } from '@/components/app/lattice/LatticePlaybackProvider';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { locatePlayingSongOnWall } from '@/components/app/lattice/wallLocate';
 import NowPlayingToast from '@/components/app/overlays/NowPlayingToast';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
 import { useLatticeControlsStore } from '@/stores/useLatticeControlsStore';
-import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
-import type { SongResult } from '@/types';
 import { control, exitApp, resumeSystemPlayback } from '../bridge';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import type { LiteModel } from '../app/useLiteModel';
 import LiteEmptyWall from '../panel/LiteEmptyWall';
 
 // src/pages/LiteWallPage.tsx
-// 精简版的电台墙：只有正在播放的这一张卡。整面墙交给原版 Lattice（返回按钮、定位按钮、卡片的原版
-// 控制条都在里面），上一首/下一首由卡片控制条切；用不到的速记、收藏、循环等按钮在 lite.css 里删掉。
-// 正在播放那张卡展开时用原版左下角「正在播放」小卡代替底部胶囊，和原版墙面上的取舍一致。
+// Lite 自己的电台墙：左问号卡（上一首，只有原生有 previous 时才显示）/ 中间真实当前卡 /
+// 右问号卡（下一首）。不再走原版 Lattice 的环形队列，也不给队列里塞假歌。
 
 type Props = {
     model: LiteModel;
     onOpenPlayer: () => void;
+};
+
+const slideVariants = {
+    enter: (direction: number) => ({ x: direction * 150, opacity: 0, scale: 0.94 }),
+    center: { x: 0, opacity: 1, scale: 1 },
+    exit: (direction: number) => ({ x: direction * -150, opacity: 0, scale: 0.94 }),
 };
 
 export default function LiteWallPage({ model, onOpenPlayer }: Props) {
@@ -29,37 +32,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const floating = useLiteFloatingControls(model, 'lattice', onOpenPlayer, locatePlayingSongOnWall);
     const [resuming, setResuming] = useState(false);
     const [noTarget, setNoTarget] = useState(false);
-    // 用「槽位 id」而不是真实歌曲 id：下一首占位卡先以 slot N+1 待在右边，切歌后同一张卡
-    // 以 slot N+1 变成当前卡。React 认得出是同一张卡，原版的移动/封面清晰/文字揭晓动画才会触发。
-    const slotRef = useRef(0);
-    const lastSlotSongRef = useRef<string | null>(model.song?.id ?? null);
-    if ((model.song?.id ?? null) !== lastSlotSongRef.current) {
-        lastSlotSongRef.current = model.song?.id ?? null;
-        if (model.song) slotRef.current += 1;
-    }
-    const slot = slotRef.current;
-    const slotId = (index: number) => `lite-radio-slot-${index}`;
-    // 电台墙固定成「正在播放 + 下一首问号占位」：原生拿不到真实下一首，只能给原版的
-    // 背面卡占位，揭晓动画沿用原版；真实下一首开始播放时它会换成新的当前卡。
-    useEffect(() => {
-        const store = useLatticeSettingsStore.getState();
-        if (!store.latticeRadioHideUpcoming) store.handleToggleLatticeRadioHideUpcoming(true);
-    }, []);
-    const currentWallSong = useMemo<SongResult | null>(() => (
-        model.song ? { ...model.song, id: slotId(slot) } : null
-    ), [model.song, slot]);
-    const wallQueue = useMemo<SongResult[]>(() => {
-        if (!currentWallSong) return [];
-        const placeholder = {
-            id: slotId(slot + 1),
-            name: '下一首',
-            artists: [{ id: '0', name: '' }],
-            album: { id: '0', name: '' },
-            durationMs: 0,
-            sourceRef: { kind: 'local', mediaId: slotId(slot + 1) },
-        } as unknown as SongResult;
-        return [currentWallSong, placeholder];
-    }, [currentWallSong, slot]);
+    const [direction, setDirection] = useState<1 | -1>(1);
     const hasSongRef = useRef(Boolean(model.song));
     hasSongRef.current = Boolean(model.song);
     const pollTimerRef = useRef<number | null>(null);
@@ -108,61 +81,117 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
         }, 450);
     };
 
-    // 列表循环只为了把 prev/next 在单曲队列里点亮：按下去仍然走原生的上一首/下一首。
-    const controls = useMemo<LatticePlaybackActions>(() => ({        playback: {
-            prev: () => control('prev'),
-            next: () => control('next'),
-            toggleLoop: () => {},
-            shuffleQueue: () => {},
-            toggleSongLike: async () => {},
-            isSongLiked: false,
-            isFmMode: false,
-        },
-        loopMode: 'all',
-        invokeCommandById: () => {},
-        canInvokeCommandById: () => false,
-        fmDislike: () => control('next'),
-        isStageActive: false,
-        disabled: !model.song,
-    }), [model.song?.id]);
-
-    const playSong = (song: SongResult) => {
+    const switchCard = (step: 1 | -1) => {
         if (!model.song) return;
-        control(song.id === slotId(slot) ? 'toggle' : 'next');
+        setDirection(step);
+        control(step > 0 ? 'next' : 'prev');
     };
 
-    const lyricSource = useMemo(() => ({
-        currentTime: model.lyricTime,
-        currentLineIndex: model.currentLineIndex,
-        lines: model.lines,
-        theme: model.theme,
-        paused: model.playerState === 'PAUSED',
-    }), [model.lyricTime, model.currentLineIndex, model.lines, model.theme, model.playerState]);
+    const previousAvailable = Boolean(model.state.previous);
+    const playing = model.playerState === 'PLAYING';
 
     return (
         <div
-            className={`lite-wall lite-ui-zoom absolute inset-0 overflow-hidden${model.song ? '' : ' is-empty'}`}
+            className={`lite-wall absolute inset-0 overflow-hidden${model.song ? '' : ' is-empty'}`}
             style={{ background: model.theme.backgroundColor }}
         >
-            <Lattice
-                controls={controls}
-                lyrics={model.lyrics}
-                lyricSource={lyricSource}
-                lyricKeywordColoringEnabled={false}
-                currentSong={currentWallSong}
-                playerState={model.playerState}
-                currentTime={model.currentTime}
-                lyricCurrentTime={model.lyricTime}
-                playbackDuration={model.duration}
-                canTogglePlayback={Boolean(model.song)}
-                queue={wallQueue}
-                isDaylight={false}
-                onBack={exitApp}
-                onOpenPlayer={onOpenPlayer}
-                onPlaySong={song => playSong(song)}
-                onTogglePlayback={() => control('toggle')}
-                onSeek={time => control('seek', Math.round(time * 1000))}
-            />
+            {model.song && (
+                <>
+                    <button
+                        type="button"
+                        aria-label={t('ui.backToHome')}
+                        onClick={exitApp}
+                        className="lite-ui-zoom absolute left-4 z-40 grid h-10 w-10 place-items-center rounded-full bg-black/30 text-white/75 backdrop-blur-md active:bg-black/50"
+                        style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
+                    >
+                        <ChevronLeft size={20} />
+                    </button>
+
+                    <div className="lite-radio-wall lite-ui-zoom">
+                        {previousAvailable && (
+                            <button
+                                type="button"
+                                className="lite-radio-side is-prev"
+                                aria-label={t('ui.previousTrack')}
+                                onClick={() => switchCard(-1)}
+                            >
+                                <ChevronLeft size={18} />
+                                <span className="lite-radio-question">?</span>
+                                <span className="lite-radio-side-label">{t('ui.previousTrack')}</span>
+                            </button>
+                        )}
+
+                        <div className="lite-radio-stage">
+                            <AnimatePresence mode="wait" custom={direction} initial={false}>
+                                <motion.div
+                                    key={model.song.id}
+                                    custom={direction}
+                                    variants={slideVariants}
+                                    initial="enter"
+                                    animate="center"
+                                    exit="exit"
+                                    transition={{ duration: 0.46, ease: [0.2, 0.75, 0.2, 1] }}
+                                    className="lite-radio-now"
+                                    onClick={onOpenPlayer}
+                                >
+                                    <motion.div
+                                        className="lite-radio-cover"
+                                        initial={{ scale: 1.08, filter: 'blur(18px)', opacity: 0 }}
+                                        animate={{ scale: 1, filter: 'blur(0px)', opacity: 1 }}
+                                        transition={{ duration: 0.8, ease: [0.2, 0.7, 0.2, 1] }}
+                                        style={model.coverUrl
+                                            ? { backgroundImage: `url("${model.coverUrl}")` }
+                                            : { background: 'linear-gradient(145deg, #2a2333, #121016)' }}
+                                    />
+                                    <div className="lite-radio-now-shade" />
+                                    <div className="lite-radio-now-copy">
+                                        <motion.div
+                                            key={`title-${model.song.id}`}
+                                            className="lite-radio-now-title"
+                                            initial={{ x: -22, opacity: 0 }}
+                                            animate={{ x: 0, opacity: 1 }}
+                                            transition={{ delay: 0.12, duration: 0.55, ease: 'easeOut' }}
+                                        >
+                                            {model.song.name}
+                                        </motion.div>
+                                        <motion.div
+                                            key={`artist-${model.song.id}`}
+                                            className="lite-radio-now-artist"
+                                            initial={{ x: -16, opacity: 0 }}
+                                            animate={{ x: 0, opacity: 1 }}
+                                            transition={{ delay: 0.22, duration: 0.55, ease: 'easeOut' }}
+                                        >
+                                            {model.song.artists?.map(artist => artist.name).join(' / ')}
+                                        </motion.div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="lite-radio-play"
+                                        aria-label={playing ? t('player.pause') : t('player.play')}
+                                        onClick={event => {
+                                            event.stopPropagation();
+                                            control('toggle');
+                                        }}
+                                    >
+                                        {playing ? <Pause size={22} /> : <Play size={22} />}
+                                    </button>
+                                </motion.div>
+                            </AnimatePresence>
+                        </div>
+
+                        <button
+                            type="button"
+                            className="lite-radio-side is-next"
+                            aria-label={t('ui.nextTrack')}
+                            onClick={() => switchCard(1)}
+                        >
+                            <ChevronRight size={18} />
+                            <span className="lite-radio-question">?</span>
+                            <span className="lite-radio-side-label">{t('ui.nextTrack')}</span>
+                        </button>
+                    </div>
+                </>
+            )}
 
             {!model.song && (
                 <LiteEmptyWall

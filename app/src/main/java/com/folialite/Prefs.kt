@@ -122,7 +122,8 @@ object Prefs {
     /** UI 缩放；0 表示按屏幕尺寸自动。 */
     var uiScale: Float
         get() = sp.getFloat("ui_scale", 0f)
-        set(value) = sp.edit().putFloat("ui_scale", value.coerceIn(0.6f, 2.5f)).apply()
+        // 0 表示自动（按屏幕尺寸）；手动值才夹到 0.6–2.5。以前 0 被夹成 0.6，选自动会跳成 60%。
+        set(value) = sp.edit().putFloat("ui_scale", if (value <= 0f) 0f else value.coerceIn(0.6f, 2.5f)).apply()
 
     var forceLandscape: Boolean
         get() = sp.getBoolean("force_landscape", false)

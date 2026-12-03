@@ -23,7 +23,7 @@ export default function LiteSleepTimer({ theme, onClose }: Props) {
         >
             <div
                 data-testid="sleep-timer-panel"
-                className="relative flex h-[46vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
+                className="lite-ui-zoom relative flex h-[46vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
                 onClick={event => event.stopPropagation()}
             >
                 <button
