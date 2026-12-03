@@ -10,7 +10,7 @@ import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisual
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { audioBands, audioPower } from '@/stores/motionSignals';
-import { Timer, Projector } from 'lucide-react';
+import { ChevronLeft, Timer, Projector } from 'lucide-react';
 import type { Line } from '@/types';
 import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
@@ -172,6 +172,20 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
             className={`lite-player absolute inset-0 overflow-hidden${hudActive ? ' hud-active' : ''}${model.state.systemBarsAlwaysVisible ? ' system-bars-visible' : ''}`}
             style={hudActive ? { transform: 'scaleX(-1)' } : undefined}
         >
+            {!uiHidden && !hudActive && (
+                <button
+                    type="button"
+                    aria-label="返回"
+                    onClick={event => {
+                        event.stopPropagation();
+                        onBackToWall();
+                    }}
+                    className="absolute left-4 z-50 grid h-10 w-10 place-items-center rounded-full bg-black/30 text-white/75 backdrop-blur-md transition-colors active:bg-black/50"
+                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
+                >
+                    <ChevronLeft size={20} />
+                </button>
+            )}
             <div
                 className={`absolute inset-0 z-0${uiHidden || hudActive ? ' cursor-none' : ''}`}
                 data-testid="player-visual-surface"
@@ -216,9 +230,9 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                         subtitleContentMode={typography.subtitleContentMode}
                         subtitleUpcomingLyricsBlur={typography.subtitleUpcomingLyricsBlur}
                         isPlayerChromeHidden={uiHidden || hudActive}
-                        onBack={uiHidden || hudActive ? undefined : onBackToWall}
+                        onBack={undefined}
                         isPanelOpen={panelOpen && !uiHidden && !hudActive}
-                        alwaysShowBackButton={!uiHidden && !hudActive}
+                        alwaysShowBackButton={false}
                         onLyricLineSeek={uiHidden || hudActive ? undefined : time => control('seek', Math.round(time * 1000))}
                     />
                     )}
