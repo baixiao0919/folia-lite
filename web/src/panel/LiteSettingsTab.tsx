@@ -42,6 +42,7 @@ import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
 import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
+import { requestLiteUiScalePreview } from '../app/LiteUiScalePreview';
 import LiteFontSettings from './LiteFontSettings';
 import LiteAppFilter from './LiteAppFilter';
 import LiteSegmentationEditor from './LiteSegmentationEditor';
@@ -64,6 +65,7 @@ type Props = {
     onOpenSubtitleSettings: () => void;
     onStartHud: () => void;
     onOpenSleepTimer: () => void;
+    onClosePanel: () => void;
 };
 
 const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundActions => {
@@ -164,7 +166,7 @@ const SettingsSection = ({ title, children }: {
     );
 };
 
-export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer }: Props) {
+export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel }: Props) {
     const { t } = useTranslation();
     const translate = (key: string) => t(key) as string;
     const [stylePickerOpen, setStylePickerOpen] = useState(false);
@@ -328,26 +330,12 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
         model.state.forceLandscapeLock,
     ]);
 
-    useEffect(() => {
-        if (!uiScalePending) return undefined;
-        setUiScaleCountdown(5);
-        const started = Date.now();
-        const timer = window.setInterval(() => {
-            const left = Math.max(0, 5 - Math.floor((Date.now() - started) / 1000));
-            setUiScaleCountdown(left);
-            if (left <= 0) {
-                clearLiteUiScalePreview();
-                setUiScalePending(null);
-            }
-        }, 200);
-        return () => window.clearInterval(timer);
-    }, [uiScalePending]);
-
-    useEffect(() => () => clearLiteUiScalePreview(), []);
-
     const beginUiScaleChange = (preview: number, persist: number) => {
         previewLiteUiScale(preview);
         setUiScalePending({ preview, persist });
+        // 面板先收起，露出播放页；预览确认浮层挂在播放页顶层，倒计时结束自动恢复。
+        requestLiteUiScalePreview(preview, persist);
+        onClosePanel();
     };
 
     const confirmUiScale = () => {
@@ -1160,36 +1148,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             )}
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />
-            )}
-            {uiScalePending && createPortal(
-                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 px-5">
-                    <div className="w-full max-w-[320px] rounded-2xl border border-white/10 bg-[#17171a] p-5 text-white shadow-2xl">
-                        <div className="text-[15px] font-semibold">界面缩放预览</div>
-                        <div className="mt-2 text-[12px] leading-5 text-white/65">
-                            当前为 {Math.round(uiScalePending.preview * 100)}%。
-                            {uiScaleCountdown > 0
-                                ? `${uiScaleCountdown} 秒内不确认将自动恢复原缩放。`
-                                : '未确认，已恢复原缩放。'}
-                        </div>
-                        <div className="mt-4 flex gap-2">
-                            <button
-                                type="button"
-                                onClick={cancelUiScale}
-                                className="h-10 flex-1 rounded-xl bg-white/10 text-[12px] text-white/75"
-                            >
-                                恢复
-                            </button>
-                            <button
-                                type="button"
-                                onClick={confirmUiScale}
-                                className="h-10 flex-1 rounded-xl bg-white text-[12px] font-medium text-black"
-                            >
-                                确认使用
-                            </button>
-                        </div>
-                    </div>
-                </div>,
-                document.body,
             )}
         </div>
     );

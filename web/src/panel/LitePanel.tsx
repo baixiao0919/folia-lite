@@ -31,10 +31,11 @@ type Props = {
     onStartHud: () => void;
     /** 「设置」页里的睡眠定时完整设置入口。 */
     onOpenSleepTimer: () => void;
+    onClosePanel: () => void;
     hidePanelHandle?: boolean;
 };
 
-export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, hidePanelHandle = false }: Props) {
+export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel, hidePanelHandle = false }: Props) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<LitePanelTab>('cover');
     const isCover = tab === 'cover';
@@ -105,6 +106,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                             onOpenSubtitleSettings={onOpenSubtitleSettings}
                             onStartHud={onStartHud}
                             onOpenSleepTimer={onOpenSleepTimer}
+                            onClosePanel={onClosePanel}
                         />
                     </LiteErrorBoundary>
                 )}

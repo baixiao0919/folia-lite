@@ -29,24 +29,37 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const floating = useLiteFloatingControls(model, 'lattice', onOpenPlayer, locatePlayingSongOnWall);
     const [resuming, setResuming] = useState(false);
     const [noTarget, setNoTarget] = useState(false);
+    // 用「槽位 id」而不是真实歌曲 id：下一首占位卡先以 slot N+1 待在右边，切歌后同一张卡
+    // 以 slot N+1 变成当前卡。React 认得出是同一张卡，原版的移动/封面清晰/文字揭晓动画才会触发。
+    const slotRef = useRef(0);
+    const lastSlotSongRef = useRef<string | null>(model.song?.id ?? null);
+    if ((model.song?.id ?? null) !== lastSlotSongRef.current) {
+        lastSlotSongRef.current = model.song?.id ?? null;
+        if (model.song) slotRef.current += 1;
+    }
+    const slot = slotRef.current;
+    const slotId = (index: number) => `lite-radio-slot-${index}`;
     // 电台墙固定成「正在播放 + 下一首问号占位」：原生拿不到真实下一首，只能给原版的
     // 背面卡占位，揭晓动画沿用原版；真实下一首开始播放时它会换成新的当前卡。
     useEffect(() => {
         const store = useLatticeSettingsStore.getState();
         if (!store.latticeRadioHideUpcoming) store.handleToggleLatticeRadioHideUpcoming(true);
     }, []);
+    const currentWallSong = useMemo<SongResult | null>(() => (
+        model.song ? { ...model.song, id: slotId(slot) } : null
+    ), [model.song, slot]);
     const wallQueue = useMemo<SongResult[]>(() => {
-        if (!model.song) return [];
+        if (!currentWallSong) return [];
         const placeholder = {
-            id: 'lite-next-placeholder',
+            id: slotId(slot + 1),
             name: '下一首',
             artists: [{ id: '0', name: '' }],
             album: { id: '0', name: '' },
             durationMs: 0,
-            sourceRef: { kind: 'local', mediaId: 'lite-next-placeholder' },
+            sourceRef: { kind: 'local', mediaId: slotId(slot + 1) },
         } as unknown as SongResult;
-        return [model.song, placeholder];
-    }, [model.song?.id]);
+        return [currentWallSong, placeholder];
+    }, [currentWallSong, slot]);
     const hasSongRef = useRef(Boolean(model.song));
     hasSongRef.current = Boolean(model.song);
     const pollTimerRef = useRef<number | null>(null);
@@ -115,7 +128,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
 
     const playSong = (song: SongResult) => {
         if (!model.song) return;
-        control(song.id === model.song.id ? 'toggle' : 'next');
+        control(song.id === slotId(slot) ? 'toggle' : 'next');
     };
 
     const lyricSource = useMemo(() => ({
@@ -128,7 +141,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
 
     return (
         <div
-            className={`lite-wall absolute inset-0 overflow-hidden${model.song ? '' : ' is-empty'}`}
+            className={`lite-wall lite-ui-zoom absolute inset-0 overflow-hidden${model.song ? '' : ' is-empty'}`}
             style={{ background: model.theme.backgroundColor }}
         >
             <Lattice
@@ -136,7 +149,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
                 lyrics={model.lyrics}
                 lyricSource={lyricSource}
                 lyricKeywordColoringEnabled={false}
-                currentSong={model.song}
+                currentSong={currentWallSong}
                 playerState={model.playerState}
                 currentTime={model.currentTime}
                 lyricCurrentTime={model.lyricTime}
