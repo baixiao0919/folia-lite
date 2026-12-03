@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Boxes, Disc, FileText, Info, Settings, Sparkles } from 'lucide-react';
+import { Boxes, Disc, FileText, Info, ListMusic, Settings, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PanelShell from '@/components/panelTab/shell/PanelShell';
 import PanelHandle from '@/components/panelTab/shell/PanelHandle';
@@ -13,13 +13,14 @@ import LiteLyricsTab from './LiteLyricsTab';
 import LiteAboutTab from './LiteAboutTab';
 import LiteAiTab from './LiteAiTab';
 import LiteModsTab from './LiteModsTab';
+import LiteQueueTab from './LiteQueueTab';
 import LiteErrorBoundary from './LiteErrorBoundary';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
 // 页签是封面 / 设置 / 歌词 / 关于。「控制」页里的设置全部搬进了「设置」页。
 
-export type LitePanelTab = 'cover' | 'ai' | 'settings' | 'lyrics' | 'about' | 'mods';
+export type LitePanelTab = 'cover' | 'ai' | 'settings' | 'lyrics' | 'queue' | 'about' | 'mods';
 
 type Props = {
     model: LiteModel;
@@ -51,6 +52,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
         { id: 'ai' as const, label: 'AI', icon: Sparkles },
         { id: 'settings' as const, label: '设置', icon: Settings },
         { id: 'lyrics' as const, label: t('localMusic.lyrics'), icon: FileText },
+        { id: 'queue' as const, label: '队列', icon: ListMusic },
         { id: 'about' as const, label: '关于', icon: Info },
         { id: 'mods' as const, label: '模组', icon: Boxes },
     ];
@@ -111,6 +113,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                     </LiteErrorBoundary>
                 )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
+                {tab === 'queue' && <LiteQueueTab model={model} />}
                 {tab === 'about' && <LiteAboutTab model={model} />}
                 {tab === 'mods' && <LiteModsTab />}
             </PanelShell>

@@ -16,7 +16,6 @@ object PlaybackQueue {
     private const val MAX_ENTRIES = 500
     private const val STEP_GAP_MS = 100L
     private const val FINAL_WAIT_MS = 2000L
-    private const val FILE_NAME = "playback_queue.json"
 
     private data class Entry(
         val key: String,
@@ -25,7 +24,7 @@ object PlaybackQueue {
         val album: String,
         val durationMs: Long,
         val packageName: String,
-        val coverUrl: String?,
+        val coverFile: String?,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -42,18 +41,22 @@ object PlaybackQueue {
         if (initialized) return
         initialized = true
         context = ctx.applicationContext
-        currentPackage = MediaRepo.current?.packageName ?: ""
-        load()
+        currentPackage = ""
+        // 队列只活在运行内存里：进程被杀/重启就从空开始，封面走磁盘缓存。
+        entries.clear()
+        cursor = 0
+        jumpStreak = 0
     }
 
     fun onTrackChanged(track: Track?, previousKey: String?) {
         if (track == null) return
         initIfNeeded()
-        // 每个音乐 App 一条独立队列；切平台时先存旧的，再读新平台自己的文件。
+        // 每个音乐 App 一条独立队列；切平台时清空内存队列，不把别的平台歌混进来。
         if (track.packageName != currentPackage) {
-            persist()
             currentPackage = track.packageName
-            load()
+            entries.clear()
+            cursor = 0
+            jumpStreak = 0
         }
         val oldCursor = cursor
         val found = entries.indexOfFirst { it.key == track.key }
@@ -63,19 +66,19 @@ object PlaybackQueue {
 
         // 同一首歌的补封面/补时长不参与“切歌方向”判断。
         if (found >= 0 && found == oldCursor) {
-            entries[found] = track.toEntry()
+            entries[found] = entryFor(track)
             persist()
             return
         }
 
         when {
             entries.isEmpty() -> {
-                entries.add(track.toEntry())
+                entries.add(entryFor(track))
                 cursor = 0
                 jumpStreak = 0
             }
             found >= 0 -> {
-                entries[found] = track.toEntry()
+                entries[found] = entryFor(track)
                 cursor = found
                 if (found == nextIndex || found == prevIndex) {
                     jumpStreak = 0
@@ -90,14 +93,14 @@ object PlaybackQueue {
                 }
             }
             previousKey != null && previousKey == track.key && oldCursor > 0 -> {
-                entries.add(oldCursor, track.toEntry())
+                entries.add(oldCursor, entryFor(track))
                 cursor = oldCursor
                 jumpStreak = 0
             }
             else -> {
                 if (oldCursor < length - 1) jumpStreak += 1 else jumpStreak = 0
                 while (entries.size > oldCursor + 1) entries.removeAt(entries.size - 1)
-                entries.add(track.toEntry())
+                entries.add(entryFor(track))
                 cursor = entries.size - 1
                 if (jumpStreak >= 3) resetTo(track)
             }
@@ -113,7 +116,7 @@ object PlaybackQueue {
 
     fun snapshot(): JSONObject = JSONObject().apply {
         put("entries", JSONArray().apply {
-            entries.forEach { entry ->
+            entries.forEachIndexed { index, entry ->
                 put(JSONObject().apply {
                     put("key", entry.key)
                     put("title", entry.title)
@@ -122,8 +125,8 @@ object PlaybackQueue {
                     put("duration", entry.durationMs)
                     put("packageName", entry.packageName)
                     // 只给当前附近的卡带封面，避免每 700ms 把整条队列的 base64 全推一遍。
-                    if (entries.indexOf(entry) in (cursor - 20)..(cursor + 20)) {
-                        entry.coverUrl?.let { put("cover", it) }
+                    if (index in (cursor - 20)..(cursor + 20)) {
+                        entry.coverFile?.let { name -> readCover(name)?.let { put("cover", it) } }
                     }
                 })
             }
@@ -228,62 +231,50 @@ object PlaybackQueue {
 
     private fun resetTo(track: Track) {
         entries.clear()
-        entries.add(track.toEntry())
+        entries.add(entryFor(track))
         cursor = 0
         jumpStreak = 0
     }
 
-    private fun Track.toEntry() = Entry(
-        key = key,
-        title = title,
-        artist = displayArtist,
-        album = album,
-        durationMs = durationMs,
-        packageName = packageName,
-        coverUrl = coverUrl,
+    private fun entryFor(track: Track): Entry = Entry(
+        key = track.key,
+        title = track.title,
+        artist = track.displayArtist,
+        album = track.album,
+        durationMs = track.durationMs,
+        packageName = track.packageName,
+        coverFile = track.coverUrl?.let { writeCover(it) },
     )
+
+    /** 封面放磁盘缓存，队列条目只留文件名，不把 base64 常驻内存。 */
+    private fun writeCover(url: String): String? {
+        val ctx = context ?: return null
+        return try {
+            val name = "queue_cover_${Integer.toHexString(url.hashCode())}.b64"
+            ctx.openFileOutput(name, Context.MODE_PRIVATE).use { it.write(url.toByteArray()) }
+            name
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readCover(name: String): String? {
+        val ctx = context ?: return null
+        return try {
+            ctx.openFileInput(name).bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun initIfNeeded() {
         if (!initialized) {
-            // MediaRepo 一定在 App 启动时 init 过 context；这里只是兜底。
             initialized = true
         }
     }
 
-    private fun queueFile(): String {
-        val safe = currentPackage.ifBlank { "default" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return "playback_queue_$safe.json"
-    }
-
     private fun persist() {
-        val ctx = context ?: return
-        try {
-            ctx.openFileOutput(queueFile(), Context.MODE_PRIVATE).use { it.write(snapshot().toString().toByteArray()) }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun load() {
-        val ctx = context ?: return
-        try {
-            val text = ctx.openFileInput(queueFile()).bufferedReader().use { it.readText() }
-            val json = JSONObject(text)
-            val array = json.optJSONArray("entries") ?: return
-            entries.clear()
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                entries.add(Entry(
-                    key = item.optString("key"),
-                    title = item.optString("title"),
-                    artist = item.optString("artist"),
-                    album = item.optString("album"),
-                    durationMs = item.optLong("duration"),
-                    packageName = item.optString("packageName"),
-                    coverUrl = item.optString("cover").ifBlank { null },
-                ))
-            }
-            cursor = json.optInt("cursor", 0).coerceIn(0, (entries.size - 1).coerceAtLeast(0))
-        } catch (_: Exception) {
-        }
+        // 队列不落盘：只活在运行内存里，进程结束就清空。封面单独走磁盘缓存。
     }
 }
+
