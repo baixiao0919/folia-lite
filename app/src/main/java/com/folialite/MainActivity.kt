@@ -395,23 +395,32 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (always) {
-            // decor 必须真正 fit 系统栏，不能再让 FullscreenCutout 把 padding/inset 全部清零，
-            // 否则整个 App 会画到状态栏和导航栏下面，底部控制条点不到。
+            // 不要依赖 ROM 对 decorFits 的处理：内容仍然 edge-to-edge，但给 WebView 加上
+            // 系统栏高度的 padding，页面和底部控制条因此不会画到状态栏/导航栏下面。
+            WindowCompat.setDecorFitsSystemWindows(window, false)
             window.clearFlags(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             )
             ViewCompat.setOnApplyWindowInsetsListener(window.decorView, null)
             if (::web.isInitialized) {
-                ViewCompat.setOnApplyWindowInsetsListener(web, null)
-                web.setFitsSystemWindows(true)
-                web.setPadding(0, 0, 0, 0)
+                web.setFitsSystemWindows(false)
+                ViewCompat.setOnApplyWindowInsetsListener(web) { view, insets ->
+                    val bars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                    )
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    WindowInsetsCompat.CONSUMED
+                }
+                ViewCompat.requestApplyInsets(web)
                 web.requestLayout()
             }
         } else {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             if (::web.isInitialized) {
+                ViewCompat.setOnApplyWindowInsetsListener(web, null)
                 web.setFitsSystemWindows(false)
+                web.setPadding(0, 0, 0, 0)
                 FullscreenCutout.apply(this, web)
             }
         }
