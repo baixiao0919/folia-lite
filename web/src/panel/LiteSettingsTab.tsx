@@ -869,6 +869,27 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         }}
                     />
                 </PanelRow>
+                <PanelRow label="界面缩放" hint={uiScaleState > 0 ? `手动 ${Math.round(effectiveUiScale * 100)}%` : `自动 ${Math.round(effectiveUiScale * 100)}%（按屏幕尺寸）`}>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => beginUiScaleChange(resolveLiteUiScale(0), 0)}
+                            className="rounded-lg px-2 py-1 text-[10px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill)]"
+                        >
+                            自动
+                        </button>
+                        <div className="w-[130px]">
+                            <Slider
+                                value={effectiveUiScale}
+                                min={1}
+                                max={2.5}
+                                step={0.05}
+                                onChange={value => beginUiScaleChange(value, value)}
+                                format={value => `${Math.round(value * 100)}%`}
+                            />
+                        </div>
+                    </div>
+                </PanelRow>
                 <PanelRow label="强制横屏" hint="不随手机方向，指定界面始终横屏">
                     <Toggle
                         checked={forceLandscape}
@@ -1129,6 +1150,36 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             )}
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />
+            )}
+            {uiScalePending && createPortal(
+                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 px-5">
+                    <div className="w-full max-w-[320px] rounded-2xl border border-white/10 bg-[#17171a] p-5 text-white shadow-2xl">
+                        <div className="text-[15px] font-semibold">界面缩放预览</div>
+                        <div className="mt-2 text-[12px] leading-5 text-white/65">
+                            当前为 {Math.round(uiScalePending.preview * 100)}%。
+                            {uiScaleCountdown > 0
+                                ? `${uiScaleCountdown} 秒内不确认将自动恢复原缩放。`
+                                : '未确认，已恢复原缩放。'}
+                        </div>
+                        <div className="mt-4 flex gap-2">
+                            <button
+                                type="button"
+                                onClick={cancelUiScale}
+                                className="h-10 flex-1 rounded-xl bg-white/10 text-[12px] text-white/75"
+                            >
+                                恢复
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmUiScale}
+                                className="h-10 flex-1 rounded-xl bg-white text-[12px] font-medium text-black"
+                            >
+                                确认使用
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body,
             )}
         </div>
     );
