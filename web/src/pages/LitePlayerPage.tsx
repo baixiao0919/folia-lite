@@ -16,6 +16,8 @@ import type { Line } from '@/types';
 import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
+import { usePlayerBottomBarOffset } from '@/hooks/usePlayerBottomBarOffset';
+import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import LitePanel from '../panel/LitePanel';
 import LiteSubtitleSettings from '../panel/LiteSubtitleSettings';
 import LiteVisualizerPicker from '../panel/LiteVisualizerPicker';
@@ -131,6 +133,9 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
         lastHudTapRef.current = now;
     };
 
+    const savedBarOffset = usePlayerChromeSettingsStore(state => state.playerBottomBarOffset);
+    // 字幕跟播放条共用同一份底距；这里再兜底同步一次，避免某些样式没走到 FloatingPlayerControls 的 hook。
+    usePlayerBottomBarOffset(savedBarOffset);
     const floating = useLiteFloatingControls(
         model,
         'player',

@@ -124,6 +124,7 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.systemBarsAlwaysVisible === b.systemBarsAlwaysVisible
         && a.lockScreenVisualizer === b.lockScreenVisualizer
         && a.uiScale === b.uiScale
+        && JSON.stringify(a.queue) === JSON.stringify(b.queue)
         && a.forceLandscape === b.forceLandscape
         && a.forceLandscapeMain === b.forceLandscapeMain
         && a.forceLandscapeOverlay === b.forceLandscapeOverlay

@@ -49,6 +49,7 @@ import LiteSegmentationEditor from './LiteSegmentationEditor';
 import LiteSpectrumSettings from './LiteSpectrumSettings';
 import { useSpectrumSettings } from '../app/spectrum';
 import { getAppFilter, setAppFilter } from '../bridge';
+import { selectQueueItem } from '../bridge';
 import LiteCappellaAssets from './LiteCappellaAssets';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteModRegistrations, useLiteModRegistry } from '../app/LiteModHost';
@@ -230,6 +231,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     };
     const [uiScaleState, setUiScaleState] = useState(Number(model.state.uiScale ?? 0));
     const [uiScaleDraft, setUiScaleDraft] = useState<number | null>(null);
+    const [queueOpen, setQueueOpen] = useState(false);
     const [uiScalePending, setUiScalePending] = useState<{ preview: number; persist: number } | null>(null);
     const [uiScaleCountdown, setUiScaleCountdown] = useState(5);
     const effectiveUiScale = uiScalePending?.preview ?? resolveLiteUiScale(uiScaleState);
@@ -897,6 +899,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         调整
                     </button>
                 </PanelRow>
+                <PanelRow label="播放队列" hint="原生记录，点击可切歌">
+                    <button
+                        type="button"
+                        onClick={() => setQueueOpen(true)}
+                        className="rounded-lg bg-[var(--st-fill)] px-2.5 py-1.5 text-[11px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill2)]"
+                    >
+                        查看
+                    </button>
+                </PanelRow>
                 <PanelRow label="强制横屏" hint="不随手机方向，指定界面始终横屏">
                     <Toggle
                         checked={forceLandscape}
@@ -1157,6 +1168,45 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
             )}
             {sceneSettingsOpen && (
                 <SceneWindow isDaylight={false} theme={theme} onClose={() => setSceneSettingsOpen(false)} />
+            )}
+            {queueOpen && (
+                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 p-4" onClick={() => setQueueOpen(false)}>
+                    <div className="lite-ui-zoom flex max-h-[72vh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#17171a] text-white shadow-2xl" onClick={event => event.stopPropagation()}>
+                        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+                            <div className="text-[14px] font-semibold">播放队列</div>
+                            <button type="button" onClick={() => setQueueOpen(false)} className="text-white/55">关闭</button>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                            {(model.state.queue?.entries ?? []).map((entry, index) => {
+                                const active = entry.key === model.song?.id;
+                                return (
+                                    <button
+                                        key={`${entry.key}-${index}`}
+                                        type="button"
+                                        onClick={() => {
+                                            if (!active) selectQueueItem(entry.key);
+                                            setQueueOpen(false);
+                                        }}
+                                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${active ? 'bg-white/15' : 'hover:bg-white/8'}`}
+                                    >
+                                        <span className="w-5 shrink-0 text-center text-[11px] text-white/40">{index + 1}</span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-[12px]">{entry.title || '未知歌曲'}</span>
+                                            <span className="block truncate text-[10px] text-white/45">{entry.artist}</span>
+                                        </span>
+                                        {active && <span className="text-[10px] text-white/55">正在播放</span>}
+                                    </button>
+                                );
+                            })}
+                            {(model.state.queue?.entries ?? []).length === 0 && (
+                                <div className="px-3 py-6 text-center text-[12px] text-white/45">还没有记录到播放队列</div>
+                            )}
+                        </div>
+                        {model.state.queue?.error && (
+                            <div className="shrink-0 border-t border-white/10 px-4 py-2 text-[11px] text-amber-300/80">{model.state.queue.error}</div>
+                        )}
+                    </div>
+                </div>
             )}
         </div>
     );

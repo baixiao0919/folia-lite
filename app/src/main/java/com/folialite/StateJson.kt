@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
+import com.folialite.media.PlaybackQueue
 import com.folialite.media.Track
 import com.folialite.overlay.ForegroundApps
 import com.folialite.overlay.OverlayService
@@ -25,6 +26,7 @@ object StateJson {
         return JSONObject().apply {
             put("track", track(current))
             put("previous", track(MediaRepo.previous))
+            put("queue", PlaybackQueue.snapshot())
             put("playing", MediaRepo.playing)
             put("buffering", MediaRepo.buffering)
             put("position", MediaRepo.positionMs)

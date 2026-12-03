@@ -111,6 +111,21 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun getQueue(): String = com.folialite.media.PlaybackQueue.snapshot().toString()
+
+    @JavascriptInterface
+    fun selectQueueItem(key: String) {
+        com.folialite.media.PlaybackQueue.select(key) { ok, message ->
+            val detail = if (ok) "{\"ok\":true}" else "{\"ok\":false,\"message\":${org.json.JSONObject.quote(message)}}"
+            activity.runOnUiThread {
+                activity.evaluateJs(
+                    "window.dispatchEvent(new CustomEvent('liteQueueResult',{detail:$detail}))",
+                )
+            }
+        }
+    }
+
+    @JavascriptInterface
     fun setForceLandscape(enabled: Boolean, main: Boolean, overlay: Boolean, lock: Boolean) {
         Prefs.forceLandscape = enabled
         Prefs.forceLandscapeMain = main

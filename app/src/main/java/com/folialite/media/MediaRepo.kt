@@ -78,6 +78,7 @@ object MediaRepo {
     fun start(ctx: Context) {
         val app = ctx.applicationContext
         context = app
+        PlaybackQueue.init(app)
         if (!started) {
             started = true
             main.post(poll)
@@ -386,6 +387,7 @@ object MediaRepo {
                 coverUrl = coverFor(key, meta),
                 packageName = chosen.packageName,
             )
+            PlaybackQueue.onTrackChanged(current, old?.key)
             durationMs = duration
             notifyListeners()
         } else {

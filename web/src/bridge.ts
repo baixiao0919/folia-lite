@@ -9,9 +9,23 @@ export type TrackData = {
 
 export type KnownMusicApp = { package: string; label: string };
 
+export type QueueData = {
+    entries?: Array<{
+        key: string;
+        title: string;
+        artist: string;
+        album: string;
+        duration: number;
+        packageName?: string;
+    }>;
+    cursor?: number;
+    error?: string;
+};
+
 export type StateData = {
     track: TrackData | null;
     previous: TrackData | null;
+    queue?: QueueData;
     playing: boolean;
     buffering?: boolean;
     position: number;
@@ -79,6 +93,8 @@ type NativeBridge = {
     state?: () => string;
     lyric?: () => string;
     control?: (action: string, position: number) => void;
+    selectQueueItem?: (key: string) => void;
+    getQueue?: () => string;
     setPref?: (key: string, value: string) => void;
     /** 全局帧率上限：主界面把值广播给悬浮窗/妙控窗/锁屏的 WebView。 */
     setFrameRate?: (frameRate: string) => void;
@@ -275,6 +291,11 @@ export function readLyric(): LyricData {
 
 export function control(action: string, positionMs = -1) {
     if (bridge?.control) bridge.control(action, positionMs);
+}
+
+/** 队列选择交给原生：连续 prev/next 和落点校验都在 Kotlin 侧跑。 */
+export function selectQueueItem(key: string) {
+    if (bridge?.selectQueueItem) bridge.selectQueueItem(key);
 }
 
 export function setPref(key: string, value: string | number | boolean) {
