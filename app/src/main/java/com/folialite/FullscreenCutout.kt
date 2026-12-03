@@ -20,7 +20,12 @@ import androidx.core.view.WindowInsetsCompat
 object FullscreenCutout {
     private const val GUARD_TAG = "folia-fullscreen-cutout"
 
+    /** 关闭时不再强制全屏；交给 WindowCompat.setDecorFitsSystemWindows(true) 正常避让系统栏。 */
+    @Volatile
+    var enabled = true
+
     fun apply(activity: Activity?, webView: WebView? = null) {
+        if (!enabled) return
         val window = activity?.window ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -46,6 +51,7 @@ object FullscreenCutout {
         if (decor.getTag(GUARD_TAG.hashCode()) == null) {
             decor.setTag(GUARD_TAG.hashCode(), true)
             decor.viewTreeObserver.addOnGlobalLayoutListener {
+                if (!enabled) return@addOnGlobalLayoutListener
                 decor.setPadding(0, 0, 0, 0)
                 clearChain(webView ?: findWebView(decor))
             }

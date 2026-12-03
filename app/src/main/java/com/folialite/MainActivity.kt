@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
@@ -208,7 +209,11 @@ class MainActivity : AppCompatActivity() {
             loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=wall")
         }
         setContentView(web)
-        FullscreenCutout.apply(this, web)
+        if (Prefs.alwaysShowSystemBars) {
+            applySystemBars(true)
+        } else {
+            FullscreenCutout.apply(this, web)
+        }
         ContextCompat.registerReceiver(
             this,
             themeReceiver,
@@ -376,6 +381,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 开启时让内容避开状态栏/导航栏并一直显示它们；关闭时回到沉浸式全屏。 */
     fun applySystemBars(always: Boolean = Prefs.alwaysShowSystemBars) {
+        FullscreenCutout.enabled = !always
         WindowCompat.setDecorFitsSystemWindows(window, always)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -388,9 +394,26 @@ class MainActivity : AppCompatActivity() {
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         }
-        if (::web.isInitialized) {
-            web.requestLayout()
-            FullscreenCutout.apply(this, web)
+        if (always) {
+            // decor 必须真正 fit 系统栏，不能再让 FullscreenCutout 把 padding/inset 全部清零，
+            // 否则整个 App 会画到状态栏和导航栏下面，底部控制条点不到。
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            )
+            ViewCompat.setOnApplyWindowInsetsListener(window.decorView, null)
+            if (::web.isInitialized) {
+                ViewCompat.setOnApplyWindowInsetsListener(web, null)
+                web.setFitsSystemWindows(true)
+                web.setPadding(0, 0, 0, 0)
+                web.requestLayout()
+            }
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            if (::web.isInitialized) {
+                web.setFitsSystemWindows(false)
+                FullscreenCutout.apply(this, web)
+            }
         }
         // 改系统栏布局会让部分 ROM 清掉窗口标志，重挂一次常亮。
         applyKeepScreenOn()

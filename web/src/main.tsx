@@ -11,6 +11,8 @@ import './lite.css';
 import LiteApp from './app/LiteApp';
 import LiteOverlayApp from './app/LiteOverlayApp';
 import { reloadLiteModSettings } from './app/liteModSettings';
+import { installModFontInjection } from './app/modFontInjection';
+import { restoreNativeFont } from './app/nativeFont';
 import './app/spectrum';
 
 // src/main.tsx
@@ -48,6 +50,11 @@ i18n.use(initReactI18next).init({
 (window as unknown as { __foliaSettingsChanged?: () => void }).__foliaSettingsChanged = () => {
     reloadLiteModSettings();
 };
+
+// 上传字体先挂进宿主文档（主界面/悬浮窗/锁屏/妙控窗共用同一个 origin 的 localStorage），
+// 再装模组字体注入：模组的 srcdoc 舞台页看不到宿主的 @font-face，靠这里抄过去。
+restoreNativeFont();
+installModFontInjection();
 
 const root = createRoot(document.getElementById('root')!);
 const overlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
