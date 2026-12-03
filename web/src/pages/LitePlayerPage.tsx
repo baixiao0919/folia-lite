@@ -183,7 +183,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
 
     return (
         <div
-            className={`lite-player absolute inset-0 overflow-hidden${hudActive ? ' hud-active' : ''}${model.state.systemBarsAlwaysVisible ? ' system-bars-visible' : ''}`}
+            className={`lite-player absolute inset-0 overflow-hidden${hudActive ? ' hud-active' : ''}${model.state.systemBarsAlwaysVisible ? ' system-bars-visible' : ''}${uiHidden ? ' lite-ui-hidden' : ''}`}
             style={hudActive ? { transform: 'scaleX(-1)' } : undefined}
         >
             {!uiHidden && !hudActive && (
@@ -243,7 +243,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                         showSubtitleTranslation={!typography.hideTranslationSubtitle}
                         subtitleContentMode={typography.subtitleContentMode}
                         subtitleUpcomingLyricsBlur={typography.subtitleUpcomingLyricsBlur}
-                        isPlayerChromeHidden={uiHidden || hudActive}
+                        isPlayerChromeHidden={hudActive}
                         onBack={undefined}
                         isPanelOpen={panelOpen && !uiHidden && !hudActive}
                         alwaysShowBackButton={false}

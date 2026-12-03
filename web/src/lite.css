@@ -477,6 +477,11 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; --lite-safe-top
     }
 }
 
+/* 隐藏 UI 时字幕只相对下沉控制条净空，保留用户抬高的基线，不能沉到底。 */
+.lite-player.lite-ui-hidden div.absolute.left-0.right-0.text-center.space-y-2.px-4.z-20.pointer-events-none {
+    transform: translateY(80px);
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */.lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;
 }
