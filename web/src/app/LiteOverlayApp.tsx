@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import SceneHost from '@/components/scenes/engine/SceneHost';
@@ -16,6 +16,7 @@ import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
 import { useLiteModRegistrations, useLiteModRegistry } from './LiteModHost';
+import { installOverlayModTransparency } from './overlayModTransparency';
 
 const LOCK_SCREEN_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 import type { Line } from '@/types';
@@ -27,6 +28,11 @@ const NO_LINES: Line[] = [];
 // OverlayService 负责，页面只是把 Folia 的舞台按当前设置铺满；背景层由 CSS 隐藏，
 // 保证整页透明、没有灰色遮罩。
 export default function LiteOverlayApp() {
+    // 悬浮窗没有宿主背景，screen 混合的 LIZI 系舞台会把黑底留在窗口上；在模组动态加载之前
+    // 装好宿主垫片，把黑底按亮度转成透明。锁屏模式有背景层，不需要也不该动它。
+    useLayoutEffect(() => {
+        if (!LOCK_SCREEN_MODE) installOverlayModTransparency();
+    }, []);
     const model = useLiteModel();
     useLiteAssets();
     useLiteVideoBackground();
