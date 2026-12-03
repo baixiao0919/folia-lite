@@ -34,6 +34,8 @@ export type StateData = {
     notificationAccess: boolean;
     offset: number;
     keepScreenOn: boolean;
+    /** 启动直接进播放页（设置项；下一次冷启动由原生读）。 */
+    startInPlayer?: boolean;
     systemBarsAlwaysVisible?: boolean;
     lockScreenVisualizer?: boolean;
     uiScale?: number;
@@ -116,6 +118,7 @@ type NativeBridge = {
     /** 主界面把频谱推给其它 WebView。 */
     setSpectrum?: (payload: string) => void;
     setKeepScreenOn?: (enabled: boolean) => void;
+    setStartInPlayer?: (enabled: boolean) => void;
     setSystemBarsVisible?: (visible: boolean) => void;
     setLockScreenVisualizer?: (enabled: boolean) => void;
     setUiScale?: (scale: number) => void;
@@ -215,6 +218,7 @@ const demoState: StateData = {
     notificationAccess: false,
     offset: 0,
     keepScreenOn: false,
+    startInPlayer: false,
     systemBarsAlwaysVisible: false,
     lockScreenVisualizer: false,
     uiScale: 0,
@@ -393,6 +397,15 @@ export function setSpectrum(payload: string) {
 
 export function setKeepScreenOn(enabled: boolean) {
     if (bridge?.setKeepScreenOn) bridge.setKeepScreenOn(enabled);
+}
+
+/** 启动直接进播放页：原生存下来，下一次冷启动读。 */
+export function setStartInPlayer(enabled: boolean) {
+    try {
+        bridge?.setStartInPlayer?.(enabled);
+    } catch (_) {
+        // ignore
+    }
 }
 
 export function setSystemBarsVisible(visible: boolean) {

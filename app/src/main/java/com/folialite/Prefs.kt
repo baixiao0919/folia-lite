@@ -26,6 +26,11 @@ object Prefs {
         get() = sp.getBoolean("keep_screen_on", false)
         set(value) = sp.edit().putBoolean("keep_screen_on", value).apply()
 
+    /** 启动直接进播放页（可视化歌词），不先停在电台墙。 */
+    var startInPlayer: Boolean
+        get() = sp.getBoolean("start_in_player", false)
+        set(value) = sp.edit().putBoolean("start_in_player", value).apply()
+
     var manualMatch: String?
         get() = sp.getString("manual_match", null)
         set(value) = sp.edit().putString("manual_match", value).apply()

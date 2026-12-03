@@ -8,20 +8,41 @@ import FloatingPlayerControls from '@/components/FloatingPlayerControls';
 import { useLatticeControlsStore } from '@/stores/useLatticeControlsStore';
 import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
 import type { SongResult } from '@/types';
+import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import { control, exitApp, resumeSystemPlayback } from '../bridge';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import type { LiteModel } from '../app/useLiteModel';
 import LiteEmptyWall from '../panel/LiteEmptyWall';
 
 // src/pages/LiteWallPage.tsx
-// 精简版的电台墙：只有正在播放的这一张卡。整面墙交给原版 Lattice（返回按钮、定位按钮、卡片的原版
-// 控制条都在里面），上一首/下一首由卡片控制条切；用不到的速记、收藏、循环等按钮在 lite.css 里删掉。
-// 正在播放那张卡展开时用原版左下角「正在播放」小卡代替底部胶囊，和原版墙面上的取舍一致。
+// 精简版的电台墙：整面墙交给原版 Lattice（原版的两张卡、返回按钮、定位按钮、卡片控制条都在），
+// 只把队列换成「当前卡 + 下一张 ? 卡」两张，并让切歌永远走同一个方向。
+// 做法是给两张卡各发一个稳定的卡片 key（写进 sourceRef.mediaId，原版按它算卡的身份）：切歌时
+// 新的当前卡沿用上一张 ? 卡的 key，原版电台墙就会把它从右边请到正中，旧的当前卡翻回背面消失，
+// 再补一张新的 ? 卡——不管按的是上一首还是下一首，都是这一个动作。
+// 上一首/下一首由卡片控制条切；正在播放那张卡展开时用原版左下角「正在播放」小卡代替底部胶囊。
 
 type Props = {
     model: LiteModel;
     onOpenPlayer: () => void;
 };
+
+/** 两张卡的身份：current 是正在播放那张，next 是待揭晓的 ? 卡。切歌时 next 变成 current。 */
+type WallDeck = {
+    songKey: string;
+    currentCard: number;
+    nextCard: number;
+};
+
+const CARD_KEY_PREFIX = 'lite-wall-card-';
+/** 揭晓：背面打码条 950ms + 翻面 550ms + 封面从模糊对焦 1600ms（从翻面起算）。 */
+const REVEAL_MS = 2800;
+
+/** 同一首歌复制一份，只把卡片身份换掉：原版 Lattice 用 sourceRef 算卡片的 key 和队列位置。 */
+const withWallCardKey = (song: SongResult, card: number): SongResult => ({
+    ...song,
+    sourceRef: { kind: 'local', mediaId: `${CARD_KEY_PREFIX}${card}` },
+});
 
 export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const { t } = useTranslation();
@@ -29,38 +50,59 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const floating = useLiteFloatingControls(model, 'lattice', onOpenPlayer, locatePlayingSongOnWall);
     const [resuming, setResuming] = useState(false);
     const [noTarget, setNoTarget] = useState(false);
-    const [switchError, setSwitchError] = useState('');
     const [revealing, setRevealing] = useState(false);
-    const lastRevealSongRef = useRef(model.song?.id ?? '');
+
+    const songKey = model.song ? getPlaybackSongKey(model.song) : '';
+    const [deck, setDeck] = useState<WallDeck>(() => ({
+        songKey,
+        currentCard: 1,
+        nextCard: 2,
+    }));
+    // 换歌时把上一张 ? 卡升成当前卡，再给底部补一张新的 ? 卡。在渲染里直接算出这一帧要用的
+    // deck，避免先用旧 key 画一帧（React 会马上用新 state 再渲染一次，这次的结果才算数）。
+    const activeDeck = songKey && songKey !== deck.songKey
+        ? { songKey, currentCard: deck.nextCard, nextCard: deck.nextCard + 1 }
+        : deck;
+    if (activeDeck !== deck) setDeck(activeDeck);
+
+    const currentWallSong = useMemo<SongResult | null>(() => (
+        model.song ? withWallCardKey(model.song, activeDeck.currentCard) : null
+    ), [model.song, activeDeck.currentCard]);
+
+    const wallQueue = useMemo<SongResult[]>(() => {
+        if (!currentWallSong) return [];
+        const nextCard = `${CARD_KEY_PREFIX}${activeDeck.nextCard}`;
+        const placeholder = {
+            id: nextCard,
+            name: '?',
+            artists: [{ id: '0', name: '' }],
+            album: { id: '0', name: '' },
+            durationMs: 0,
+            sourceRef: { kind: 'local', mediaId: nextCard },
+        } as unknown as SongResult;
+        return [currentWallSong, placeholder];
+    }, [activeDeck.nextCard, currentWallSong]);
+
+    // 每次换歌都重播一次揭晓：原版卡片背面把打码条滑开，翻到正面后封面再慢慢对焦。
+    const lastRevealSongRef = useRef(songKey);
     useEffect(() => {
-        const id = model.song?.id ?? '';
-        if (!id || id === lastRevealSongRef.current) return undefined;
-        lastRevealSongRef.current = id;
+        if (!songKey || songKey === lastRevealSongRef.current) return undefined;
+        lastRevealSongRef.current = songKey;
         setRevealing(false);
         const frame = requestAnimationFrame(() => setRevealing(true));
-        const timer = window.setTimeout(() => setRevealing(false), 1200);
+        const timer = window.setTimeout(() => setRevealing(false), REVEAL_MS);
         return () => {
             cancelAnimationFrame(frame);
             window.clearTimeout(timer);
         };
-    }, [model.song?.id]);
+    }, [songKey]);
+
     useEffect(() => {
         const store = useLatticeSettingsStore.getState();
         // 墙上只显示当前歌 + 待揭晓卡，不把历史队列铺上去。
         if (!store.latticeRadioHideUpcoming) store.handleToggleLatticeRadioHideUpcoming(true);
     }, []);
-    const wallQueue = useMemo<SongResult[]>(() => {
-        if (!model.song) return [];
-        const placeholder = {
-            id: 'lite-next-placeholder',
-            name: '?',
-            artists: [{ id: '0', name: '' }],
-            album: { id: '0', name: '' },
-            durationMs: 0,
-            sourceRef: { kind: 'local', mediaId: 'lite-next-placeholder' },
-        } as unknown as SongResult;
-        return [model.song, placeholder];
-    }, [model.song]);
+
     const hasSongRef = useRef(Boolean(model.song));
     hasSongRef.current = Boolean(model.song);
     const pollTimerRef = useRef<number | null>(null);
@@ -109,7 +151,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
         }, 450);
     };
 
-    // 列表循环只为了把 prev/next 在单曲队列里点亮：按下去仍然走原生的上一首/下一首。
+    // 列表循环只为了把 prev/next 在两张卡的队列里点亮：按下去仍然走原生的上一首/下一首。
     const controls = useMemo<LatticePlaybackActions>(() => ({        playback: {
             prev: () => control('prev'),
             next: () => control('next'),
@@ -155,7 +197,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
                 lyrics={model.lyrics}
                 lyricSource={lyricSource}
                 lyricKeywordColoringEnabled={false}
-                currentSong={model.song}
+                currentSong={currentWallSong}
                 playerState={model.playerState}
                 currentTime={model.currentTime}
                 lyricCurrentTime={model.lyricTime}
@@ -171,14 +213,6 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
             />
             </div>
 
-            {switchError && (
-                <div
-                    className="pointer-events-none fixed left-1/2 z-[260] -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-[12px] text-white/85 backdrop-blur-md"
-                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 64px)' }}
-                >
-                    {switchError}
-                </div>
-            )}
             {!model.song && (
                 <LiteEmptyWall
                     theme={model.theme}

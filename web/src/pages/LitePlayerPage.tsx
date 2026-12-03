@@ -77,16 +77,6 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
         subtitleUpcomingLyricsBlur: state.subtitleUpcomingLyricsBlur,
     })));
 
-    // 换歌的时候把面板收起，和原版换一首歌的观感一致。
-    const songKey = model.song?.id ?? '';
-    const lastSongKey = useRef(songKey);
-    useEffect(() => {
-        if (lastSongKey.current !== songKey) {
-            lastSongKey.current = songKey;
-            setPanelOpen(false);
-        }
-    }, [songKey]);
-
     // 收界面时把面板一起关掉，否则下一次点出来面板还开着。
     useEffect(() => {
         if (uiHidden) setPanelOpen(false);

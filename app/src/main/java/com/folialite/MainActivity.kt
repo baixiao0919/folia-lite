@@ -206,7 +206,9 @@ class MainActivity : AppCompatActivity() {
                         ?: super.shouldInterceptRequest(view, request)
             }
             addJavascriptInterface(NativeBridge(this@MainActivity), "FoliaNative")
-            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=wall")
+            // 设置里选了「启动直接进入歌词动画」就直接开播放页（stage）；默认还是电台墙。
+            val startPage = if (Prefs.startInPlayer) "stage" else "wall"
+            loadUrl("https://appassets.androidplatform.net/assets/webui/index.html?page=$startPage")
         }
         setContentView(web)
         if (Prefs.alwaysShowSystemBars) {

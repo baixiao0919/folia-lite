@@ -177,6 +177,18 @@ export default function LiteApp() {
         return () => window.removeEventListener('popstate', onPop);
     }, []);
 
+    // 设置里选了「启动直接进入歌词动画」：原生打开的是 ?page=stage。给 WebView 补一条电台墙的
+    // 历史记录，播放页的返回和 Android 返回键都能回到墙，不会一按就退到后台。
+    useEffect(() => {
+        if (START_PAGE !== 'player' || LOCK_MODE) return;
+        const query = new URLSearchParams(window.location.search);
+        const playerUrl = `${window.location.pathname}?${query.toString()}`;
+        query.set('page', 'wall');
+        const wallUrl = `${window.location.pathname}?${query.toString()}`;
+        window.history.replaceState({ foliaPage: 'wall' }, '', wallUrl);
+        window.history.pushState({ foliaPage: 'player' }, '', playerUrl);
+    }, []);
+
     // 原生 onResume 会调它：从系统授权页回来时立刻重读状态，不等下一次 700ms 轮询。
     useEffect(() => {
         const refresh = () => model.refresh();

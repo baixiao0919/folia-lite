@@ -47,6 +47,12 @@ class NativeBridge(private val activity: MainActivity) {
         activity.setKeepScreenOn(enabled)
     }
 
+    /** 启动进入哪一页：只存在本地，下一次冷启动由 MainActivity 读。 */
+    @JavascriptInterface
+    fun setStartInPlayer(enabled: Boolean) {
+        Prefs.startInPlayer = enabled
+    }
+
     @JavascriptInterface
     fun requestMicrophonePermission() {
         // JavascriptInterface 跑在 JavaBridge 线程，弹权限/开 Activity 必须回主线程。

@@ -40,7 +40,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setSystemBarsVisible, setUiScale } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setStartInPlayer, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import { requestLiteUiScalePreview } from '../app/LiteUiScalePreview';
 import LiteFontSettings from './LiteFontSettings';
@@ -175,6 +175,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
     const [styleParamsOpen, setStyleParamsOpen] = useState(false);
     const [backgroundParamsOpen, setBackgroundParamsOpen] = useState(false);
     const [keepAwake, setKeepAwake] = useState(model.state.keepScreenOn);
+    const [startInPlayer, setStartInPlayerState] = useState(Boolean(model.state.startInPlayer));
     const [showSystemBars, setShowSystemBars] = useState(Boolean(model.state.systemBarsAlwaysVisible));
     const [lockScreenVisualizer, setLockScreenVisualizerState] = useState(Boolean(model.state.lockScreenVisualizer));
     const [remoteWindowEnabled, setRemoteWindowState] = useState(Boolean(model.state.remoteWindowEnabled));
@@ -281,6 +282,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
 
     // 原生每次轮询会把它读回来；本地先翻转，开关不等 700ms。
     useEffect(() => setKeepAwake(model.state.keepScreenOn), [model.state.keepScreenOn]);
+    useEffect(() => setStartInPlayerState(Boolean(model.state.startInPlayer)), [model.state.startInPlayer]);
     useEffect(() => {
         setShowSystemBars(Boolean(model.state.systemBarsAlwaysVisible));
     }, [model.state.systemBarsAlwaysVisible]);
@@ -721,6 +723,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         onChange={value => {
                             setKeepAwake(value);
                             setKeepScreenOn(value);
+                        }}
+                    />
+                </PanelRow>
+                <PanelRow label="启动直接进入歌词动画" hint="打开 App 就进播放页，下次启动生效">
+                    <Toggle
+                        checked={startInPlayer}
+                        onChange={value => {
+                            setStartInPlayerState(value);
+                            setStartInPlayer(value);
                         }}
                     />
                 </PanelRow>

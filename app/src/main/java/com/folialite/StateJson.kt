@@ -35,6 +35,7 @@ object StateJson {
             put("notificationAccess", MediaRepo.hasNotificationAccess(context))
             put("offset", Prefs.lyricOffsetMs)
             put("keepScreenOn", Prefs.keepScreenOn)
+            put("startInPlayer", Prefs.startInPlayer)
             put("systemBarsAlwaysVisible", Prefs.alwaysShowSystemBars)
             put("lockScreenVisualizer", Prefs.lockScreenVisualizer)
             put("uiScale", Prefs.uiScale)

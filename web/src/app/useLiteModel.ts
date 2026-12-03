@@ -121,6 +121,7 @@ const sameState = (a: StateData, b: StateData): boolean => {
         && a.notificationAccess === b.notificationAccess
         && a.offset === b.offset
         && a.keepScreenOn === b.keepScreenOn
+        && a.startInPlayer === b.startInPlayer
         && a.systemBarsAlwaysVisible === b.systemBarsAlwaysVisible
         && a.lockScreenVisualizer === b.lockScreenVisualizer
         && a.uiScale === b.uiScale
