@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type React from 'react';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
+import { usePlayerBottomBarOffset } from '@/hooks/usePlayerBottomBarOffset';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import { control } from '../bridge';
@@ -26,6 +27,9 @@ export function useLiteFloatingControls(
     const { t } = useTranslation();
     const slotPrimary = usePlayerChromeSettingsStore(state => state.playerControlSlotPrimary);
     const slotSecondary = usePlayerChromeSettingsStore(state => state.playerControlSlotSecondary);
+    const savedBottomOffset = usePlayerChromeSettingsStore(state => state.playerBottomBarOffset);
+    const setBottomOffset = usePlayerChromeSettingsStore(state => state.handleSetPlayerBottomBarOffset);
+    usePlayerBottomBarOffset(savedBottomOffset);
     const song = model.song;
 
     return useMemo<FloatingProps | null>(() => {
@@ -83,7 +87,7 @@ export function useLiteFloatingControls(
             slotPrimary,
             slotSecondary,
             slotContext,
-            onCommitBottomBarOffset: noop,
+            onCommitBottomBarOffset: setBottomOffset,
             trackNavigation: {
                 currentTrackKey: getPlaybackSongKey(song),
                 onPrev: prev,
@@ -111,5 +115,5 @@ export function useLiteFloatingControls(
                 activateLabel: t('ui.backToHome'),
             },
         };
-    }, [song, model.playerState, model.currentTime, model.lyricTime, model.duration, model.lyrics, model.coverUrl, model.state.previous?.key, currentView, onNavigateToPlayer, onLocateCurrent, onOpenSubtitleSettings, onOpenLyricStyle, onOpenSleepTimer, onStartHud, slotPrimary, slotSecondary, t]);
+    }, [song, model.playerState, model.currentTime, model.lyricTime, model.duration, model.lyrics, model.coverUrl, model.state.previous?.key, currentView, onNavigateToPlayer, onLocateCurrent, onOpenSubtitleSettings, onOpenLyricStyle, onOpenSleepTimer, onStartHud, slotPrimary, slotSecondary, setBottomOffset, t]);
 }

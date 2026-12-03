@@ -29,6 +29,7 @@ import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunin
 import { useVisualizerModeStepper } from '@/hooks/useVisualizerModeStepper';
 import { selectDisplayPlayerState, usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
+import { usePlayerBottomBarLayoutStore } from '@/stores/usePlayerBottomBarLayoutStore';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
 import { resolveVisualizerBackgroundMode } from '@/stores/visualizerSettingsPersistence';
@@ -881,7 +882,7 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                         <div className="w-[130px]">
                             <Slider
                                 value={effectiveUiScale}
-                                min={1}
+                                min={0.6}
                                 max={2.5}
                                 step={0.05}
                                 onChange={value => beginUiScaleChange(value, value)}
@@ -889,6 +890,15 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                             />
                         </div>
                     </div>
+                </PanelRow>
+                <PanelRow label="播放条位置" hint="进入定位后上下拖动播放胶囊">
+                    <button
+                        type="button"
+                        onClick={() => usePlayerBottomBarLayoutStore.getState().requestPositioning()}
+                        className="rounded-lg bg-[var(--st-fill)] px-2.5 py-1.5 text-[11px] text-[color:var(--st-t2)] hover:bg-[var(--st-fill2)]"
+                    >
+                        调整
+                    </button>
                 </PanelRow>
                 <PanelRow label="强制横屏" hint="不随手机方向，指定界面始终横屏">
                     <Toggle

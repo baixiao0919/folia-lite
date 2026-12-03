@@ -16,6 +16,7 @@ import { useLiteModel } from './useLiteModel';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
 import { useLiteUiScale } from './useLiteUiScale';
 import { useFoliaSync } from './useFoliaSync';
+import { usePlayerBottomBarPositioningEntry } from '@/hooks/usePlayerBottomBarPositioningEntry';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
 import LitePermissionGate from './LitePermissionGate';
@@ -158,6 +159,7 @@ export default function LiteApp() {
         if (replace) window.history.replaceState({ foliaPage: next }, '', url);
         else window.history.pushState({ foliaPage: next }, '', url);
     };
+    usePlayerBottomBarPositioningEntry(() => navigate('player'));
 
     const backToWall = () => {
         if (LOCK_MODE) {

@@ -288,6 +288,16 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; --lite-safe-top
     }
 }
 
+/* 界面缩放只作用于 UI 容器（面板、播放条、返回键、弹窗），不缩放歌词/可视化舞台。 */
+.lite-ui-zoom {
+    zoom: var(--lite-ui-scale, 1);
+}
+
+/* 歌词匹配窗口是固定尺寸的复杂布局，缩放后按钮会出界，保持 100%。 */
+.lite-panel:has(.lite-lyric-match) {
+    zoom: 1 !important;
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */
 .lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;

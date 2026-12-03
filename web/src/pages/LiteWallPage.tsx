@@ -6,6 +6,7 @@ import { locatePlayingSongOnWall } from '@/components/app/lattice/wallLocate';
 import NowPlayingToast from '@/components/app/overlays/NowPlayingToast';
 import FloatingPlayerControls from '@/components/FloatingPlayerControls';
 import { useLatticeControlsStore } from '@/stores/useLatticeControlsStore';
+import { useLatticeSettingsStore } from '@/stores/useLatticeSettingsStore';
 import type { SongResult } from '@/types';
 import { control, exitApp, resumeSystemPlayback } from '../bridge';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
@@ -28,6 +29,24 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const floating = useLiteFloatingControls(model, 'lattice', onOpenPlayer, locatePlayingSongOnWall);
     const [resuming, setResuming] = useState(false);
     const [noTarget, setNoTarget] = useState(false);
+    // 电台墙固定成「正在播放 + 下一首问号占位」：原生拿不到真实下一首，只能给原版的
+    // 背面卡占位，揭晓动画沿用原版；真实下一首开始播放时它会换成新的当前卡。
+    useEffect(() => {
+        const store = useLatticeSettingsStore.getState();
+        if (!store.latticeRadioHideUpcoming) store.handleToggleLatticeRadioHideUpcoming(true);
+    }, []);
+    const wallQueue = useMemo<SongResult[]>(() => {
+        if (!model.song) return [];
+        const placeholder = {
+            id: 'lite-next-placeholder',
+            name: '下一首',
+            artists: [{ id: '0', name: '' }],
+            album: { id: '0', name: '' },
+            durationMs: 0,
+            sourceRef: { kind: 'local', mediaId: 'lite-next-placeholder' },
+        } as unknown as SongResult;
+        return [model.song, placeholder];
+    }, [model.song?.id]);
     const hasSongRef = useRef(Boolean(model.song));
     hasSongRef.current = Boolean(model.song);
     const pollTimerRef = useRef<number | null>(null);
@@ -77,8 +96,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     };
 
     // 列表循环只为了把 prev/next 在单曲队列里点亮：按下去仍然走原生的上一首/下一首。
-    const controls = useMemo<LatticePlaybackActions>(() => ({
-        playback: {
+    const controls = useMemo<LatticePlaybackActions>(() => ({        playback: {
             prev: () => control('prev'),
             next: () => control('next'),
             toggleLoop: () => {},
@@ -124,7 +142,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
                 lyricCurrentTime={model.lyricTime}
                 playbackDuration={model.duration}
                 canTogglePlayback={Boolean(model.song)}
-                queue={model.queue}
+                queue={wallQueue}
                 isDaylight={false}
                 onBack={exitApp}
                 onOpenPlayer={onOpenPlayer}

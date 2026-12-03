@@ -8,7 +8,9 @@ function autoScale(): number {
 }
 
 export function resolveLiteUiScale(configured: number | undefined): number {
-    return configured && configured >= 1 ? Math.min(2.5, configured) : autoScale();
+    return configured && configured > 0
+        ? Math.min(2.5, Math.max(0.6, configured))
+        : autoScale();
 }
 
 // Preview lives outside React so the scale can be applied before the native setting is committed.
@@ -16,7 +18,7 @@ let previewScale: number | null = null;
 const listeners = new Set<() => void>();
 
 export function previewLiteUiScale(scale: number) {
-    previewScale = Math.min(2.5, Math.max(1, scale));
+    previewScale = Math.min(2.5, Math.max(0.6, scale));
     listeners.forEach(listener => listener());
 }
 
@@ -39,10 +41,14 @@ export function useLiteUiScale(configured: number | undefined): void {
     const scale = preview ?? resolveLiteUiScale(configured);
     useEffect(() => {
         const root = document.documentElement;
-        const previous = root.style.zoom;
-        root.style.zoom = String(scale);
+        const previous = root.style.getPropertyValue('--lite-ui-scale');
+        // 只缩放 UI 容器，不再整体 zoom 根节点：播放条、面板和返回键各自按 UI 缩放，
+        // 歌词/可视化舞台保持默认分辨率。
+        root.style.setProperty('--lite-ui-scale', String(scale));
+        root.style.zoom = '';
         return () => {
-            root.style.zoom = previous;
+            if (previous) root.style.setProperty('--lite-ui-scale', previous);
+            else root.style.removeProperty('--lite-ui-scale');
         };
     }, [scale]);
 }

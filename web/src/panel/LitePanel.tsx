@@ -55,7 +55,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
     ];
 
     return (
-        <div className="lite-panel">
+        <div className="lite-panel lite-ui-zoom">
             <PanelShell
                 isOpen={isOpen}
                 hasHandle

@@ -9,6 +9,7 @@ import { useVisualizerTunings } from '@/components/visualizer/useVisualizerTunin
 import { useVisualizerBackgroundConfig } from '@/components/visualizer/useVisualizerBackgroundConfig';
 import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
+import { usePlayerBottomBarLayoutStore } from '@/stores/usePlayerBottomBarLayoutStore';
 import { audioBands, audioPower } from '@/stores/motionSignals';
 import { ChevronLeft, Timer, Projector } from 'lucide-react';
 import type { Line } from '@/types';
@@ -41,6 +42,13 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
     const [sleepOpen, setSleepOpen] = useState(false);
     const [hudActive, setHudActive] = useState(false);
     const [uiHidden, setUiHidden] = useState(false);
+    const isPositioning = usePlayerBottomBarLayoutStore(state => state.isPositioning);
+    useEffect(() => {
+        if (!isPositioning) return;
+        // 从设置里点「调整」后原版定位模式会接管胶囊；把 Lite 面板收起来，避免挡住拖动。
+        setPanelOpen(false);
+        setUiHidden(false);
+    }, [isPositioning]);
     const currentTime = model.lyricTime;
 
     // 原版的视觉设置：和设置窗口/播放面板是同一份 store。
@@ -180,7 +188,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                         event.stopPropagation();
                         onBackToWall();
                     }}
-                    className="absolute left-4 z-50 grid h-10 w-10 place-items-center rounded-full bg-black/30 text-white/75 backdrop-blur-md transition-colors active:bg-black/50"
+                    className="lite-ui-zoom absolute left-4 z-50 grid h-10 w-10 place-items-center rounded-full bg-black/30 text-white/75 backdrop-blur-md transition-colors active:bg-black/50"
                     style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
                 >
                     <ChevronLeft size={20} />
@@ -249,7 +257,11 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     <Projector size={18} />
                 </button>
             )}
-            {!uiHidden && !hudActive && floating && <FloatingPlayerControls {...floating} />}
+            {!uiHidden && !hudActive && floating && (
+                <div className="lite-ui-zoom pointer-events-none absolute inset-0">
+                    <FloatingPlayerControls {...floating} />
+                </div>
+            )}
             {!uiHidden && !hudActive && sleepLabel && (
                 <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+88px)] right-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/70 backdrop-blur-md">
                     <Timer size={12} />
