@@ -48,16 +48,20 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const { queue, select } = useLiteQueue(model);
     useEffect(() => {
         const store = useLatticeSettingsStore.getState();
-        if (!store.latticeRadioHideUpcoming) store.handleToggleLatticeRadioHideUpcoming(true);
+        // 队列里已经记录的未来要显示真实卡，不能全被问号盖住；未知的未来仍由末尾占位卡表示。
+        if (store.latticeRadioHideUpcoming) store.handleToggleLatticeRadioHideUpcoming(false);
     }, []);
     // 队列已经记录过的未来直接显示，没记录的末尾放下一首问号占位。
     const wallQueue = useMemo<SongResult[]>(() => {
         if (!model.song) return [];
         const base = queue.some(song => song.id === model.song?.id) ? queue : [...queue, model.song];
+        const currentIndex = base.findIndex(song => song.id === model.song?.id);
+        // 队列里已经记录了未来，就直接显示真实卡；只有当前处在队尾、未来未知时才补问号占位。
+        if (currentIndex >= 0 && currentIndex < base.length - 1) return base;
         const placeholder = {
             id: 'lite-next-placeholder',
             name: '下一首',
-            artists: [{ id: '0', name: '' }],
+            artists: [{ id: '0', name: '???' }],
             album: { id: '0', name: '' },
             durationMs: 0,
             sourceRef: { kind: 'local', mediaId: 'lite-next-placeholder' },

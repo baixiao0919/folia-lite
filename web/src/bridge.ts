@@ -17,6 +17,7 @@ export type QueueData = {
         album: string;
         duration: number;
         packageName?: string;
+        cover?: string;
     }>;
     cursor?: number;
     error?: string;

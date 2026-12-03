@@ -25,6 +25,7 @@ object PlaybackQueue {
         val album: String,
         val durationMs: Long,
         val packageName: String,
+        val coverUrl: String?,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -35,22 +36,37 @@ object PlaybackQueue {
     private var error = ""
     private var context: Context? = null
     private var initialized = false
+    private var currentPackage = ""
 
     fun init(ctx: Context) {
         if (initialized) return
         initialized = true
         context = ctx.applicationContext
+        currentPackage = MediaRepo.current?.packageName ?: ""
         load()
     }
 
     fun onTrackChanged(track: Track?, previousKey: String?) {
         if (track == null) return
         initIfNeeded()
+        // 每个音乐 App 一条独立队列；切平台时先存旧的，再读新平台自己的文件。
+        if (track.packageName != currentPackage) {
+            persist()
+            currentPackage = track.packageName
+            load()
+        }
         val oldCursor = cursor
         val found = entries.indexOfFirst { it.key == track.key }
         val length = entries.size
         val nextIndex = if (oldCursor + 1 < length) oldCursor + 1 else if (length > 1) 0 else -1
         val prevIndex = if (oldCursor > 0) oldCursor - 1 else if (length > 1) length - 1 else -1
+
+        // 同一首歌的补封面/补时长不参与“切歌方向”判断。
+        if (found >= 0 && found == oldCursor) {
+            entries[found] = track.toEntry()
+            persist()
+            return
+        }
 
         when {
             entries.isEmpty() -> {
@@ -105,6 +121,10 @@ object PlaybackQueue {
                     put("album", entry.album)
                     put("duration", entry.durationMs)
                     put("packageName", entry.packageName)
+                    // 只给当前附近的卡带封面，避免每 700ms 把整条队列的 base64 全推一遍。
+                    if (entries.indexOf(entry) in (cursor - 20)..(cursor + 20)) {
+                        entry.coverUrl?.let { put("cover", it) }
+                    }
                 })
             }
         })
@@ -220,6 +240,7 @@ object PlaybackQueue {
         album = album,
         durationMs = durationMs,
         packageName = packageName,
+        coverUrl = coverUrl,
     )
 
     private fun initIfNeeded() {
@@ -229,10 +250,15 @@ object PlaybackQueue {
         }
     }
 
+    private fun queueFile(): String {
+        val safe = currentPackage.ifBlank { "default" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return "playback_queue_$safe.json"
+    }
+
     private fun persist() {
         val ctx = context ?: return
         try {
-            ctx.openFileOutput(FILE_NAME, Context.MODE_PRIVATE).use { it.write(snapshot().toString().toByteArray()) }
+            ctx.openFileOutput(queueFile(), Context.MODE_PRIVATE).use { it.write(snapshot().toString().toByteArray()) }
         } catch (_: Exception) {
         }
     }
@@ -240,7 +266,7 @@ object PlaybackQueue {
     private fun load() {
         val ctx = context ?: return
         try {
-            val text = ctx.openFileInput(FILE_NAME).bufferedReader().use { it.readText() }
+            val text = ctx.openFileInput(queueFile()).bufferedReader().use { it.readText() }
             val json = JSONObject(text)
             val array = json.optJSONArray("entries") ?: return
             entries.clear()
@@ -253,6 +279,7 @@ object PlaybackQueue {
                     album = item.optString("album"),
                     durationMs = item.optLong("duration"),
                     packageName = item.optString("packageName"),
+                    coverUrl = item.optString("cover").ifBlank { null },
                 ))
             }
             cursor = json.optInt("cursor", 0).coerceIn(0, (entries.size - 1).coerceAtLeast(0))

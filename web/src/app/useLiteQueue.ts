@@ -15,6 +15,7 @@ export function useLiteQueue(model: LiteModel) {
             artists: [{ id: '0', name: entry.artist || '' }],
             album: { id: '0', name: entry.album || '' },
             durationMs: entry.duration || 0,
+            coverUrl: entry.cover,
             sourceRef: { kind: 'local', mediaId: entry.key },
         } as unknown as SongResult));
     }, [model.state.queue]);

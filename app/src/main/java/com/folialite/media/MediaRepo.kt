@@ -399,6 +399,7 @@ object MediaRepo {
                     durationMs = if (duration > 0) duration else track.durationMs,
                     coverUrl = lateCover ?: track.coverUrl,
                 )
+                current?.let { PlaybackQueue.onTrackChanged(it, null) }
             }
             durationMs = duration
         }
