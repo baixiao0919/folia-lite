@@ -491,6 +491,118 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; --lite-safe-top
     transform: translateY(80px);
 }
 
+/* Lite 电台墙：当前卡 + 下一张待揭晓卡，固定从左往右滑入。 */
+.lite-wall-deck {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 2.4vw, 28px);
+    padding: calc(var(--lite-safe-top, 0px) + 64px) 18px 120px;
+}
+.lite-wall-current-slot {
+    position: relative;
+    height: min(58vh, 370px);
+    aspect-ratio: 0.7;
+    flex: 0 0 auto;
+}
+.lite-wall-current-card {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    background: #17151c;
+    box-shadow: 0 24px 70px rgb(0 0 0 / 0.46);
+    cursor: pointer;
+}
+.lite-wall-cover {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    will-change: filter, transform, opacity;
+}
+.lite-wall-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(0 0 0 / 0.06) 30%, rgb(0 0 0 / 0.74) 100%);
+}
+.lite-wall-copy {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 20px;
+    min-width: 0;
+    color: white;
+    pointer-events: none;
+}
+.lite-wall-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(18px, 2.4vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
+}
+.lite-wall-artist {
+    margin-top: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(11px, 1.3vw, 14px);
+    color: rgb(255 255 255 / 0.66);
+}
+.lite-wall-play {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.34);
+    color: rgb(255 255 255 / 0.86);
+    backdrop-filter: blur(10px);
+    /* 只放大这里的按键控件，卡片其他部分不跟着缩放。 */
+    zoom: var(--lite-ui-scale, 1);
+}
+.lite-wall-next-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: min(40vh, 260px);
+    width: min(17vw, 150px);
+    flex: 0 0 auto;
+    border-radius: 18px;
+    border: 1px dashed rgb(255 255 255 / 0.2);
+    background: rgb(255 255 255 / 0.055);
+    color: rgb(255 255 255 / 0.62);
+}
+.lite-wall-question {
+    font-size: clamp(24px, 3vw, 36px);
+    font-weight: 800;
+    line-height: 1;
+    color: rgb(255 255 255 / 0.8);
+}
+.lite-wall-next-label {
+    font-size: 11px;
+}
+.lite-wall-hint {
+    position: absolute;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom) + 82px);
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: rgb(255 255 255 / 0.38);
+    pointer-events: none;
+}
+
 /* 始终显示系统栏时，左上返回和右上 HUD 让开状态栏高度。 */.lite-player.system-bars-visible {
     --lite-system-bar-top: 28px;
 }
