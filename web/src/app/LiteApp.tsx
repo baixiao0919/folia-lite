@@ -4,7 +4,7 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, exitLockScreen, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
+import { control, checkForUpdate, exitLockScreen, feiniuState, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
 import { subscribeLiteModSettings } from './liteModSettings';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
@@ -22,13 +22,13 @@ import { setSpectrumLink } from './spectrum';
 import { usePlayerBottomBarPositioningEntry } from '@/hooks/usePlayerBottomBarPositioningEntry';
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
-import LitePermissionGate from './LitePermissionGate';
 import LiteStatusToast from './LiteStatusToast';
 import LiteUpdateDialog from './LiteUpdateDialog';
 import LiteRemotePage from '../pages/LiteRemotePage';
 import ThemeQuickEditorHost from '@/components/panelTab/ThemeQuickEditor';
 import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
+import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
 
 // src/app/LiteApp.tsx
 // 精简版的整页外壳：只有原版的两页——电台墙（lattice）和播放页（player）。
@@ -76,6 +76,12 @@ export default function LiteApp() {
         return () => clearLiteModLive(live as never);
     }, []);
     const [page, setPage] = useState<Page>(START_PAGE);
+    /*
+     * 冷启动的第一屏就是飞牛的登录界面：没登录过就直接停在登录页，登录完再进电台墙。
+     * 以前这里横着一张「需要通知访问权限」的闸门，权限不给就什么都用不了——那一道去掉了，
+     * 没有通知权限只是读不到别的 App 在放什么歌，飞牛自己的歌照放。
+     */
+    const [feiniuBoot, setFeiniuBoot] = useState(() => !feiniuState().loggedIn);
     const promptedUpdateRef = useRef('');
     const [updateDialog, setUpdateDialog] = useState<string | null>(null);
 
@@ -278,13 +284,12 @@ export default function LiteApp() {
             onPointerDownCapture={blockSlotLongPress}
             onContextMenuCapture={blockSlotContextMenu}
         >
-            {!model.state.notificationAccess ? (
-                <LitePermissionGate theme={model.theme} onRecheck={model.refresh} />
-            ) : page === 'wall' ? (
+            {page === 'wall' ? (
                 <LiteWallPage model={model} onOpenPlayer={() => navigate('player')} />
             ) : (
                 <LitePlayerPage model={model} onBackToWall={backToWall} lockMode={LOCK_MODE} />
             )}
+            {feiniuBoot && <LiteFeiniuSheet onClose={() => setFeiniuBoot(false)} />}
             {updateDialog && (
                 <LiteUpdateDialog
                     version={updateDialog}
