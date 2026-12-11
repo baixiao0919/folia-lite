@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -51,6 +52,31 @@
             android:showWhenLocked="true"
             android:theme="@style/Theme.FoliaLite"
             android:turnScreenOn="false"
+            android:windowLayoutInDisplayCutoutMode="shortEdges" />
+
+        <!-- 飞牛音乐：账号页 + 播放服务（发布成系统 MediaSession，主界面直接读到） -->
+        <activity
+            android:name=".feiniu.FeiniuActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.FoliaLite"
+            android:windowLayoutInDisplayCutoutMode="shortEdges" />
+
+        <service
+            android:name=".feiniu.FeiniuPlayerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- MV 全屏播放：四家片源（酷狗 / 网易云 / QQ音乐 / B站） -->
+        <activity
+            android:name=".mv.MvActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.FoliaLite"
             android:windowLayoutInDisplayCutoutMode="shortEdges" />
 
         <service

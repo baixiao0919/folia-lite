@@ -494,4 +494,27 @@ class NativeBridge(private val activity: MainActivity) {
     fun exitApp() {
         activity.runOnUiThread { activity.moveTaskToBack(true) }
     }
+
+    /** 飞牛音乐：登录 + 歌单 + 曲目；点曲目就由原生播放器接手，界面回到这里照旧显示。 */
+    @JavascriptInterface
+    fun openFeiniu() {
+        runCatching {
+            activity.startActivity(Intent(activity, com.folialite.feiniu.FeiniuActivity::class.java))
+        }
+    }
+
+    /** 看这首歌的 MV：拿当前在播的歌名 + 歌手去四家片源里搜。 */
+    @JavascriptInterface
+    fun openMv() {
+        runCatching {
+            val track = MediaRepo.current
+            activity.startActivity(
+                com.folialite.mv.MvActivity.intent(
+                    activity,
+                    track?.title.orEmpty(),
+                    track?.displayArtist.orEmpty(),
+                ),
+            )
+        }
+    }
 }

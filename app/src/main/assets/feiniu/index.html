@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>飞牛音乐</title>
+<style>
+  :root{
+    --bg:#0b0b0f; --card:#16161d; --card2:#1d1d26; --line:rgba(255,255,255,.09);
+    --text:#eceef4; --dim:#8b8f9e; --blue:#0ea5e9; --blue-soft:#7fd3f7;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--text);
+    font:14px/1.5 -apple-system,"Noto Sans SC","PingFang SC",sans-serif;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  header{
+    display:flex; align-items:center; gap:10px; padding:14px 16px 10px;
+    border-bottom:1px solid var(--line);
+  }
+  header h1{font-size:15px;font-weight:600;margin:0;flex:1;letter-spacing:.4px}
+  .ghost{
+    background:none;border:1px solid var(--line);color:var(--dim);
+    border-radius:16px;height:30px;padding:0 12px;font-size:12.5px;
+  }
+  .ghost:active{background:var(--card2)}
+  #body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px 28px}
+  #hint{
+    color:var(--dim);font-size:12.5px;margin:0 0 12px;
+  }
+  label{display:block;font-size:12px;color:var(--dim);margin:12px 0 6px}
+  input{
+    width:100%;height:46px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card);color:var(--text);padding:0 14px;font-size:15px;outline:none;
+  }
+  input:focus{border-color:rgba(14,165,233,.65)}
+  .primary{
+    width:100%;height:48px;margin-top:20px;border:0;border-radius:12px;
+    background:var(--blue);color:#04121a;font-size:15px;font-weight:600;
+  }
+  .primary:active{filter:brightness(.92)}
+  .primary[disabled]{opacity:.55}
+  .row{
+    display:flex;align-items:center;gap:12px;padding:11px 12px;margin-bottom:8px;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+  }
+  .row:active{background:var(--card2)}
+  .row .art{
+    width:46px;height:46px;border-radius:10px;flex:none;object-fit:cover;background:var(--card2);
+  }
+  .row .main{flex:1;min-width:0}
+  .row .t{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .s{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .row .chev{color:var(--dim);font-size:16px;flex:none}
+  .row.on{border-color:rgba(14,165,233,.55);background:rgba(14,165,233,.1)}
+  .row.on .t{color:var(--blue-soft)}
+  .empty{color:var(--dim);font-size:13px;text-align:center;padding:40px 0}
+  #toast{
+    position:fixed;left:50%;bottom:42px;transform:translateX(-50%);max-width:84%;
+    background:rgba(29,29,38,.96);border:1px solid var(--line);color:var(--text);
+    padding:9px 15px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;
+    transition:opacity .22s;white-space:pre-wrap;text-align:center;
+  }
+  #toast.show{opacity:1}
+  .spin{
+    width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.2);
+    border-top-color:var(--blue);animation:sp .8s linear infinite;display:inline-block;
+    vertical-align:-3px;margin-right:7px;
+  }
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">飞牛音乐</h1>
+  <button class="ghost" id="act" hidden></button>
+  <button class="ghost" id="close">关闭</button>
+</header>
+
+<div id="body"></div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var body = $('body'), titleEl = $('title'), actBtn = $('act');
+  var state = { screen: 'login', server: '', nickname: '', playlists: [], playlistId: '', playlistName: '', playingIndex: -1 };
+  var bridge = window.FeiniuBridge || null;
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+  function need() {
+    if (!bridge) { toast('原生桥没有就绪'); return false; }
+    return true;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function mmss(ms) {
+    if (!ms || ms <= 0) return '';
+    var s = Math.round(ms / 1000), m = Math.floor(s / 60);
+    return m + ':' + String(s % 60).padStart(2, '0');
+  }
+  function art(url) {
+    return url ? '<img class="art" src="' + esc(url) + '" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
+               : '<div class="art"></div>';
+  }
+
+  /* ---------- 三屏 ---------- */
+
+  function renderLogin() {
+    state.screen = 'login';
+    titleEl.textContent = '飞牛音乐';
+    actBtn.hidden = true;
+    body.innerHTML =
+      '<p id="hint">填 NAS 地址和飞牛账号。地址可以只写 IP，端口默认 5666；' +
+      '外网用 FN Connect 的域名也行。</p>' +
+      '<label>NAS 地址</label>' +
+      '<input id="f-server" placeholder="192.168.1.10:5666" value="' + esc(state.server || '') + '">' +
+      '<label>账号</label><input id="f-user" placeholder="用户名" autocomplete="username">' +
+      '<label>密码</label><input id="f-pass" type="password" placeholder="密码" autocomplete="current-password">' +
+      '<button class="primary" id="f-go">登录</button>';
+
+    $('f-go').onclick = function () {
+      if (!need()) return;
+      var server = $('f-server').value.trim(),
+          user = $('f-user').value.trim(),
+          pass = $('f-pass').value;
+      if (!server || !user || !pass) { toast('地址、账号、密码都要填'); return; }
+      $('f-go').disabled = true;
+      $('f-go').innerHTML = '<span class="spin"></span>正在连 NAS…';
+      bridge.login(server, user, pass);
+    };
+  }
+
+  function renderPlaylists() {
+    state.screen = 'playlists';
+    titleEl.textContent = state.nickname ? ('飞牛 · ' + state.nickname) : '飞牛音乐';
+    actBtn.hidden = false;
+    actBtn.textContent = '退出登录';
+    body.innerHTML = '<p id="hint"><span class="spin"></span>正在取歌单…</p>';
+    if (!need()) return;
+    bridge.playlists();
+  }
+
+  function drawPlaylists(items) {
+    state.playlists = items || [];
+    if (!state.playlists.length) {
+      body.innerHTML = '<div class="empty">NAS 上还没有歌单，先在飞牛音乐里建一个吧</div>';
+      return;
+    }
+    var html = state.playlists.map(function (p) {
+      return '<div class="row" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '">' +
+        art(p.cover) +
+        '<div class="main"><div class="t">' + esc(p.name) + '</div>' +
+        '<div class="s">' + (p.trackCount ? p.trackCount + ' 首' : '歌单') + '</div></div>' +
+        '<div class="chev">›</div></div>';
+    }).join('');
+    // 「全部歌曲」是最常用的一档，放在最上面
+    html = '<div class="row" data-id="all-tracks" data-name="全部歌曲">' +
+      '<div class="art"></div><div class="main"><div class="t">全部歌曲</div>' +
+      '<div class="s">整个曲库，按最近添加排</div></div><div class="chev">›</div></div>' + html;
+    body.innerHTML = html;
+
+    Array.prototype.forEach.call(body.querySelectorAll('.row'), function (el) {
+      el.onclick = function () {
+        state.playlistId = el.dataset.id;
+        state.playlistName = el.dataset.name;
+        renderTracks();
+      };
+    });
+  }
+
+  function renderTracks() {
+    state.screen = 'tracks';
+    titleEl.textContent = state.playlistName || '曲目';
+    actBtn.hidden = false;
+    actBtn.textContent = '‹ 歌单';
+    body.innerHTML = '<p id="hint"><span class="spin"></span>正在取曲目…</p>';
+    if (!need()) return;
+    bridge.tracks(state.playlistId);
+  }
+
+  function drawTracks(items) {
+    if (!items || !items.length) {
+      body.innerHTML = '<div class="empty">这个歌单是空的</div>';
+      return;
+    }
+    body.innerHTML = items.map(function (t) {
+      var sub = [t.artist, t.album, mmss(t.duration)].filter(Boolean).join(' · ');
+      if (t.unavailable) sub = '文件已不在 NAS 上';
+      return '<div class="row' + (t.index === state.playingIndex ? ' on' : '') + '" data-i="' + t.index + '">' +
+        art(t.cover) +
+        '<div class="main"><div class="t">' + esc(t.title) + '</div>' +
+        '<div class="s">' + esc(sub) + '</div></div></div>';
+    }).join('');
+
+    Array.prototype.forEach.call(body.querySelectorAll('.row'), function (el) {
+      el.onclick = function () {
+        var index = parseInt(el.dataset.i, 10);
+        if (!need()) return;
+        state.playingIndex = index;
+        Array.prototype.forEach.call(body.querySelectorAll('.row'), function (r) { r.classList.remove('on'); });
+        el.classList.add('on');
+        bridge.play(state.playlistId, index);
+      };
+    });
+  }
+
+  /* ---------- 原生回调 ---------- */
+
+  window.__feiniuEvent = function (type, payloadJson) {
+    var data = {};
+    try { data = JSON.parse(payloadJson || '{}'); } catch (e) {}
+    if (type === 'login') {
+      if (!data.ok) {
+        toast(data.message || '登录失败');
+        renderLogin();
+        return;
+      }
+      state.server = data.server || state.server;
+      state.nickname = data.nickname || '';
+      toast('已连上 ' + (state.nickname || 'NAS'));
+      renderPlaylists();
+    } else if (type === 'playlists') {
+      if (!data.ok) { body.innerHTML = '<div class="empty">' + esc(data.message || '取歌单失败') + '</div>'; return; }
+      drawPlaylists(data.items);
+    } else if (type === 'tracks') {
+      if (!data.ok) { body.innerHTML = '<div class="empty">' + esc(data.message || '取曲目失败') + '</div>'; return; }
+      drawTracks(data.items);
+    } else if (type === 'playing') {
+      if (!data.ok) toast(data.message || '播放失败');
+      else toast('已交给播放器，通知栏可控制');
+    } else if (type === 'logout') {
+      state.nickname = '';
+      renderLogin();
+    }
+  };
+
+  actBtn.onclick = function () {
+    if (state.screen === 'tracks') { renderPlaylists(); return; }
+    if (state.screen === 'playlists') {
+      if (!need()) return;
+      bridge.logout();
+    }
+  };
+  $('close').onclick = function () { if (bridge) bridge.close(); };
+
+  /* ---------- 启动：有存好的登录就直接进歌单 ---------- */
+
+  (function boot() {
+    if (!bridge) { renderLogin(); return; }
+    var raw = '';
+    try { raw = bridge.state(); } catch (e) {}
+    var s = {};
+    try { s = JSON.parse(raw || '{}'); } catch (e) {}
+    state.server = s.server || '';
+    state.nickname = s.nickname || '';
+    if (s.loggedIn) renderPlaylists(); else renderLogin();
+  })();
+})();
+</script>
+</body>
+</html>

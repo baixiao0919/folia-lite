@@ -19,3 +19,7 @@
 node_modules/
 web/node_modules/
 web/dist/
+
+# 本地构建用：JDK / SDK / 前端依赖
+local.properties
+web/node_modules

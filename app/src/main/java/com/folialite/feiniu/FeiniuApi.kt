@@ -1,0 +1,260 @@
+package com.folialite.feiniu
+
+import android.provider.Settings
+import com.folialite.util.Http
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.security.MessageDigest
+
+/**
+ * 飞牛（fnOS）音乐服务的接口层，照 Folia 里那套已经跑通的实现搬过来。
+ *
+ * 要点（都是踩过的坑）：
+ *   1. 接口前缀是 `/music/api/v1`，挂在 fnOS 的 Web 网关 5666 端口下；
+ *      用户从浏览器复制来的地址多半带 `/music/`，必须剥掉，否则拼成 `/music/music/…` 直接 404。
+ *   2. 密码不是明文传，服务端要 `sha256(password)` 的十六进制。
+ *   3. 登录后所有请求靠 Cookie `music-token=<userToken>`；走 FN Connect 中继（*.fnos.net）
+ *      时还要再加一个 `mode=relay`。
+ *   4. 响应统一是 `{ code, msg, data }`，`code=0` 才算成功；`120001` 是账号或密码不对。
+ *   5. 没有「取单个歌单详情」的接口，歌单信息只能从列表接口带过来。
+ */
+object FeiniuApi {
+    private const val API_PREFIX = "/music/api/v1"
+    private const val DEFAULT_PORT = 5666
+    private const val CODE_INVALID_CREDENTIALS = 120001
+    private const val MAX_PAGE_SIZE = 300
+
+    data class Playlist(
+        val id: String,
+        val name: String,
+        val coverId: String,
+        val trackCount: Int,
+    )
+
+    data class Track(
+        val guid: String,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val coverId: String,
+        val durationMs: Long,
+        val unavailable: Boolean,
+    )
+
+    class ApiException(message: String) : Exception(message)
+
+    /** 洗地址：去空格、中文冒号，剥掉 `/music/api/v1` 与 `/music/` 尾巴，补协议与 5666 端口。 */
+    fun normalizeServer(raw: String): String {
+        var value = raw.trim()
+            .replace(Regex("\\s+"), "")
+            .replace('：', ':')
+        value = value.replace(Regex("/music/api/v1/*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("/music/*$", RegexOption.IGNORE_CASE), "")
+            .trimEnd('/')
+        if (value.isEmpty()) return ""
+        if (!value.startsWith("http://", true) && !value.startsWith("https://", true)) {
+            value = "http://$value"
+        }
+        if (value.startsWith("https://", true)) return value
+        // 只写 IP 的情况：补上 fnOS 的网关端口，否则会打到 80
+        val rest = value.removePrefix("http://")
+        val hostPart = rest.substringBefore('/')
+        return if (hostPart.contains(':')) value else "http://$hostPart:$DEFAULT_PORT" + rest.substring(hostPart.length)
+    }
+
+    /** 当前生效的服务器地址（不带前缀、不带尾斜杠）。 */
+    fun assetBase(): String = normalizeServer(FeiniuStore.server)
+
+    /** 是不是走 FN Connect 中继：这种地址要带 `mode=relay`。 */
+    private fun isRelayBase(base: String): Boolean {
+        val host = base.replace(Regex("^https?://", RegexOption.IGNORE_CASE), "")
+            .substringBefore('/').substringBefore(':').lowercase()
+        return host.endsWith(".fnos.net") || host.endsWith(".5ddd.com")
+    }
+
+    /** 请求要带的 Cookie。没登录返回空串。 */
+    fun cookieHeader(): String {
+        val token = FeiniuStore.token
+        if (token.isBlank()) return ""
+        return if (isRelayBase(assetBase())) "music-token=$token; mode=relay" else "music-token=$token"
+    }
+
+    /** 密码登录。成功返回 token 并落盘。 */
+    fun login(server: String, username: String, password: String): String {
+        val base = normalizeServer(server)
+        if (base.isEmpty()) throw ApiException("请先填 NAS 地址，例如 192.168.1.10")
+        if (username.isBlank()) throw ApiException("请填飞牛账号")
+        if (password.isEmpty()) throw ApiException("请填密码")
+        val body = JSONObject().apply {
+            put("username", username.trim())
+            put("password", sha256Hex(password))
+            put("deviceId", deviceId())
+        }
+        val data = requestAt(base, "/user/password-login", emptyMap(), body, anonymous = true)
+        val token = data.optString("userToken")
+        if (token.isBlank()) throw ApiException("飞牛没返回登录凭证")
+        FeiniuStore.server = base
+        FeiniuStore.token = token
+        data.optJSONObject("user")?.optString("name")?.takeIf { it.isNotBlank() }?.let { FeiniuStore.nickname = it }
+        return token
+    }
+
+    /** 我的歌单（飞牛的歌单接口一次最多 300 条，够用）。 */
+    fun playlists(): List<Playlist> {
+        val data = request(assetBase(), "/playlist/list", mapOf("page" to "1", "size" to "$MAX_PAGE_SIZE"))
+        return objects(data).mapNotNull { toPlaylist(it) }
+    }
+
+    /** 某个歌单里的曲目（多页拉完）。 */
+    fun playlistTracks(playlistGuid: String): List<Track> =
+        paged("/track/playlist-detail/list", mapOf("playlistGUID" to playlistGuid))
+
+    /** 「全部歌曲」。 */
+    fun allTracks(): List<Track> = paged("/track/list", emptyMap())
+
+    /** 曲目流地址（真实 NAS 地址，交给 LoopbackProxy 补 Cookie）。 */
+    fun streamUrl(guid: String): String =
+        "${assetBase()}$API_PREFIX/track/stream?guid=${enc(guid)}"
+
+    /** 封面地址（同样要带 Cookie，所以要过代理）。 */
+    fun coverUrl(coverId: String, size: Int = 480): String {
+        if (coverId.isBlank()) return ""
+        return "${assetBase()}$API_PREFIX/static/cover?coverId=${enc(coverId)}&size=$size"
+    }
+
+    // ---------------- 内部 ----------------
+
+    private fun paged(path: String, query: Map<String, String>): List<Track> {
+        val result = ArrayList<Track>()
+        var page = 1
+        repeat(20) {
+            val data = request(
+                assetBase(),
+                path,
+                query + mapOf("page" to "$page", "size" to "$MAX_PAGE_SIZE"),
+            )
+            val items = objects(data)
+            if (items.isEmpty()) return result
+            items.mapNotNullTo(result) { toTrack(it) }
+            val total = totalOf(data)
+            // 服务端不给 total 时按「这一页取满了就还有下一页」推进
+            if (total > 0) {
+                if (result.size >= total) return result
+            } else if (items.size < MAX_PAGE_SIZE) {
+                return result
+            }
+            page += 1
+        }
+        return result
+    }
+
+    private fun request(
+        base: String,
+        path: String,
+        query: Map<String, String> = emptyMap(),
+    ): JSONObject = requestAt(base, path, query, null, anonymous = false)
+
+    private fun requestAt(
+        base: String,
+        path: String,
+        query: Map<String, String>,
+        body: JSONObject?,
+        anonymous: Boolean,
+    ): JSONObject {
+        if (base.isEmpty()) throw ApiException("还没配置飞牛地址")
+        val url = buildString {
+            append(base).append(API_PREFIX).append(path)
+            if (query.isNotEmpty()) {
+                append('?')
+                append(query.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" })
+            }
+        }
+        val headers = mutableMapOf("Accept" to "application/json")
+        if (!anonymous) cookieHeader().takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+        val text = if (body != null) {
+            Http.request("POST", url, body.toString().toByteArray(), headers, 15000)
+        } else {
+            Http.get(url, headers, 15000)
+        } ?: throw ApiException("连不上飞牛：$base（检查地址、端口和网络）")
+
+        val json = try {
+            JSONObject(text)
+        } catch (_: Exception) {
+            throw ApiException("这个地址返回的不是飞牛音乐的接口：接口在 http://NAS:5666/music/api/v1，并确认 NAS 上装了「音乐」应用")
+        }
+        val code = json.optInt("code", -1)
+        if (code != 0) {
+            val msg = json.optString("msg")
+            if (code == CODE_INVALID_CREDENTIALS) throw ApiException("账号或密码不正确")
+            throw ApiException(msg.ifBlank { "飞牛返回错误码 $code" })
+        }
+        return json.optJSONObject("data") ?: JSONObject()
+    }
+
+    private val LIST_KEYS = listOf("list", "tracks", "items", "songs", "records", "rows", "data")
+    private val TOTAL_KEYS = listOf("total", "totalCount", "count", "totalSize")
+
+    /** 列表字段各家版本不统一，按候选名逐个试，先取非空的。 */
+    private fun objects(data: JSONObject): List<JSONObject> {
+        val arrays = ArrayList<JSONArray>()
+        LIST_KEYS.forEach { key -> data.optJSONArray(key)?.let { arrays.add(it) } }
+        val chosen = arrays.firstOrNull { it.length() > 0 } ?: arrays.firstOrNull() ?: return emptyList()
+        return (0 until chosen.length()).mapNotNull { chosen.optJSONObject(it) }
+    }
+
+    private fun totalOf(data: JSONObject): Int {
+        TOTAL_KEYS.forEach { key ->
+            val value = data.optInt(key, 0)
+            if (value > 0) return value
+        }
+        return 0
+    }
+
+    private fun toPlaylist(item: JSONObject): Playlist? {
+        val id = item.optString("guid").ifBlank { item.optString("id") }
+        if (id.isBlank()) return null
+        return Playlist(
+            id = id,
+            name = item.optString("name").ifBlank { "未命名歌单" },
+            coverId = item.optString("coverId"),
+            trackCount = item.optInt("trackCount", 0),
+        )
+    }
+
+    private fun toTrack(item: JSONObject): Track? {
+        val guid = item.optString("guid")
+        if (guid.isBlank()) return null
+        val album = item.optJSONObject("album") ?: JSONObject()
+        val artists = item.optJSONArray("artists")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+            }
+        } ?: emptyList()
+        return Track(
+            guid = guid,
+            title = item.optString("title").ifBlank { item.optString("name") }.ifBlank { "未知标题" },
+            artist = artists.joinToString("/").ifBlank { "未知歌手" },
+            album = album.optString("name").ifBlank { "未知专辑" },
+            coverId = item.optString("coverId").ifBlank { album.optString("coverId") },
+            durationMs = item.optLong("duration", 0L),
+            unavailable = item.optInt("accessStatus", 0) == 3 || item.optBoolean("isAudioFileDeleted", false),
+        )
+    }
+
+    private fun deviceId(): String = try {
+        Settings.Secure.getString(
+            com.folialite.App.instance.contentResolver,
+            Settings.Secure.ANDROID_ID,
+        ) ?: "folia-lite"
+    } catch (_: Exception) {
+        "folia-lite"
+    }
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    fun sha256Hex(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+}
