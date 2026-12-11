@@ -104,6 +104,20 @@ export default defineConfig({
             },
         },
         /**
+         * `stores/motionSignals` 的补件：1.2.3 智能动感要 musicBody / musicVocals /
+         * musicSway / musicVoicing，当前基座 main 还没有。同 drumHits 的办法，替换模块、
+         * 原文件照常 re-export。基座合进 main 后删掉这一段。
+         */
+        {
+            name: 'lite-motion-signals-adapter',
+            enforce: 'pre',
+            resolveId(source) {
+                if (source.includes('?upstream')) return null;
+                if (!/(^|\/)stores\/motionSignals(\.ts)?$/.test(source)) return null;
+                return path.join(__dirname, 'src/lite/motionSignals.ts');
+            },
+        },
+        /**
          * 样式入口 `src/tw.css` 里用相对路径 `@import` 原版的 index.css，Tailwind 的
          * `@source` 也指向同一个目录。换基座（folia-major ↔ folia-sonnet）时这两行路径
          * 会指向一个不存在的目录，构建直接报 ENOENT。这里在 CSS 管线之前把前缀改成
@@ -137,21 +151,31 @@ export default defineConfig({
                 const file = id.replace(/\\/g, '/');
                 if (file.endsWith('utils/lyrics/lyricSources.ts')) {
                     if (code.includes('__liteLyricSourceCompat')) return null;
-                    return {
-                        code: code
-                            + '\n\n// __liteLyricSourceCompat：公开基座缺的注册入口。'
-                            + '\nexport const registerLyricSource = (entry) => {'
+                    /*
+                     * 基座更新后这两个入口已经并入 main（`export const registerLyricSource`
+                     * 就在原文件里）。再补一遍会撞成 Duplicated export，所以逐个判断缺不缺。
+                     */
+                    const needSource = !/export\s+const\s+registerLyricSource\b/.test(code);
+                    const needAccess = !/export\s+const\s+registerLyricSourceAccess\b/.test(code);
+                    if (!needSource && !needAccess) return null;
+                    let extra = '\n\n// __liteLyricSourceCompat：公开基座缺的注册入口。';
+                    if (needSource) {
+                        extra +=
+                            '\nexport const registerLyricSource = (entry) => {'
                             + '\n    if (!entry || sourcesById.has(entry.id)) return;'
                             + '\n    ENTRIES.push(entry);'
                             + '\n    sourcesById.set(entry.id, { ...entry });'
-                            + '\n};'
-                            // access 表在原版另一个模块里，用 globalThis 桥过去：
-                            // 两边模块谁先求值都不影响调用时（渲染后）才发生的注册。
-                            + '\nexport const registerLyricSourceAccess = (source, access) => {'
+                            + '\n};';
+                    }
+                    if (needAccess) {
+                        // access 表在原版另一个模块里，用 globalThis 桥过去：
+                        // 两边模块谁先求值都不影响调用时（渲染后）才发生的注册。
+                        extra +=
+                            '\nexport const registerLyricSourceAccess = (source, access) => {'
                             + '\n    globalThis.__liteRegisterLyricAccess?.(source, access);'
-                            + '\n};\n',
-                        map: null,
-                    };
+                            + '\n};';
+                    }
+                    return { code: code + extra + '\n', map: null };
                 }
                 if (file.endsWith('utils/lyrics/lyricMatchSources.ts')) {
                     if (code.includes('__liteLyricAccessCompat')) return null;
@@ -166,6 +190,8 @@ export default defineConfig({
                 }
                 if (file.endsWith('services/themeCache.ts')) {
                     if (code.includes('__liteThemeCacheCompat')) return null;
+                    // 基座 main 已有这个导出时不再补（否则 Duplicated export）。
+                    if (/getCachedThemeStateForSong/.test(code)) return null;
                     return {
                         code: code
                             // 公开基座把生成结果的缓存搬到了云端，没有「按歌曲读本地缓存」这一层。
@@ -331,6 +357,16 @@ export default defineConfig({
         // 不去重就会打进两个 React 实例，运行时 hooks 直接为 null（首屏黑屏）。
         dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
         alias: [
+            /*
+             * 1.2.3 的智能动感要 `@/services/analysis/musicEnvelope`，但 folia-major main 上
+             * 还没有这个文件（那份改动是配着作者自己分支的基座验的）。这里用 Lite 侧的最小
+             * 实现顶上：只存曲线、不做分析，曲线名与原生 EnvelopeSynth.kt 一致。
+             * 基座合进 main 后删掉这一条即可。
+             */
+            {
+                find: '@/services/analysis/musicEnvelope',
+                replacement: path.join(__dirname, 'src/lite/musicEnvelope.ts'),
+            },
             { find: '@folia/folium-source-kit', replacement: path.join(folia, 'packages/folium-source-kit/src/index.ts') },
             { find: '@', replacement: path.join(folia, 'src') },
         ],
