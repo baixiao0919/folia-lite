@@ -16,7 +16,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "folia.maimai.cn"
+        // 和原版 Lite（folia.maimai.cn）分开装：这一支带飞牛音乐 + 四源 MV
+        applicationId = "com.folialite.fn"
         minSdk = 26
         targetSdk = 36
         // 鏈湴榛樿锛汣I 鐢?-PversionName=... -PversionCode=... 浠?release tag 娉ㄥ叆銆?
