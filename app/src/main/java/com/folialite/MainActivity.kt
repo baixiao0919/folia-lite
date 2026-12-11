@@ -232,11 +232,7 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
-                    // 飞牛 / MV 两个入口挂在 Lite 自己的页面上；全量模式是远端页面，不掺。
-                    if (!fullMode) {
-                        // 页面热更新时 body 会重建；注入带标记判断，重复加载不会叠出两个
-                        runCatching { view.evaluateJavascript(ENTRY_JS, null) }
-                    }
+                    // 入口都画在网页自己那边（面板的「飞牛」页、播放页的 MV 按钮），这里不再注入。
                     if (!fullMode) return
                     // 进全量模式后清一次历史：返回键只会在 Toy 页面内部后退，不会回到 Lite。
                     if (!fullModeHistoryCleared && url.startsWith(BILIBILI_TOY_PREFIX)) {
@@ -697,37 +693,6 @@ class MainActivity : AppCompatActivity() {
         private const val AUDIO_PERMISSION_REQUEST = 4105
         private const val SYSTEM_AUDIO_REQUEST = 4106
         private const val SPECTRUM_AUDIO_REQUEST = 4107
-
-        /**
-         * 往原版界面上挂两个入口：飞牛（账号 / 歌单）和 MV（看当前这首的 MV）。
-         *
-         * 界面那一层是 folia-major 的组件、构建要私有仓库，Lite 这边不去改它；
-         * 两个胶囊由原生注入，点击直接调桥。位置贴右边中间，避开底部播放胶囊和顶部返回。
-         */
-        private val ENTRY_JS = """
-            (function () {
-              if (window.__liteEntry) return;
-              window.__liteEntry = 1;
-              var box = document.createElement('div');
-              box.style.cssText = 'position:fixed;right:6px;top:50%;transform:translateY(-50%);z-index:2147483000;display:flex;flex-direction:column;gap:8px;';
-              function pill(label, color) {
-                var el = document.createElement('div');
-                el.textContent = label;
-                el.style.cssText = 'width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;'
-                  + 'font:600 12px/1 -apple-system,"Noto Sans SC",sans-serif;letter-spacing:.5px;color:' + color + ';'
-                  + 'background:rgba(22,22,29,.78);border:1px solid rgba(255,255,255,.14);'
-                  + 'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);user-select:none;cursor:pointer;';
-                return el;
-              }
-              var feiniu = pill('飞牛', '#7FD3F7');
-              feiniu.onclick = function () { window.FoliaNative && window.FoliaNative.openFeiniu(); };
-              var mv = pill('MV', '#F2F3F7');
-              mv.onclick = function () { window.FoliaNative && window.FoliaNative.openMv(); };
-              box.appendChild(feiniu);
-              box.appendChild(mv);
-              document.body.appendChild(box);
-            })();
-        """.trimIndent()
 
         @Volatile
         private var instance: MainActivity? = null

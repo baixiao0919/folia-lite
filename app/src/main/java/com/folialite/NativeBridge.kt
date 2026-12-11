@@ -701,26 +701,116 @@ class NativeBridge(private val activity: MainActivity) {
         activity.runOnUiThread { activity.moveTaskToBack(true) }
     }
 
-    /** 飞牛音乐：登录 + 歌单 + 曲目；点曲目就由原生播放器接手，界面回到这里照旧显示。 */
+    /**
+     * 看这首歌的 MV：歌名 + 歌手去四家片源里搜。不传就用当前在播的那首。
+     */
     @JavascriptInterface
-    fun openFeiniu() {
+    fun openMv(title: String, artist: String) {
         runCatching {
-            activity.startActivity(Intent(activity, com.folialite.feiniu.FeiniuActivity::class.java))
+            val fallback = MediaRepo.current
+            val name = title.ifBlank { fallback?.title.orEmpty() }
+            val who = artist.ifBlank { fallback?.displayArtist.orEmpty() }
+            activity.startActivity(com.folialite.mv.MvActivity.intent(activity, name, who))
         }
     }
 
-    /** 看这首歌的 MV：拿当前在播的歌名 + 歌手去四家片源里搜。 */
+    // ------------------------------------------------------------------ 飞牛音乐
+    //
+    // 面板里「飞牛」那一页是网页画的，数据还是原生取（同一个 FeiniuApi，和以前那个独立页面
+    // 用的是同一份实现）。同步状态直接返回；要联网的走 feiniuCall，结果回调
+    // window.__feiniuResult(id, json)。
+
+    private val feiniuIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     @JavascriptInterface
-    fun openMv() {
-        runCatching {
-            val track = MediaRepo.current
-            activity.startActivity(
-                com.folialite.mv.MvActivity.intent(
-                    activity,
-                    track?.title.orEmpty(),
-                    track?.displayArtist.orEmpty(),
-                ),
+    fun feiniuState(): String = JSONObject().apply {
+        put("server", com.folialite.feiniu.FeiniuStore.server)
+        put("loggedIn", com.folialite.feiniu.FeiniuStore.loggedIn)
+        put("nickname", com.folialite.feiniu.FeiniuStore.nickname)
+    }.toString()
+
+    @JavascriptInterface
+    fun feiniuCall(method: String, argsJson: String, callbackId: String) {
+        val args = runCatching { JSONObject(argsJson.ifBlank { "{}" }) }.getOrElse { JSONObject() }
+        feiniuIo.execute {
+            val payload = try {
+                feiniuHandle(method, args)
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("message", e.message ?: "请求失败")
+            }
+            activity.evaluateJs(
+                "window.__feiniuResult && window.__feiniuResult(" +
+                    JSONObject.quote(callbackId) + ", " + JSONObject.quote(payload.toString()) + ")",
             )
         }
+    }
+
+    private fun feiniuHandle(method: String, args: JSONObject): JSONObject = when (method) {
+        "login" -> {
+            com.folialite.feiniu.FeiniuApi.login(
+                args.optString("server"),
+                args.optString("username"),
+                args.optString("password"),
+            )
+            JSONObject().put("ok", true)
+                .put("server", com.folialite.feiniu.FeiniuStore.server)
+                .put("nickname", com.folialite.feiniu.FeiniuStore.nickname)
+        }
+
+        "playlists" -> {
+            val array = JSONArray()
+            com.folialite.feiniu.FeiniuApi.playlists().forEach { playlist ->
+                array.put(
+                    JSONObject().apply {
+                        put("id", playlist.id)
+                        put("name", playlist.name)
+                        put("trackCount", playlist.trackCount)
+                        put("cover", com.folialite.feiniu.FeiniuApi.coverUrl(playlist.coverId, 240))
+                    },
+                )
+            }
+            JSONObject().put("ok", true).put("items", array)
+        }
+
+        "tracks" -> JSONObject().put("ok", true).put("items", feiniuTracksJson(feiniuTracks(args.optString("playlistId"))))
+
+        "play" -> {
+            val list = feiniuTracks(args.optString("playlistId"))
+            val index = args.optInt("index", 0)
+            activity.runOnUiThread {
+                com.folialite.feiniu.FeiniuPlayer.play(activity, list, index)
+            }
+            JSONObject().put("ok", true)
+        }
+
+        "logout" -> {
+            com.folialite.feiniu.FeiniuStore.clearSession()
+            JSONObject().put("ok", true)
+        }
+
+        else -> JSONObject().put("ok", false).put("message", "未知操作：$method")
+    }
+
+    private fun feiniuTracks(playlistId: String): List<com.folialite.feiniu.FeiniuApi.Track> =
+        if (playlistId == "all-tracks") com.folialite.feiniu.FeiniuApi.allTracks()
+        else com.folialite.feiniu.FeiniuApi.playlistTracks(playlistId)
+
+    private fun feiniuTracksJson(list: List<com.folialite.feiniu.FeiniuApi.Track>): JSONArray {
+        val array = JSONArray()
+        list.forEachIndexed { index, track ->
+            array.put(
+                JSONObject().apply {
+                    put("index", index)
+                    put("guid", track.guid)
+                    put("title", track.title)
+                    put("artist", track.artist)
+                    put("album", track.album)
+                    put("duration", track.durationMs)
+                    put("unavailable", track.unavailable)
+                    put("cover", com.folialite.feiniu.FeiniuApi.coverUrl(track.coverId, 240))
+                },
+            )
+        }
+        return array
     }
 }

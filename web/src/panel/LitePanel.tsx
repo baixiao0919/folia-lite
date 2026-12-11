@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Boxes, Disc, FileText, Info, ListMusic, Settings, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Boxes, Disc, FileText, Info, Library, ListMusic, Settings, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PanelShell from '@/components/panelTab/shell/PanelShell';
 import PanelHandle from '@/components/panelTab/shell/PanelHandle';
@@ -14,13 +14,14 @@ import LiteAboutTab from './LiteAboutTab';
 import LiteAiTab from './LiteAiTab';
 import LiteModsTab from './LiteModsTab';
 import LiteQueueTab from './LiteQueueTab';
+import LiteLibraryTab from './LiteLibraryTab';
 import LiteErrorBoundary from './LiteErrorBoundary';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
 // 页签是封面 / 设置 / 歌词 / 关于。「控制」页里的设置全部搬进了「设置」页。
 
-export type LitePanelTab = 'cover' | 'ai' | 'settings' | 'lyrics' | 'queue' | 'about' | 'mods';
+export type LitePanelTab = 'cover' | 'library' | 'ai' | 'settings' | 'lyrics' | 'queue' | 'about' | 'mods';
 
 type Props = {
     model: LiteModel;
@@ -34,11 +35,19 @@ type Props = {
     onOpenSleepTimer: () => void;
     onClosePanel: () => void;
     hidePanelHandle?: boolean;
+    /** 外面（播放页那颗「音乐库」按钮）要求切到哪一页：一变就跟着切。 */
+    requestedTab?: { tab: LitePanelTab; at: number } | null;
 };
 
-export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel, hidePanelHandle = false }: Props) {
+export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel, hidePanelHandle = false, requestedTab = null }: Props) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<LitePanelTab>('cover');
+
+    // 播放页那颗按钮点名要哪一页就切过去；面板没开时那边会顺手打开。
+    useEffect(() => {
+        if (requestedTab) setTab(requestedTab.tab);
+    }, [requestedTab]);
+
     const isCover = tab === 'cover';
 
     const like: SongLike = {
@@ -49,6 +58,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
 
     const tabs = [
         { id: 'cover' as const, label: t('panel.cover'), icon: Disc },
+        { id: 'library' as const, label: '飞牛', icon: Library },
         { id: 'ai' as const, label: 'AI', icon: Sparkles },
         { id: 'settings' as const, label: '设置', icon: Settings },
         { id: 'lyrics' as const, label: t('localMusic.lyrics'), icon: FileText },
@@ -100,6 +110,11 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                     />
                 )}
             >
+                {tab === 'library' && (
+                    <LiteErrorBoundary>
+                        <LiteLibraryTab />
+                    </LiteErrorBoundary>
+                )}
                 {tab === 'ai' && <LiteAiTab controller={model.themeController} model={model} />}
                 {tab === 'settings' && (
                     <LiteErrorBoundary>

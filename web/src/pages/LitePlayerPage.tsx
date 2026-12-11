@@ -11,14 +11,15 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { usePlayerBottomBarLayoutStore } from '@/stores/usePlayerBottomBarLayoutStore';
 import { audioBands, audioPower } from '@/stores/motionSignals';
-import { ChevronLeft, Timer, Projector } from 'lucide-react';
+import { ChevronLeft, Timer, Projector, Clapperboard, Library } from 'lucide-react';
 import type { Line } from '@/types';
 import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
+import { openMv } from '../bridge';
 import { usePlayerBottomBarOffset } from '@/hooks/usePlayerBottomBarOffset';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
-import LitePanel from '../panel/LitePanel';
+import LitePanel, { type LitePanelTab } from '../panel/LitePanel';
 import LiteSubtitleSettings from '../panel/LiteSubtitleSettings';
 import LiteVisualizerPicker from '../panel/LiteVisualizerPicker';
 import LiteSleepTimer from '../panel/LiteSleepTimer';
@@ -45,6 +46,12 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
     const [sleepOpen, setSleepOpen] = useState(false);
     const [hudActive, setHudActive] = useState(false);
     const [uiHidden, setUiHidden] = useState(false);
+    // 面板要切去哪一页：带上时间戳，连点两次同一页也能再切一次。
+    const [panelTab, setPanelTab] = useState<{ tab: LitePanelTab; at: number } | null>(null);
+    const openPanelAt = (tab: LitePanelTab) => {
+        setPanelTab({ tab, at: Date.now() });
+        setPanelOpen(true);
+    };
     const isPositioning = usePlayerBottomBarLayoutStore(state => state.isPositioning);
     useEffect(() => {
         if (!isPositioning) return;
@@ -246,6 +253,28 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
             {!uiHidden && !hudActive && (
                 <button
                     type="button"
+                    aria-label="音乐库"
+                    onClick={() => openPanelAt('library')}
+                    className="lite-ui-zoom absolute right-16 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
+                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
+                >
+                    <Library size={18} />
+                </button>
+            )}
+            {!uiHidden && !hudActive && (
+                <button
+                    type="button"
+                    aria-label="看这支 MV"
+                    onClick={() => openMv(model.song?.name ?? '', model.song?.artists?.[0]?.name ?? '')}
+                    className="lite-ui-zoom absolute right-28 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
+                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
+                >
+                    <Clapperboard size={18} />
+                </button>
+            )}
+            {!uiHidden && !hudActive && (
+                <button
+                    type="button"
                     aria-label="HUD 投影"
                     onClick={() => setHudActive(true)}
                     className="lite-ui-zoom absolute right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
@@ -275,6 +304,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     onOpenSleepTimer={() => setSleepOpen(true)}
                     onClosePanel={() => setPanelOpen(false)}
                     hidePanelHandle={lockMode}
+                    requestedTab={panelTab}
                 />
             )}
             {subtitleOpen && !hudActive && (

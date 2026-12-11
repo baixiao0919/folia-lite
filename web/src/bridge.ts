@@ -1318,3 +1318,124 @@ export function pickNativeVideo(): Promise<NativeVideoAsset | null> {
     });
 }
 
+
+// ---------------------------------------------------------------- 飞牛音乐 / MV
+//
+// 面板里「飞牛」那一页的取数口。跟 AI 那条一样是「发起 + 回调」：桥线程不能卡，
+// 原生取完调 window.__feiniuResult(id, json)，这边按 id 找 Promise。
+
+export type FeiniuState = {
+    server: string;
+    loggedIn: boolean;
+    nickname: string;
+};
+
+export type FeiniuPlaylist = {
+    id: string;
+    name: string;
+    trackCount: number;
+    cover: string;
+};
+
+export type FeiniuTrack = {
+    index: number;
+    guid: string;
+    title: string;
+    artist: string;
+    album: string;
+    duration: number;
+    unavailable: boolean;
+    cover: string;
+};
+
+type FeiniuPayload = { ok: boolean; message?: string; items?: unknown[]; server?: string; nickname?: string };
+
+const feiniuCallbacks = new Map<string, (payload: FeiniuPayload) => void>();
+let feiniuSeq = 1;
+let feiniuHookInstalled = false;
+
+function installFeiniuHook() {
+    if (feiniuHookInstalled) return;
+    feiniuHookInstalled = true;
+    (window as unknown as {
+        __feiniuResult?: (id: string, raw: string) => void;
+    }).__feiniuResult = (id, raw) => {
+        const callback = feiniuCallbacks.get(id);
+        if (!callback) return;
+        feiniuCallbacks.delete(id);
+        try {
+            callback(JSON.parse(raw) as FeiniuPayload);
+        } catch {
+            callback({ ok: false, message: '返回格式错误' });
+        }
+    };
+}
+
+/** 当前登录状态（同步，页面首帧就能画对）。 */
+export function feiniuState(): FeiniuState {
+    try {
+        const raw = (bridge as any)?.feiniuState?.();
+        if (raw) return { server: '', loggedIn: false, nickname: '', ...(JSON.parse(raw) as FeiniuState) };
+    } catch {
+        // ignore
+    }
+    return { server: '', loggedIn: false, nickname: '' };
+}
+
+function feiniuCall(method: string, args: Record<string, unknown> = {}): Promise<FeiniuPayload> {
+    installFeiniuHook();
+    const native = (bridge as any)?.feiniuCall as ((m: string, a: string, id: string) => void) | undefined;
+    if (!native) return Promise.resolve({ ok: false, message: '当前版本没有飞牛桥' });
+    return new Promise(resolve => {
+        const id = `lite-fn-${Date.now()}-${feiniuSeq++}`;
+        const timer = window.setTimeout(() => {
+            feiniuCallbacks.delete(id);
+            resolve({ ok: false, message: 'NAS 没响应，检查地址和网络' });
+        }, 30_000);
+        feiniuCallbacks.set(id, payload => {
+            window.clearTimeout(timer);
+            resolve(payload);
+        });
+        try {
+            native(method, JSON.stringify(args), id);
+        } catch (error) {
+            window.clearTimeout(timer);
+            feiniuCallbacks.delete(id);
+            resolve({ ok: false, message: error instanceof Error ? error.message : '调用失败' });
+        }
+    });
+}
+
+export async function feiniuLogin(server: string, username: string, password: string) {
+    return feiniuCall('login', { server, username, password });
+}
+
+export async function feiniuPlaylists(): Promise<FeiniuPlaylist[]> {
+    const payload = await feiniuCall('playlists');
+    if (!payload.ok) throw new Error(payload.message || '取歌单失败');
+    return (payload.items ?? []) as FeiniuPlaylist[];
+}
+
+export async function feiniuTracks(playlistId: string): Promise<FeiniuTrack[]> {
+    const payload = await feiniuCall('tracks', { playlistId });
+    if (!payload.ok) throw new Error(payload.message || '取曲目失败');
+    return (payload.items ?? []) as FeiniuTrack[];
+}
+
+/** 整张列表进队列，从这一首开始。播放由原生服务接手，网页只管点。 */
+export async function feiniuPlay(playlistId: string, index: number) {
+    return feiniuCall('play', { playlistId, index });
+}
+
+export async function feiniuLogout() {
+    return feiniuCall('logout');
+}
+
+/** 打开 MV：传歌名 + 歌手；留空就用当前在播的那首。 */
+export function openMv(title = '', artist = '') {
+    try {
+        (bridge as any)?.openMv?.(title, artist);
+    } catch {
+        // ignore
+    }
+}
