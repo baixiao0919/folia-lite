@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, Disc3, Download, GitBranch, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, Disc3, GitBranch } from 'lucide-react';
 import { PanelIconButton } from '@/components/panelTab/shell/PanelIconButton';
 import { PanelRow } from '@/components/panelTab/shell/PanelRow';
 import { GroupLine } from '@/components/panelTab/shell/GroupLine';
-import { checkForUpdate, copyText, openDownloadPage, openUrl } from '../bridge';
+import { copyText, openUrl } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 
 // src/panel/LiteAboutTab.tsx
@@ -21,28 +21,6 @@ type Props = {
 export default function LiteAboutTab({ model }: Props) {
     const [copied, setCopied] = useState(false);
     const version = model.state.version;
-    const checking = Boolean(model.state.updateChecking);
-    const available = Boolean(model.state.updateAvailable);
-    const latestVersion = model.state.latestVersion ?? '';
-    const updateUrl = model.state.updateUrl ?? '';
-    const updateError = model.state.updateError ?? '';
-    const ignoredVersion = model.state.ignoredUpdateVersion ?? '';
-
-    // 进「关于」页检查一次；原生自己 5 分钟内不重复请求。
-    useEffect(() => {
-        checkForUpdate(false);
-    }, []);
-
-    const updateHint = checking
-        ? '正在检查新版本…'
-        : available
-            ? `发现新版本 v${latestVersion}`
-            : ignoredVersion && latestVersion && ignoredVersion === latestVersion
-                ? `已忽略 v${latestVersion}`
-                : updateError
-                    ? '检查失败（仓库需公开或配置清单）'
-                    : '已是最新版本';
-
     const copyGroup = () => {
         copyText(QQ_GROUP);
         setCopied(true);
@@ -62,32 +40,14 @@ export default function LiteAboutTab({ model }: Props) {
                     <div className="text-[11px] leading-4 tracking-[0.08em] text-[color:var(--st-t2)]">by baixiao</div>
                 </div>
                 <div>
-                    <div className="text-base font-semibold leading-6">Folia-Lite</div>
+                    <div className="text-base font-semibold leading-6">Folia</div>
                     <div className="mt-0.5 text-xs text-[color:var(--st-t3)]">
-                        {version ? `v${version}` : 'v1.0.7'} · Android 精简版
+                        {version ? `v${version}` : 'v1.0.7'}
                     </div>
                 </div>
             </div>
 
             <GroupLine />
-
-            <PanelRow label="检查更新" hint={updateHint}>
-                {available && updateUrl ? (
-                    <PanelIconButton label="下载新版本" onClick={() => openDownloadPage()}>
-                        <Download size={15} />
-                    </PanelIconButton>
-                ) : (
-                    <PanelIconButton label="检查更新" onClick={() => checkForUpdate(true)}>
-                        <RefreshCw size={15} className={checking ? 'animate-spin' : ''} />
-                    </PanelIconButton>
-                )}
-            </PanelRow>
-
-            <PanelRow label="下载页" hint="内嵌下载站 · 线路测速 · 自动安装">
-                <PanelIconButton label="打开下载页" onClick={() => openDownloadPage()}>
-                    <Download size={15} />
-                </PanelIconButton>
-            </PanelRow>
 
             <PanelRow label="本版本仓库" hint={REPO_LABEL}>
                 <PanelIconButton label="打开仓库" onClick={() => openUrl(REPO_URL)}>

@@ -45,10 +45,7 @@ object AppVisibility {
             Prefs.overlayOnlyApps = enabled
             Prefs.overlayApps = packages
         }
-        com.folialite.overlay.OverlayService.refreshVisibility()
-        com.folialite.remote.RemoteWindowService.refreshVisibility()
-        // 开关一开就要有常驻检测器；关掉才停。
-        com.folialite.overlay.AppFilterWatchService.sync(context)
+        // 悬浮窗与妙控窗都删了，白名单只剩记忆位，不再有人读它。
     }
 
     fun isAllowed(kind: String, packageName: String?): Boolean {

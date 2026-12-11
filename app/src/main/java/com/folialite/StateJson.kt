@@ -2,14 +2,11 @@ package com.folialite
 
 import android.content.Context
 import android.os.SystemClock
-import android.provider.Settings
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.FoliaClient
 import com.folialite.media.MediaRepo
 import com.folialite.media.PlaybackQueue
 import com.folialite.media.Track
-import com.folialite.overlay.ForegroundApps
-import com.folialite.overlay.OverlayService
 import org.json.JSONObject
 
 /** 主界面拉取的一份状态 JSON（原生不往页面塞）。 */
@@ -38,22 +35,9 @@ object StateJson {
      * 走 Settings/PackageManager 的 Binder 调用、列一遍文件目录。真机上这部分是
      * 「听歌就发热」的固定开销，缓存后就只剩真正会变的位置和播放状态。
      */
-    private var permissionsAt = 0L
-    private var cachedNotificationAccess = false
-    private var cachedOverlayPermission = false
-    private var cachedUsageAccess = false
     private var cacheStatsAt = 0L
     private var cachedCacheSize = 0L
     private var cachedCacheCount = 0
-
-    private fun permissions(context: Context) {
-        val now = SystemClock.elapsedRealtime()
-        if (now - permissionsAt < 5_000L && permissionsAt != 0L) return
-        cachedNotificationAccess = MediaRepo.hasNotificationAccess(context)
-        cachedOverlayPermission = Settings.canDrawOverlays(context)
-        cachedUsageAccess = ForegroundApps.hasUsageAccess(context)
-        permissionsAt = now
-    }
 
     private fun cacheStats() {
         val now = SystemClock.elapsedRealtime()
@@ -70,7 +54,6 @@ object StateJson {
         // 联动状态只在这里算一次：它要发一次跨进程 query，不能每个字段各查一遍。
         val folia = FoliaClient.status(context)
         val exclusive = folia.exclusive
-        permissions(context)
         cacheStats()
         // 队列也只取一次：现在播放的封面要从中复用，避免又走一次 Binder。
         val foliaQueue = if (exclusive && includeQueue) FoliaClient.queueSnapshot(context) else null
@@ -106,7 +89,8 @@ object StateJson {
             put("position", fn?.positionMs ?: MediaRepo.livePositionMs())
             put("speed", MediaRepo.playbackSpeed)
             // 直接查系统开关：页面第一帧、从授权页回来都用这个值，不等轮询。
-            put("notificationAccess", cachedNotificationAccess)
+            // 通知使用权那一层已经删了，这个键恒为 true，免得还留在页面里的门禁逻辑卡住。
+            put("notificationAccess", true)
             put("offset", Prefs.lyricOffsetMs)
             // 智能动感：开关与强度都在原生（节拍时钟也在原生跑），这里只回读给设置页。
             put("smartBeatEnabled", Prefs.smartBeatEnabled)
@@ -118,41 +102,16 @@ object StateJson {
             put("keepScreenOn", Prefs.keepScreenOn)
             put("startInPlayer", Prefs.startInPlayer)
             put("systemBarsAlwaysVisible", Prefs.alwaysShowSystemBars)
-            put("lockScreenVisualizer", Prefs.lockScreenVisualizer)
             put("uiScale", Prefs.uiScale)
             put("forceLandscape", Prefs.forceLandscape)
             put("forceLandscapeMain", Prefs.forceLandscapeMain)
-            put("forceLandscapeOverlay", Prefs.forceLandscapeOverlay)
-            put("forceLandscapeLock", Prefs.forceLandscapeLock)
             put("aiLyricMatchEnabled", Prefs.aiLyricMatchEnabled)
             put("aiLyricPackages", Prefs.aiLyricPackages)
-            put("remoteWindowEnabled", Prefs.remoteWindowEnabled)
-            put("remoteWindowOpacity", Prefs.remoteWindowOpacity)
-            put("remoteWindowColor", Prefs.remoteWindowColor)
-            put("remoteWindowScale", Prefs.remoteWindowScale)
-            put("remoteWindowBackground", Prefs.remoteWindowBackground)
-            put("remoteExpandCover", Prefs.remoteExpandCover)
-            put("remoteTextShade", Prefs.remoteTextShade)
-            put("remoteLyricPairs", Prefs.remoteLyricPairs)
-            put("remoteWindowLocked", Prefs.remoteWindowLocked)
-            put("remoteLyricRows", Prefs.remoteLyricRows)
-            put("remoteNextLineMode", Prefs.remoteNextLineMode)
             put("knownMusicApps", Prefs.knownMusicApps())
             put("lastMusicPackage", Prefs.lastMusicPackage ?: "")
             put("fixedWakeEnabled", Prefs.fixedWakeEnabled)
             put("fixedWakePackage", Prefs.fixedWakePackage ?: "")
-            put("overlayEnabled", Prefs.overlayEnabled)
-            put("overlayAllApps", Prefs.overlayAllApps)
-            put("overlayOpacity", Prefs.overlayOpacity)
-            put("overlayRunning", OverlayService.running)
-            put("overlayPermission", cachedOverlayPermission)
-            put("overlayUsageAccess", cachedUsageAccess)
             put("version", BuildConfig.VERSION_NAME)
-            put("updateChecking", UpdateChecker.checking)
-            put("updateAvailable", UpdateChecker.updateAvailable())
-            put("latestVersion", UpdateChecker.latestVersion)
-            put("updateUrl", UpdateChecker.updateUrl)
-            put("updateError", UpdateChecker.error)
             put("ignoredUpdateVersion", Prefs.ignoredUpdateVersion ?: "")
             put("lyricRev", LyricRepo.revision)
             put("lyricStatus", LyricRepo.status)

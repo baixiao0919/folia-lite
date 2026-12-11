@@ -23,11 +23,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.content.ContextCompat
-import com.folialite.LockScreenActivity
 import com.folialite.MainActivity
 import com.folialite.R
-import com.folialite.overlay.OverlayService
-import com.folialite.remote.RemoteWindowService
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.PI
@@ -435,17 +432,11 @@ object SystemAudioBus {
         val quoted = JSONObject.quote(json)
         val code = "window.__foliaSpectrum&&window.__foliaSpectrum($quoted)"
         MainActivity.evaluateJsGlobal(code)
-        OverlayService.evaluateJs(code)
-        RemoteWindowService.evaluateJs(code)
-        LockScreenActivity.evaluateJs(code)
     }
 
     fun pushState(state: String, message: String) {
         val code = "window.__foliaSystemAudioState&&window.__foliaSystemAudioState(" +
             "${JSONObject.quote(state)},${JSONObject.quote(message)})"
         MainActivity.evaluateJsGlobal(code)
-        OverlayService.evaluateJs(code)
-        RemoteWindowService.evaluateJs(code)
-        LockScreenActivity.evaluateJs(code)
     }
 }

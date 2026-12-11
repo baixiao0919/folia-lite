@@ -30,7 +30,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
-import com.folialite.overlay.OverlayService
 import com.folialite.audio.SystemAudioService
 import org.json.JSONObject
 
@@ -238,13 +237,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         applyForceLandscape()
         applySystemBars()
-        OverlayService.setAppForeground(true)
-        if (Prefs.overlayEnabled && Settings.canDrawOverlays(this)) OverlayService.start(this)
-        if (Prefs.remoteWindowEnabled && Settings.canDrawOverlays(this)) {
-            com.folialite.remote.RemoteWindowService.start(this)
-        }
-        if (Prefs.lockScreenVisualizer) LockScreenService.start(this)
-        com.folialite.overlay.AppFilterWatchService.sync(this)
         applyKeepScreenOn()
         if (::web.isInitialized) {
             web.onResume()
@@ -451,14 +443,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        OverlayService.setAppForeground(false)
-        // 退到后台后，前台应用检测由原生常驻服务继续做（WebView 可能被系统冻结）。
-        // 服务已在跑时 start 是幂等的；被系统回收过就这里重新拉起，检测不会断。
-        if (Prefs.overlayEnabled) runCatching { OverlayService.start(this) }
-        if (Prefs.remoteWindowEnabled) {
-            runCatching { com.folialite.remote.RemoteWindowService.start(this) }
-        }
-        com.folialite.overlay.AppFilterWatchService.sync(this)
         if (::web.isInitialized) {
             web.onPause()
         }

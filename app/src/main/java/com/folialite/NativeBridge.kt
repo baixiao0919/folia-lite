@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.webkit.JavascriptInterface
 import com.folialite.lyrics.LyricRepo
 import com.folialite.media.MediaRepo
-import com.folialite.overlay.OverlayService
 import com.folialite.audio.SystemAudioService
 import org.json.JSONArray
 import org.json.JSONObject
@@ -199,10 +198,7 @@ class NativeBridge(private val activity: MainActivity) {
     /** 主界面算出的频谱，推给悬浮窗/妙控窗/锁屏（主界面自己已经写进 motionSignals）。 */
     @JavascriptInterface
     fun setSpectrum(payload: String) {
-        val code = "window.__foliaSpectrum&&window.__foliaSpectrum(${JSONObject.quote(payload)})"
-        runCatching { OverlayService.evaluateJs(code) }
-        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(code) }
-        runCatching { LockScreenActivity.evaluateJs(code) }
+        // 悬浮窗 / 妙控窗 / 锁屏三个副 WebView 都删了，频谱只留在主界面里自己用。
     }
 
     @JavascriptInterface
@@ -214,7 +210,6 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun setLockScreenVisualizer(enabled: Boolean) {
         Prefs.lockScreenVisualizer = enabled
-        if (enabled) LockScreenService.start(activity) else LockScreenService.stop(activity)
     }
 
     @JavascriptInterface
@@ -332,7 +327,6 @@ class NativeBridge(private val activity: MainActivity) {
         Prefs.forceLandscapeOverlay = overlay
         Prefs.forceLandscapeLock = lock
         activity.applyForceLandscape()
-        OverlayService.refreshOrientation(activity)
     }
 
     @JavascriptInterface
@@ -343,19 +337,8 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun setRemoteWindow(enabled: Boolean) {
-        Prefs.remoteWindowEnabled = enabled
-        activity.runOnUiThread {
-            if (enabled) {
-                if (!android.provider.Settings.canDrawOverlays(activity)) {
-                    activity.openOverlayPermission()
-                } else {
-                    com.folialite.remote.RemoteWindowService.start(activity)
-                }
-            } else {
-                com.folialite.remote.RemoteWindowService.stop(activity)
-            }
-            com.folialite.overlay.AppFilterWatchService.sync(activity)
-        }
+        // 妙控窗删了，这个开关只留个记忆位，不再起任何窗口。
+        Prefs.remoteWindowEnabled = false
     }
 
     @JavascriptInterface
@@ -380,13 +363,11 @@ class NativeBridge(private val activity: MainActivity) {
             value.optString("nextLine").takeIf { it in setOf("next", "translation", "romanization", "none") }
                 ?.let { Prefs.remoteNextLineMode = it }
         }
-        com.folialite.remote.RemoteWindowService.refreshStyle(activity)
     }
 
     @JavascriptInterface
     fun setRemoteWindowLocked(locked: Boolean) {
         Prefs.remoteWindowLocked = locked
-        com.folialite.remote.RemoteWindowService.applyLockState(activity)
     }
 
     @JavascriptInterface
@@ -399,34 +380,24 @@ class NativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
-    fun checkUpdate(force: Boolean): Boolean = UpdateChecker.check(force)
+    fun checkUpdate(force: Boolean): Boolean = false
 
     @JavascriptInterface
-    fun ignoreUpdate(version: String) {
-        UpdateChecker.ignore(version)
-    }
+    fun ignoreUpdate(version: String) = Unit
 
     @JavascriptInterface
-    fun reloadOverlay() {
-        if (Prefs.overlayEnabled) OverlayService.reload(activity)
-    }
+    fun reloadOverlay() = Unit
 
     /** 全局帧率上限：把新值广播给其它 WebView（悬浮窗、妙控窗、锁屏）。 */
     @JavascriptInterface
     fun setFrameRate(frameRate: String) {
-        val script = "window.__foliaFrameRateChanged&&window.__foliaFrameRateChanged(${JSONObject.quote(frameRate)})"
-        runCatching { OverlayService.evaluateJs(script) }
-        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(script) }
-        runCatching { LockScreenActivity.evaluateJs(script) }
+        // 只剩一个 WebView 了，没有需要广播的副窗口。
     }
 
     /** 设置变更：让其它 WebView 重读模组设置等配置（主界面写入 localStorage 后调用）。 */
     @JavascriptInterface
     fun notifySettingsChanged() {
-        val script = "window.__foliaSettingsChanged&&window.__foliaSettingsChanged()"
-        runCatching { OverlayService.evaluateJs(script) }
-        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(script) }
-        runCatching { LockScreenActivity.evaluateJs(script) }
+        // 只剩一个 WebView 了，没有需要广播的副窗口。
     }
 
     @JavascriptInterface
@@ -528,27 +499,16 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun setOverlay(enabled: Boolean, allApps: Boolean, opacity: Float): Boolean {
-        Prefs.overlayEnabled = enabled
+        // 悬浮歌词舞台整块删了：不再要悬浮窗权限，也不再起服务，恒为「没开」。
+        Prefs.overlayEnabled = false
         Prefs.overlayAllApps = allApps
         Prefs.overlayOpacity = opacity
-        if (!enabled) {
-            OverlayService.stop(activity)
-            com.folialite.overlay.AppFilterWatchService.sync(activity)
-            return true
-        }
-        if (!Settings.canDrawOverlays(activity)) {
-            activity.openOverlayPermission()
-            return false
-        }
-        OverlayService.start(activity)
-        com.folialite.overlay.AppFilterWatchService.sync(activity)
-        return true
+        return false
     }
 
     @JavascriptInterface
     fun setOverlayOpacity(opacity: Float) {
         Prefs.overlayOpacity = opacity
-        OverlayService.refreshOpacity()
     }
 
     @JavascriptInterface
@@ -685,11 +645,7 @@ class NativeBridge(private val activity: MainActivity) {
 
     /** 内置下载页：在应用内嵌下载站，选线路、下载 APK 并拉起系统安装器。 */
     @JavascriptInterface
-    fun openDownloadPage() {
-        runCatching {
-            activity.startActivity(Intent(activity, LiteDownloadActivity::class.java))
-        }
-    }
+    fun openDownloadPage() = Unit
 
     /** 墙面的「返回」：Lite 的墙就是首页，再返回就是退到后台（不杀应用，通知监听留在系统里）。 */
     @JavascriptInterface

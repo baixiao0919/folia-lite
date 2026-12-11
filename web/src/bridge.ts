@@ -246,14 +246,14 @@ const demoState: StateData = {
     track: {
         key: 'demo',
         title: '霓虹电台',
-        artist: 'Folia-Lite 演示',
+        artist: 'Folia 演示',
         album: 'Lite Sessions',
         duration: 220000,
     },
     previous: {
         key: 'demo-prev',
         title: '晚风与旧信',
-        artist: 'Folia-Lite 演示',
+        artist: 'Folia 演示',
         album: 'Lite Sessions',
         duration: 200000,
     },

@@ -9,14 +9,13 @@ import './tw.css';
 import '@/components/modal/settings/kit/kit.css';
 import './lite.css';
 import LiteApp from './app/LiteApp';
-import LiteOverlayApp from './app/LiteOverlayApp';
 import { reloadLiteModSettings } from './app/liteModSettings';
 import { installModFontInjection } from './app/modFontInjection';
 import { restoreNativeFont } from './app/nativeFont';
 import './app/spectrum';
 
 // src/main.tsx
-// Folia-Lite 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），
+// Folia 的 WebView 前端入口。页面里的组件全部来自 folia-major（电台墙、播放页、面板、播放胶囊），
 // 这里只装语言、全局样式和外壳；数据由 app/useLiteModel 从原生桥读。
 
 // Lite 自己注册的歌词来源名：原版匹配窗口的来源页签从这里取名字。
@@ -57,5 +56,4 @@ restoreNativeFont();
 installModFontInjection();
 
 const root = createRoot(document.getElementById('root')!);
-const overlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
-root.render(overlayMode ? <LiteOverlayApp /> : <LiteApp />);
+root.render(<LiteApp />);

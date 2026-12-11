@@ -5,9 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
-import com.folialite.LockScreenActivity
-import com.folialite.overlay.OverlayService
-import com.folialite.remote.RemoteWindowService
 import org.json.JSONObject
 import java.io.File
 
@@ -97,9 +94,6 @@ object SpectrumStore {
     fun broadcast(context: Context, json: String) {
         val code = "window.__foliaSpectrumSettings&&window.__foliaSpectrumSettings(${JSONObject.quote(json)})"
         MainActivity.evaluateJsGlobal(code)
-        runCatching { OverlayService.evaluateJs(code) }
-        runCatching { com.folialite.remote.RemoteWindowService.evaluateJs(code) }
-        runCatching { LockScreenActivity.evaluateJs(code) }
     }
 
     private fun displayName(context: Context, uri: Uri): String {

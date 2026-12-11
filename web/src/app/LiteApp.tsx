@@ -4,14 +4,9 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, exitLockScreen, feiniuState, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
+import { control, feiniuState, notifySettingsChanged, setFrameRate } from '../bridge';
 import { subscribeLiteModSettings } from './liteModSettings';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
-import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
-import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore';
-import { useVisualizerAssetStore } from '@/stores/useVisualizerAssetStore';
-import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
-import { useVideoLayerSettingsStore } from '@/stores/useVideoLayerSettingsStore';
 import { useLiteModel } from './useLiteModel';
 import { publishLiteModLive, clearLiteModLive } from './liteMods';
 import { useLiteRandomVisualizerMode } from './useLiteRandomVisualizerMode';
@@ -23,8 +18,6 @@ import { usePlayerBottomBarPositioningEntry } from '@/hooks/usePlayerBottomBarPo
 import { useLiteAssets } from './useLiteAssets';
 import { useLiteVideoBackground } from './liteVideoBackground';
 import LiteStatusToast from './LiteStatusToast';
-import LiteUpdateDialog from './LiteUpdateDialog';
-import LiteRemotePage from '../pages/LiteRemotePage';
 import ThemeQuickEditorHost from '@/components/panelTab/ThemeQuickEditor';
 import LitePlayerPage from '../pages/LitePlayerPage';
 import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
@@ -43,8 +36,6 @@ const START_PAGE: Page = new URLSearchParams(window.location.search).get('page')
     : feiniuState().loggedIn
         ? 'player'
         : 'library';
-const LOCK_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
-const REMOTE_MODE = new URLSearchParams(window.location.search).get('page') === 'remote';
 
 const readPageFromUrl = (): Page => (
     new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'library'
@@ -82,63 +73,12 @@ export default function LiteApp() {
         return () => clearLiteModLive(live as never);
     }, []);
     const [page, setPage] = useState<Page>(START_PAGE);
-    const promptedUpdateRef = useRef('');
-    const [updateDialog, setUpdateDialog] = useState<string | null>(null);
-
-    // 原生启动时已经查过一次；这里再触发一次是为了页面先画出来、状态桥就绪。
-    useEffect(() => {
-        checkForUpdate(false);
-    }, []);
-
-    // 启动时有新版本就自动弹一次；同一版本点「稍后」后本次运行不再弹。
-    useEffect(() => {
-        const version = model.state.latestVersion;
-        if (!model.state.updateAvailable || !version) return;
-        if (model.state.ignoredUpdateVersion === version) return;
-        if (promptedUpdateRef.current === version) return;
-        promptedUpdateRef.current = version;
-        setUpdateDialog(version);
-    }, [model.state.updateAvailable, model.state.latestVersion, model.state.ignoredUpdateVersion]);
-
-    const dismissUpdate = () => setUpdateDialog(null);
-    const ignoreCurrentUpdate = () => {
-        const version = updateDialog;
-        if (version) ignoreUpdate(version);
-        setUpdateDialog(null);
-        model.refresh();
-    };
-
-    // 主界面改歌词样式/参数后，悬浮窗 WebView 重新加载一次，保证新效果和参数生效。
-    useEffect(() => {
-        let timer: number | undefined;
-        const trigger = () => {
-            if (!model.state.overlayEnabled) return;
-            if (timer !== undefined) window.clearTimeout(timer);
-            timer = window.setTimeout(() => reloadOverlay(), 350);
-        };
-        const unsubscribe = [
-            useVisualizerSettingsStore.subscribe(trigger),
-            useTypographySettingsStore.subscribe(trigger),
-            useVisualizerAssetStore.subscribe(trigger),
-            useThemeSettingsStore.subscribe(trigger),
-            useVideoLayerSettingsStore.subscribe(trigger),
-        ];
-        return () => {
-            if (timer !== undefined) window.clearTimeout(timer);
-            unsubscribe.forEach(fn => fn());
-        };
-    }, [model.state.overlayEnabled]);
 
     // 原版这些图片资源由 useAppPreferences 恢复；Lite 补一份最小版本，否则上传按钮永远灰着。
     useLiteAssets();
     useLiteVideoBackground();
-    useLiteUiScale(REMOTE_MODE ? 1 : model.state.uiScale);
+    useLiteUiScale(model.state.uiScale);
 
-    useEffect(() => {
-        if (LOCK_MODE) {
-            usePlayerChromeSettingsStore.setState({ playerCapsuleIsland: [] });
-        }
-    }, []);
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const randomModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
@@ -181,7 +121,7 @@ export default function LiteApp() {
     // 底部胶囊/面板按窗口宽度在紧凑档和桌面档之间切，原版靠这个 hook 写进 store。
     useBottomLayoutTracking();
     // 原版组件读自己的 store：这里把桥的数据同步进去，并把当前视图写对。
-    useFoliaSync(model, page === 'player' ? 'player' : 'lattice', LOCK_MODE);
+    useFoliaSync(model, page === 'player' ? 'player' : 'lattice', false);
     // 智能动感：每帧向原生要两个包络值（时钟与数据都在 Kotlin，见 media/BeatClock.kt）。
     useLiteBeatFx(model);
 
@@ -209,10 +149,6 @@ export default function LiteApp() {
     usePlayerBottomBarPositioningEntry(() => navigate('player'));
 
     const backToWall = () => {
-        if (LOCK_MODE) {
-            exitLockScreen();
-            return;
-        }
         const state = window.history.state as { foliaPage?: Page } | null;
         if (state?.foliaPage === 'player') window.history.back();
         else navigate('library', true);
@@ -227,7 +163,7 @@ export default function LiteApp() {
     // 设置里选了「启动直接进入歌词动画」：原生打开的是 ?page=stage。给 WebView 补一条电台墙的
     // 历史记录，播放页的返回和 Android 返回键都能回到墙，不会一按就退到后台。
     useEffect(() => {
-        if (START_PAGE !== 'player' || LOCK_MODE) return;
+        if (START_PAGE !== 'player') return;
         const query = new URLSearchParams(window.location.search);
         const playerUrl = `${window.location.pathname}?${query.toString()}`;
         query.set('page', 'library');
@@ -269,13 +205,9 @@ export default function LiteApp() {
         }
     };
 
-    if (REMOTE_MODE) {
-        return <LiteRemotePage model={model} />;
-    }
-
     return (
         <div
-            className={`lite-app fixed inset-0 overflow-hidden font-sans${LOCK_MODE ? ' lite-lock-app' : ''}`}
+            className="lite-app fixed inset-0 overflow-hidden font-sans"
             style={{
                 ...themeStyle,
                 backgroundColor: 'var(--bg-color)',
@@ -287,15 +219,7 @@ export default function LiteApp() {
             {page === 'library' ? (
                 <LiteFeiniuSheet home onClose={() => undefined} onPlayed={() => navigate('player')} />
             ) : (
-                <LitePlayerPage model={model} onBackToWall={backToWall} lockMode={LOCK_MODE} />
-            )}
-            {updateDialog && (
-                <LiteUpdateDialog
-                    version={updateDialog}
-                    url={model.state.updateUrl ?? ''}
-                    onLater={dismissUpdate}
-                    onIgnore={ignoreCurrentUpdate}
-                />
+                <LitePlayerPage model={model} onBackToWall={backToWall} lockMode={false} />
             )}
             <ThemeQuickEditorHost
                 onSaveAiTheme={model.themeController.saveAiTheme}

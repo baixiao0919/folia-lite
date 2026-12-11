@@ -34,6 +34,5 @@ class App : Application() {
         if (Prefs.foliaLinkEnabled && FoliaClient.isInstalled(this)) {
             FoliaClient.syncObserver(this, true)
         }
-        UpdateChecker.check(false)
     }
 }
