@@ -91,11 +91,8 @@ export default function LiteModMarket({ onClose }: Props) {
     };
 
     useEffect(() => { void refreshInstalled(); load(); }, []);
-    const visible = useMemo(() => {
-        const wanted = mods.filter(isWanted);
-        if (wanted.length > 0) return wanted;
-        return mods.filter(mod => !mod.hasMain);
-    }, [mods]);
+    // 市场里的都列出来，不再按品类筛：想装什么自己挑。
+    const visible = useMemo(() => mods, [mods]);
     const selectedInstalled = selected ? installed.find(item => item.id === selected.id) : undefined;
     const selectedCanUpdate = Boolean(selected && selectedInstalled && isNewerVersion(selected.version, selectedInstalled.version));
 

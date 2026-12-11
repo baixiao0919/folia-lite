@@ -43,6 +43,14 @@ object MediaRepo {
 
     @Volatile var current: Track? = null
         private set
+
+    /**
+     * 界面该显示的那一首：飞牛自己在放就用它，否则还是系统来的那首。
+     *
+     * 系统媒体会话读不到同一进程里的播放器（通知监听只收别的 App），所以飞牛的歌必须在这里补上，
+     * 歌词匹配（LyricRepo 监听的是这个字段）和状态 JSON 才会看到真正的歌名。
+     */
+    val effective: Track? get() = com.folialite.feiniu.FeiniuPlayer.track() ?: current
     @Volatile var previous: Track? = null
         private set
     @Volatile var playing: Boolean = false

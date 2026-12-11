@@ -56,8 +56,12 @@ class MvActivity : AppCompatActivity() {
     private var qualityIndex = 0
     private var current: MvApi.Candidate? = null
 
+    /** 看 MV 时把歌停住，关掉 MV 再接着放（电脑端也是这个行为）。 */
+    private var pausedMusic = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pausedMusic = com.folialite.feiniu.FeiniuPlayer.pauseForOverlay()
         player = ExoPlayer.Builder(this).build()
         buildUi()
 
@@ -74,6 +78,10 @@ class MvActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         runCatching { player.release() }
+        if (pausedMusic) {
+            pausedMusic = false
+            com.folialite.feiniu.FeiniuPlayer.resumeAfterOverlay()
+        }
         super.onDestroy()
     }
 

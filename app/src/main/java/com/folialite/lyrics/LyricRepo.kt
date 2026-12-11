@@ -62,13 +62,13 @@ object LyricRepo {
         appContext = context.applicationContext
         if (trackListener != null) return
         val listener = {
-            val track = MediaRepo.current
+            val track = MediaRepo.effective
             if (track == null) {
                 // 通知会话在部分 ROM 上会短暂消失再回来；立刻清 matchedKey 会导致同一首歌反复重匹配。
                 if (doc != null && pendingClear == null) {
                     val runnable = Runnable {
                         pendingClear = null
-                        if (MediaRepo.current == null) {
+                        if (MediaRepo.effective == null) {
                             currentTrack = null
                             clear("等待播放")
                         }
@@ -97,6 +97,11 @@ object LyricRepo {
         }
         trackListener = listener
         MediaRepo.addListener(listener)
+    }
+
+    /** 外部（飞牛播放器）换歌时手动敲一下，跑的仍是同一套匹配逻辑。 */
+    fun reconsider() {
+        trackListener?.invoke()
     }
 
     fun addListener(listener: () -> Unit) {

@@ -64,21 +64,9 @@ object StateJson {
     }
 
     fun build(context: Context, includeQueue: Boolean = true): String {
+        // 飞牛在放：系统媒体会话读不到自家 App，直接把它的快照当「正在播放」。
         val fn = com.folialite.feiniu.FeiniuPlayer.now()
-        val current = if (fn != null) {
-            // 飞牛在放：系统媒体会话读不到自家 App，这里直接把它的歌当「正在播放」。
-            Track(
-                key = "feiniu:${fn.key}",
-                title = fn.title,
-                artist = fn.artist,
-                album = fn.album,
-                durationMs = fn.durationMs,
-                coverUrl = fn.cover.takeIf { it.isNotBlank() },
-                packageName = context.packageName,
-            )
-        } else {
-            MediaRepo.current
-        }
+        val current = MediaRepo.effective
         // 联动状态只在这里算一次：它要发一次跨进程 query，不能每个字段各查一遍。
         val folia = FoliaClient.status(context)
         val exclusive = folia.exclusive
