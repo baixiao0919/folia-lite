@@ -16,7 +16,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // 和原版 Lite（folia.maimai.cn）分开装：这一支带飞牛音乐 + 四源 MV
+        // 这一支是飞牛音乐 + 四源 MV 的版本，包名和上游分开，可以并存安装
         applicationId = "baixiao.fn"
         minSdk = 26
         targetSdk = 36
@@ -26,7 +26,7 @@ android {
         buildConfigField(
             "String",
             "UPDATE_REPO",
-            "\"${providers.gradleProperty("updateRepo").orNull ?: "furry-maimai-fork/folia-lite"}\"",
+            "\"${providers.gradleProperty("updateRepo").orNull ?: "baixiao0919/folia-lite"}\"",
         )
         // 浠撳簱鍏紑鏃剁敤 GitHub Releases锛涗粨搴撶鏈夊垯濉竴涓叕寮€鐨?version.json 鍦板潃銆?
         buildConfigField(

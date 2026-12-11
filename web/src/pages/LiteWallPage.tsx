@@ -13,6 +13,7 @@ import { control, exitApp, resumeSystemPlayback } from '../bridge';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import type { LiteModel } from '../app/useLiteModel';
 import LiteEmptyWall from '../panel/LiteEmptyWall';
+import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
 
 // src/pages/LiteWallPage.tsx
 // 精简版的电台墙：整面墙交给原版 Lattice（原版的两张卡、返回按钮、定位按钮、卡片控制条都在），
@@ -51,6 +52,7 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
     const [resuming, setResuming] = useState(false);
     const [noTarget, setNoTarget] = useState(false);
     const [revealing, setRevealing] = useState(false);
+    const [feiniuOpen, setFeiniuOpen] = useState(false);
 
     const songKey = model.song ? getPlaybackSongKey(model.song) : '';
     const [deck, setDeck] = useState<WallDeck>(() => ({
@@ -219,8 +221,11 @@ export default function LiteWallPage({ model, onOpenPlayer }: Props) {
                     resuming={resuming}
                     noTarget={noTarget}
                     onResume={resumePlayback}
+                    onOpenFeiniu={() => setFeiniuOpen(true)}
                 />
             )}
+
+            {feiniuOpen && <LiteFeiniuSheet onClose={() => setFeiniuOpen(false)} />}
 
             {isCurrentSongPosterVisible ? (
                 model.song ? (

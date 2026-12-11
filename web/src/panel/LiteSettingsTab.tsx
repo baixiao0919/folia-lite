@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignJustify, Captions, Check, Maximize2, Projector, Trash2, Type, WholeWord, Activity } from 'lucide-react';
+import { Activity, AlignJustify, Captions, Check, Projector, Server, Trash2, Type, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { VisualizerBackgroundMode, VisualizerMode } from '@/types';
 import { Segmented } from '@/components/modal/settings/kit';
@@ -40,7 +40,7 @@ import { Slider } from '@/components/modal/settings/kit/Slider';
 import { Toggle } from '@/components/modal/settings/kit/Toggle';
 import { panelMakesImages } from '@/components/panelTab/controls/panelPictures';
 import { createSafeObjectUrl } from '@/utils/blobGuards';
-import { clearLyricCache, hasNativeCappellaAssets, openFolia, openFullMode, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setPref, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setStartInPlayer, setSystemBarsVisible, setUiScale } from '../bridge';
+import { clearLyricCache, hasNativeCappellaAssets, openFolia, openPermission, setFixedWakePlatform, setForceLandscape, setKeepScreenOn, setLockScreenVisualizer, setOverlay, setOverlayOpacity, setPref, setRemoteWindow, setRemoteWindowLocked, setRemoteWindowOptions, setStartInPlayer, setSystemBarsVisible, setUiScale } from '../bridge';
 import { resolveLiteUiScale, previewLiteUiScale, clearLiteUiScalePreview } from '../app/useLiteUiScale';
 import { requestLiteUiScalePreview } from '../app/LiteUiScalePreview';
 import LiteFontSettings from './LiteFontSettings';
@@ -67,6 +67,8 @@ type Props = {
     onStartHud: () => void;
     onOpenSleepTimer: () => void;
     onClosePanel: () => void;
+    /** 打开飞牛音乐的登录 / 歌单弹层。 */
+    onOpenFeiniu: () => void;
 };
 
 const buildBackgroundActions = (isLoadingImage: boolean): VisualizerBackgroundActions => {
@@ -167,7 +169,7 @@ const SettingsSection = ({ title, children }: {
     );
 };
 
-export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel }: Props) {
+export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel, onOpenFeiniu }: Props) {
     const { t } = useTranslation();
     const translate = (key: string) => t(key) as string;
     const [stylePickerOpen, setStylePickerOpen] = useState(false);
@@ -734,6 +736,11 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 </div>
             )}
 
+                <PanelRow label="飞牛音乐" hint="NAS 上的歌单；登录后可直接播，也能看 MV">
+                    <PanelIconButton label="打开飞牛音乐" onClick={onOpenFeiniu}>
+                        <Server size={15} />
+                    </PanelIconButton>
+                </PanelRow>
                 <PanelRow label="字幕设置" hint="底部字幕的行数、内容、背景、透明度与字号">
                     <PanelIconButton label="打开字幕设置" onClick={onOpenSubtitleSettings}>
                         <Captions size={15} />
@@ -742,15 +749,6 @@ export default function LiteSettingsTab({ model, onOpenSubtitleSettings, onStart
                 <PanelRow label="HUD 投影" hint="镜像画面、最高亮度、隐藏全部界面，双击退出">
                     <PanelIconButton label="打开 HUD 投影" onClick={onStartHud}>
                         <Projector size={15} />
-                    </PanelIconButton>
-                </PanelRow>
-
-                <GroupLine />
-                {/* 全量模式：单向入口，进去就把 WebView 交给 B 站 Toy 的完整版 Folia。
-                    不落盘、不进启动页，所以下次冷启动仍然是 Lite；退出只能重启应用。 */}
-                <PanelRow label="全量模式" hint="打开完整版 Folia（B 站 Toy）；进入后只能重启应用返回">
-                    <PanelIconButton label="进入全量模式" onClick={openFullMode}>
-                        <Maximize2 size={15} />
                     </PanelIconButton>
                 </PanelRow>
 

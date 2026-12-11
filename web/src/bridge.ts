@@ -227,8 +227,6 @@ type NativeBridge = {
     openModsFolder?: () => void;
     openUrl?: (url: string) => void;
     openDownloadPage?: () => void;
-    /** 全量模式：把 WebView 交给 B 站 Toy 上的完整版 Folia（单向，只能重启回来）。 */
-    openFullMode?: () => void;
     exitApp?: () => void;
 };
 
@@ -1027,18 +1025,6 @@ export function openUrl(url: string) {
 export function openDownloadPage() {
     if (bridge?.openDownloadPage) bridge.openDownloadPage();
     else window.open('https://dl.folia-ce.cn/?download=lite', '_blank');
-}
-
-/**
- * 全量模式：原生把主 WebView 切到 B 站 Toy 上的完整版 Folia。
- * 单向入口——不写偏好、不进启动页，进入后只能重启应用回到 Lite。
- */
-export function openFullMode() {
-    try {
-        bridge?.openFullMode?.();
-    } catch (_) {
-        // ignore
-    }
 }
 
 /** 互跳：Lite → Folia。没装时原生静默忽略，这里也不做任何提示。 */

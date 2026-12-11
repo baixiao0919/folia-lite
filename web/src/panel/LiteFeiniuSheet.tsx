@@ -1,0 +1,365 @@
+import { useEffect, useState } from 'react';
+import { ChevronLeft, Clapperboard, Disc3, Library, ListMusic, Loader2, LogOut, RefreshCw, Server, X } from 'lucide-react';
+import '@/components/login/login.css';
+import {
+    feiniuLogin,
+    feiniuLogout,
+    feiniuPlay,
+    feiniuPlaylists,
+    feiniuState,
+    feiniuTracks,
+    openMv,
+    type FeiniuPlaylist,
+    type FeiniuTrack,
+} from '../bridge';
+
+// src/panel/LiteFeiniuSheet.tsx
+// 飞牛音乐的整块界面：登录、歌单、曲目和 MV。
+//
+// 以前这一页塞在播放面板的页签里，窄屏上只剩一个图标，等于藏起来了。现在单独开一张
+// 弹层（和字幕设置同一个壳），播放页那颗「音乐库」和设置页那一行都指向它，进去就是
+// 登录界面，不用先猜在哪个页签。
+//
+// 观感沿用原版登录窗口：login.css 的进场曲线 + 深色弹层，输入框和按钮按 Lite 的圆角走。
+// 取数全在原生的 FeiniuApi（面板、独立页面共用同一份实现），这里只负责画和点。
+
+type View = 'login' | 'playlists' | 'tracks';
+
+const ALL_TRACKS = 'all-tracks';
+
+const inputClass =
+    'h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-sky-400/70';
+
+const mmss = (ms: number): string => {
+    if (!ms || ms <= 0) return '';
+    const total = Math.round(ms / 1000);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
+type Props = { onClose: () => void };
+
+export default function LiteFeiniuSheet({ onClose }: Props) {
+    const initial = feiniuState();
+    const [view, setView] = useState<View>(initial.loggedIn ? 'playlists' : 'login');
+    const [server, setServer] = useState(initial.server);
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const [nickname, setNickname] = useState(initial.nickname);
+    const [busy, setBusy] = useState('');
+    const [error, setError] = useState('');
+    const [playlists, setPlaylists] = useState<FeiniuPlaylist[]>([]);
+    const [playlistId, setPlaylistId] = useState('');
+    const [playlistName, setPlaylistName] = useState('');
+    const [tracks, setTracks] = useState<FeiniuTrack[]>([]);
+    const [playingIndex, setPlayingIndex] = useState(-1);
+
+    const loadPlaylists = async () => {
+        setBusy('playlists');
+        setError('');
+        try {
+            setPlaylists(await feiniuPlaylists());
+        } catch (e) {
+            setError(e instanceof Error ? e.message : '取歌单失败');
+        } finally {
+            setBusy('');
+        }
+    };
+
+    useEffect(() => {
+        if (view === 'playlists' && !playlists.length) void loadPlaylists();
+        // 只在进入歌单页时拉一次；之后靠右上角的刷新
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [view]);
+
+    const openPlaylist = async (id: string, name: string) => {
+        setPlaylistId(id);
+        setPlaylistName(name);
+        setView('tracks');
+        setTracks([]);
+        setBusy('tracks');
+        setError('');
+        try {
+            setTracks(await feiniuTracks(id));
+        } catch (e) {
+            setError(e instanceof Error ? e.message : '取曲目失败');
+        } finally {
+            setBusy('');
+        }
+    };
+
+    const submitLogin = async () => {
+        if (!server.trim() || !username.trim() || !password) {
+            setError('地址、账号、密码都要填');
+            return;
+        }
+        setBusy('login');
+        setError('');
+        const result = await feiniuLogin(server.trim(), username.trim(), password);
+        setBusy('');
+        if (!result.ok) {
+            setError(result.message || '登录失败');
+            return;
+        }
+        setNickname(result.nickname ?? '');
+        setPassword('');
+        setPlaylists([]);
+        setView('playlists');
+    };
+
+    const signOut = async () => {
+        await feiniuLogout();
+        setNickname('');
+        setPlaylists([]);
+        setTracks([]);
+        setView('login');
+    };
+
+    const pickTrack = async (track: FeiniuTrack) => {
+        if (track.unavailable) return;
+        setPlayingIndex(track.index);
+        await feiniuPlay(playlistId, track.index);
+    };
+
+    const title = view === 'login' ? '登录飞牛' : nickname ? `飞牛 · ${nickname}` : '飞牛音乐';
+    const subtitle = view === 'tracks' ? playlistName || '曲目' : view === 'login' ? '连上 NAS 取歌单' : '歌单';
+
+    return (
+        <div
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xl"
+            onClick={onClose}
+        >
+            <div
+                data-testid="feiniu-sheet"
+                className="lite-ui-zoom flex h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
+                onClick={event => event.stopPropagation()}
+            >
+                <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-sky-300">
+                        <Server size={15} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold text-white">{title}</div>
+                        <div className="truncate text-[11px] text-white/45">{subtitle}</div>
+                    </div>
+                    {view !== 'login' && (
+                        <button
+                            type="button"
+                            aria-label="退出登录"
+                            onClick={() => void signOut()}
+                            className="rounded-lg p-1.5 text-white/55 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                            <LogOut size={16} />
+                        </button>
+                    )}
+                    {view !== 'login' && (
+                        <button
+                            type="button"
+                            aria-label="刷新"
+                            onClick={() => (view === 'tracks' ? void openPlaylist(playlistId, playlistName) : void loadPlaylists())}
+                            className="rounded-lg p-1.5 text-white/55 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                            <RefreshCw size={16} />
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="关闭飞牛"
+                        className="rounded-lg p-1.5 text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+                    {/* ---------------------------------------------------------- 登录 */}
+                    {view === 'login' && (
+                        <div className="flex flex-col gap-3">
+                            <div className="login-rise flex flex-col items-center gap-2 pt-7 text-center">
+                                <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/[0.07] text-sky-300">
+                                    <Server size={26} />
+                                </span>
+                                <div className="text-[15px] font-semibold text-white">登录飞牛</div>
+                                <div className="max-w-[280px] text-[12px] leading-5 text-white/50">
+                                    填 NAS 地址和飞牛账号。地址只写 IP 也行，端口默认 5666；外网用 FN Connect 域名。
+                                </div>
+                            </div>
+
+                            <div className="login-in flex flex-col gap-2.5 pt-2">
+                                <input
+                                    className={inputClass}
+                                    placeholder="192.168.1.10:5666"
+                                    value={server}
+                                    autoCapitalize="none"
+                                    autoCorrect="off"
+                                    onChange={event => setServer(event.target.value)}
+                                />
+                                <input
+                                    className={inputClass}
+                                    placeholder="账号"
+                                    value={username}
+                                    autoCapitalize="none"
+                                    autoCorrect="off"
+                                    onChange={event => setUsername(event.target.value)}
+                                />
+                                <input
+                                    className={inputClass}
+                                    type="password"
+                                    placeholder="密码"
+                                    value={password}
+                                    onChange={event => setPassword(event.target.value)}
+                                    onKeyDown={event => {
+                                        if (event.key === 'Enter') void submitLogin();
+                                    }}
+                                />
+                            </div>
+
+                            {error && <div className="text-[12px] text-red-400">{error}</div>}
+
+                            <button
+                                type="button"
+                                disabled={busy === 'login'}
+                                onClick={() => void submitLogin()}
+                                className="mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 text-[15px] font-semibold text-[#04121a] transition-opacity active:opacity-85 disabled:opacity-60"
+                            >
+                                {busy === 'login' && <Loader2 size={16} className="animate-spin" />}
+                                {busy === 'login' ? '正在连 NAS…' : '登录'}
+                            </button>
+                        </div>
+                    )}
+
+                    {/* ---------------------------------------------------------- 歌单 */}
+                    {view === 'playlists' && (
+                        <div className="flex flex-col pt-2">
+                            {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
+
+                            <button
+                                type="button"
+                                onClick={() => void openPlaylist(ALL_TRACKS, '全部歌曲')}
+                                className="flex min-h-12 items-center gap-3 rounded-xl px-1 py-1.5 text-left hover:bg-white/[0.06]"
+                            >
+                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
+                                    <Disc3 size={18} />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[14px] text-white">全部歌曲</span>
+                                    <span className="block truncate text-[11px] text-white/40">整个曲库</span>
+                                </span>
+                            </button>
+
+                            <div className="my-1 h-px bg-white/10" />
+
+                            {busy === 'playlists' && !playlists.length && (
+                                <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-white/40">
+                                    <Loader2 size={14} className="animate-spin" />正在取歌单…
+                                </div>
+                            )}
+                            {!busy && !playlists.length && !error && (
+                                <div className="py-10 text-center text-[12px] text-white/40">NAS 上还没有歌单</div>
+                            )}
+
+                            {playlists.map(playlist => (
+                                <button
+                                    key={playlist.id}
+                                    type="button"
+                                    onClick={() => void openPlaylist(playlist.id, playlist.name)}
+                                    className="flex min-h-12 items-center gap-3 rounded-xl px-1 py-1.5 text-left hover:bg-white/[0.06]"
+                                >
+                                    {playlist.cover ? (
+                                        <img src={playlist.cover} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                                    ) : (
+                                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
+                                            <ListMusic size={17} />
+                                        </span>
+                                    )}
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-[14px] text-white">{playlist.name}</span>
+                                        <span className="block truncate text-[11px] text-white/40">
+                                            {playlist.trackCount ? `${playlist.trackCount} 首` : '歌单'}
+                                        </span>
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* ---------------------------------------------------------- 曲目 */}
+                    {view === 'tracks' && (
+                        <div className="flex flex-col pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setView('playlists')}
+                                className="mb-1 inline-flex items-center gap-1 self-start rounded-lg px-1 py-1 text-[12px] text-white/50 hover:text-white"
+                            >
+                                <ChevronLeft size={14} />歌单
+                            </button>
+
+                            {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
+
+                            {tracks.map(track => {
+                                const playing = track.index === playingIndex;
+                                return (
+                                    <div
+                                        key={track.guid || track.index}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => void pickTrack(track)}
+                                        onKeyDown={event => {
+                                            if (event.key === 'Enter') void pickTrack(track);
+                                        }}
+                                        className={`flex min-h-12 items-center gap-3 rounded-xl px-1 py-1.5 text-left transition-colors${
+                                            playing ? ' bg-white/[0.08]' : ''
+                                        }${track.unavailable ? ' opacity-45' : ' hover:bg-white/[0.06]'}`}
+                                    >
+                                        {track.cover ? (
+                                            <img src={track.cover} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                                        ) : (
+                                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
+                                                <ListMusic size={16} />
+                                            </span>
+                                        )}
+                                        <span className="min-w-0 flex-1">
+                                            <span
+                                                className={`block truncate text-[14px]${playing ? ' text-sky-300' : ' text-white'}`}
+                                            >
+                                                {track.title || '未命名'}
+                                            </span>
+                                            <span className="block truncate text-[11px] text-white/40">
+                                                {track.unavailable
+                                                    ? '文件已不在 NAS 上'
+                                                    : [track.artist, track.album, mmss(track.duration)].filter(Boolean).join(' · ') || '—'}
+                                            </span>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            aria-label={`看 ${track.title || '这首'} 的 MV`}
+                                            onClick={event => {
+                                                event.stopPropagation();
+                                                openMv(track.title, track.artist);
+                                            }}
+                                            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/50 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+                                        >
+                                            <Clapperboard size={16} />
+                                        </button>
+                                    </div>
+                                );
+                            })}
+
+                            {busy === 'tracks' && (
+                                <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-white/40">
+                                    <Loader2 size={14} className="animate-spin" />正在取曲目…
+                                </div>
+                            )}
+                            {!busy && !tracks.length && !error && (
+                                <div className="flex flex-col items-center gap-2 py-12 text-[12px] text-white/40">
+                                    <Library size={18} />
+                                    这个歌单是空的
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}

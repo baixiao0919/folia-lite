@@ -10,8 +10,8 @@ import type { LiteModel } from '../app/useLiteModel';
 // 面板的「关于」页：版本、这个版本的仓库地址、QQ 群号。仓库点图标用系统浏览器打开，
 // 群号点一下复制（原生 ClipboardManager，WebView 里也能用）。
 
-const REPO_URL = 'https://github.com/furry-maimai-fork/folia-lite';
-const REPO_LABEL = 'github.com/furry-maimai-fork/folia-lite';
+const REPO_URL = 'https://github.com/baixiao0919/folia-lite';
+const REPO_LABEL = 'github.com/baixiao0919/folia-lite';
 const QQ_GROUP = '1050229473';
 
 type Props = {
@@ -59,7 +59,7 @@ export default function LiteAboutTab({ model }: Props) {
                     >
                         <Disc3 size={28} />
                     </div>
-                    <div className="text-[11px] leading-4 tracking-[0.08em] text-[color:var(--st-t2)]">by maimai</div>
+                    <div className="text-[11px] leading-4 tracking-[0.08em] text-[color:var(--st-t2)]">by baixiao</div>
                 </div>
                 <div>
                     <div className="text-base font-semibold leading-6">Folia-Lite</div>
@@ -107,7 +107,7 @@ export default function LiteAboutTab({ model }: Props) {
             <div className="px-1 pb-2 pt-3 text-center text-[11px] leading-5 text-[color:var(--st-t3)]">
                 界面组件来自 Folia 原版
                 <br />
-                by maimai · 开源协议 AGPL-3.0
+                by baixiao · 开源协议 AGPL-3.0
             </div>
         </div>
     );

@@ -19,7 +19,8 @@ import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import { openMv } from '../bridge';
 import { usePlayerBottomBarOffset } from '@/hooks/usePlayerBottomBarOffset';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
-import LitePanel, { type LitePanelTab } from '../panel/LitePanel';
+import LitePanel from '../panel/LitePanel';
+import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
 import LiteSubtitleSettings from '../panel/LiteSubtitleSettings';
 import LiteVisualizerPicker from '../panel/LiteVisualizerPicker';
 import LiteSleepTimer from '../panel/LiteSleepTimer';
@@ -46,12 +47,8 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
     const [sleepOpen, setSleepOpen] = useState(false);
     const [hudActive, setHudActive] = useState(false);
     const [uiHidden, setUiHidden] = useState(false);
-    // 面板要切去哪一页：带上时间戳，连点两次同一页也能再切一次。
-    const [panelTab, setPanelTab] = useState<{ tab: LitePanelTab; at: number } | null>(null);
-    const openPanelAt = (tab: LitePanelTab) => {
-        setPanelTab({ tab, at: Date.now() });
-        setPanelOpen(true);
-    };
+    // 飞牛音乐那张弹层：登录、歌单、曲目都在里面。
+    const [feiniuOpen, setFeiniuOpen] = useState(false);
     const isPositioning = usePlayerBottomBarLayoutStore(state => state.isPositioning);
     useEffect(() => {
         if (!isPositioning) return;
@@ -254,7 +251,7 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                 <button
                     type="button"
                     aria-label="音乐库"
-                    onClick={() => openPanelAt('library')}
+                    onClick={() => setFeiniuOpen(true)}
                     className="lite-ui-zoom absolute right-16 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
                     style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
                 >
@@ -304,8 +301,11 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     onOpenSleepTimer={() => setSleepOpen(true)}
                     onClosePanel={() => setPanelOpen(false)}
                     hidePanelHandle={lockMode}
-                    requestedTab={panelTab}
+                    onOpenFeiniu={() => setFeiniuOpen(true)}
                 />
+            )}
+            {feiniuOpen && !hudActive && (
+                <LiteFeiniuSheet onClose={() => setFeiniuOpen(false)} />
             )}
             {subtitleOpen && !hudActive && (
                 <LiteSubtitleSettings theme={model.theme} onClose={() => setSubtitleOpen(false)} />
