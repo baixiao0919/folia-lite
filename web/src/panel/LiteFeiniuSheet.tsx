@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, Clapperboard, Disc3, Library, ListMusic, Loader2, LogOut, RefreshCw, Server, X } from 'lucide-react';
+import { ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, RefreshCw, Server, X } from 'lucide-react';
 import '@/components/login/login.css';
 import {
     feiniuLogin,
@@ -36,9 +36,15 @@ const mmss = (ms: number): string => {
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
 
-type Props = { onClose: () => void };
+type Props = {
+    onClose: () => void;
+    /** 点了一首歌之后跳去播放页（Folia 那套动画）。 */
+    onPlayed?: () => void;
+    /** 当首页用：整屏铺满、没有遮罩、没有关闭按钮。 */
+    home?: boolean;
+};
 
-export default function LiteFeiniuSheet({ onClose }: Props) {
+export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Props) {
     const initial = feiniuState();
     const [view, setView] = useState<View>(initial.loggedIn ? 'playlists' : 'login');
     const [server, setServer] = useState(initial.server);
@@ -117,7 +123,12 @@ export default function LiteFeiniuSheet({ onClose }: Props) {
     const pickTrack = async (track: FeiniuTrack) => {
         if (track.unavailable) return;
         setPlayingIndex(track.index);
-        await feiniuPlay(playlistId, track.index);
+        const result = await feiniuPlay(playlistId, track.index);
+        if (!result.ok) {
+            setError(result.message || '这首放不了');
+            return;
+        }
+        onPlayed?.();
     };
 
     const title = view === 'login' ? '登录飞牛' : nickname ? `飞牛 · ${nickname}` : '飞牛音乐';
@@ -125,12 +136,20 @@ export default function LiteFeiniuSheet({ onClose }: Props) {
 
     return (
         <div
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xl"
-            onClick={onClose}
+            className={
+                home
+                    ? 'fixed inset-0 z-[200] flex flex-col overflow-hidden bg-[#0b0b0d]'
+                    : 'fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xl'
+            }
+            onClick={home ? undefined : onClose}
         >
             <div
                 data-testid="feiniu-sheet"
-                className="lite-ui-zoom flex h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md"
+                className={
+                    home
+                        ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#0b0b0d]'
+                        : 'lite-ui-zoom flex h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md'
+                }
                 onClick={event => event.stopPropagation()}
             >
                 <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-2.5">
@@ -161,14 +180,16 @@ export default function LiteFeiniuSheet({ onClose }: Props) {
                             <RefreshCw size={16} />
                         </button>
                     )}
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="关闭飞牛"
-                        className="rounded-lg p-1.5 text-white/65 transition-colors hover:bg-white/10 hover:text-white"
-                    >
-                        <X size={18} />
-                    </button>
+                    {!home && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="关闭飞牛"
+                            className="rounded-lg p-1.5 text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                            <X size={18} />
+                        </button>
+                    )}
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
@@ -181,14 +202,14 @@ export default function LiteFeiniuSheet({ onClose }: Props) {
                                 </span>
                                 <div className="text-[15px] font-semibold text-white">登录飞牛</div>
                                 <div className="max-w-[280px] text-[12px] leading-5 text-white/50">
-                                    填 NAS 地址和飞牛账号。地址只写 IP 也行，端口默认 5666；外网用 FN Connect 域名。
+                                    第一栏填飞牛 ID（如 baixiao）走外网中继，或填局域网 IP（如 192.168.1.10，端口默认 5666），也可以用自己反代的域名。
                                 </div>
                             </div>
 
                             <div className="login-in flex flex-col gap-2.5 pt-2">
                                 <input
                                     className={inputClass}
-                                    placeholder="192.168.1.10:5666"
+                                    placeholder="飞牛 ID 或 192.168.1.10"
                                     value={server}
                                     autoCapitalize="none"
                                     autoCorrect="off"

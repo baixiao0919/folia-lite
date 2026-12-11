@@ -4,7 +4,7 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, exitLockScreen, feiniuState, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
+import { control, checkForUpdate, exitLockScreen, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
 import { subscribeLiteModSettings } from './liteModSettings';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
@@ -26,7 +26,6 @@ import LiteStatusToast from './LiteStatusToast';
 import LiteUpdateDialog from './LiteUpdateDialog';
 import LiteRemotePage from '../pages/LiteRemotePage';
 import ThemeQuickEditorHost from '@/components/panelTab/ThemeQuickEditor';
-import LiteWallPage from '../pages/LiteWallPage';
 import LitePlayerPage from '../pages/LitePlayerPage';
 import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
 
@@ -34,14 +33,16 @@ import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
 // 精简版的整页外壳：只有原版的两页——电台墙（lattice）和播放页（player）。
 // 页面里的东西全部来自 folia-major，这里只负责：轮询原生桥、把视图写回原版 store、在墙上打开播放页。
 
-type Page = 'wall' | 'player';
+type Page = 'library' | 'player';
 
-const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall';
+// 首页只有一个：飞牛的歌单。电台墙那套（系统正在播放/恢复系统播放）整个不要了，
+// Folia 的动画放在播放页，选歌进去看。
+const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'library';
 const LOCK_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 const REMOTE_MODE = new URLSearchParams(window.location.search).get('page') === 'remote';
 
 const readPageFromUrl = (): Page => (
-    new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'wall'
+    new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'library'
 );
 
 export default function LiteApp() {
@@ -76,12 +77,6 @@ export default function LiteApp() {
         return () => clearLiteModLive(live as never);
     }, []);
     const [page, setPage] = useState<Page>(START_PAGE);
-    /*
-     * 冷启动的第一屏就是飞牛的登录界面：没登录过就直接停在登录页，登录完再进电台墙。
-     * 以前这里横着一张「需要通知访问权限」的闸门，权限不给就什么都用不了——那一道去掉了，
-     * 没有通知权限只是读不到别的 App 在放什么歌，飞牛自己的歌照放。
-     */
-    const [feiniuBoot, setFeiniuBoot] = useState(() => !feiniuState().loggedIn);
     const promptedUpdateRef = useRef('');
     const [updateDialog, setUpdateDialog] = useState<string | null>(null);
 
@@ -201,7 +196,7 @@ export default function LiteApp() {
     const navigate = (next: Page, replace = false) => {
         setPage(next);
         const query = new URLSearchParams(window.location.search);
-        query.set('page', next === 'player' ? 'stage' : 'wall');
+        query.set('page', next === 'player' ? 'stage' : 'library');
         const url = `${window.location.pathname}?${query.toString()}`;
         if (replace) window.history.replaceState({ foliaPage: next }, '', url);
         else window.history.pushState({ foliaPage: next }, '', url);
@@ -215,7 +210,7 @@ export default function LiteApp() {
         }
         const state = window.history.state as { foliaPage?: Page } | null;
         if (state?.foliaPage === 'player') window.history.back();
-        else navigate('wall', true);
+        else navigate('library', true);
     };
 
     useEffect(() => {
@@ -230,9 +225,9 @@ export default function LiteApp() {
         if (START_PAGE !== 'player' || LOCK_MODE) return;
         const query = new URLSearchParams(window.location.search);
         const playerUrl = `${window.location.pathname}?${query.toString()}`;
-        query.set('page', 'wall');
+        query.set('page', 'library');
         const wallUrl = `${window.location.pathname}?${query.toString()}`;
-        window.history.replaceState({ foliaPage: 'wall' }, '', wallUrl);
+        window.history.replaceState({ foliaPage: 'library' }, '', wallUrl);
         window.history.pushState({ foliaPage: 'player' }, '', playerUrl);
     }, []);
 
@@ -284,12 +279,11 @@ export default function LiteApp() {
             onPointerDownCapture={blockSlotLongPress}
             onContextMenuCapture={blockSlotContextMenu}
         >
-            {page === 'wall' ? (
-                <LiteWallPage model={model} onOpenPlayer={() => navigate('player')} />
+            {page === 'library' ? (
+                <LiteFeiniuSheet home onClose={() => undefined} onPlayed={() => navigate('player')} />
             ) : (
                 <LitePlayerPage model={model} onBackToWall={backToWall} lockMode={LOCK_MODE} />
             )}
-            {feiniuBoot && <LiteFeiniuSheet onClose={() => setFeiniuBoot(false)} />}
             {updateDialog && (
                 <LiteUpdateDialog
                     version={updateDialog}

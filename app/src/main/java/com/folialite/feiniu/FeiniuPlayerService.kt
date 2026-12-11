@@ -41,6 +41,9 @@ class FeiniuPlayerService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    /** 给 FeiniuPlayer.now() / control() 用的播放器本体。 */
+    internal val exo: ExoPlayer? get() = player
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         FeiniuPlayer.consume()?.let { (tracks, index) -> playQueue(tracks, index) }
         return super.onStartCommand(intent, flags, startId)
@@ -53,6 +56,7 @@ class FeiniuPlayerService : MediaSessionService() {
         if (playable.isEmpty()) return
         val items = playable.map { it.toMediaItem() }
         val start = index.coerceIn(0, playable.lastIndex)
+        FeiniuPlayer.remember(playable, start)
         exo.setMediaItems(items, start, 0L)
         exo.prepare()
         exo.playWhenReady = true
@@ -95,6 +99,62 @@ class FeiniuPlayerService : MediaSessionService() {
 /** 播放请求的交接处：Activity 把队列放到这里，服务起来后取走。 */
 object FeiniuPlayer {
     private var pending: Pair<List<FeiniuApi.Track>, Int>? = null
+
+    /** 队列与当前下标：界面上的歌名、封面、总长从这里取，不依赖系统媒体会话。 */
+    @Volatile private var tracks: List<FeiniuApi.Track> = emptyList()
+
+    internal fun remember(list: List<FeiniuApi.Track>, start: Int) {
+        tracks = list
+    }
+
+    /** 正在放的那一首（不是飞牛在放就返回 null，交回系统媒体那一套）。 */
+    fun now(): Now? {
+        val exo = service?.exo ?: return null
+        if (exo.mediaItemCount == 0) return null
+        val item = exo.currentMediaItem ?: return null
+        val meta = item.mediaMetadata
+        val guid = item.mediaId
+        val known = tracks.firstOrNull { it.guid == guid }
+        val duration = exo.duration.takeIf { it > 0 } ?: known?.durationMs ?: 0L
+        return Now(
+            key = guid,
+            title = meta.title?.toString().orEmpty().ifBlank { known?.title.orEmpty() },
+            artist = meta.artist?.toString().orEmpty().ifBlank { known?.artist.orEmpty() },
+            album = meta.albumTitle?.toString().orEmpty(),
+            durationMs = duration,
+            positionMs = exo.currentPosition.coerceAtLeast(0L),
+            playing = exo.playWhenReady && exo.playbackState != androidx.media3.common.Player.STATE_ENDED,
+            buffering = exo.playbackState == androidx.media3.common.Player.STATE_BUFFERING,
+            cover = (known?.coverId ?: "").let { if (it.isBlank()) "" else LoopbackProxy.wrap(FeiniuApi.coverUrl(it)) },
+        )
+    }
+
+    /** 播放页上的按钮：飞牛在放就由这里接，别去指挥系统里别的 App。 */
+    fun control(action: String, seekMs: Long = -1): Boolean {
+        val exo = service?.exo ?: return false
+        if (exo.mediaItemCount == 0) return false
+        when (action) {
+            "prev" -> if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem()
+            "next" -> if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
+            "toggle" -> if (exo.isPlaying) exo.pause() else exo.play()
+            "play" -> exo.play()
+            "pause" -> exo.pause()
+            "seek" -> if (seekMs >= 0) exo.seekTo(seekMs)
+        }
+        return true
+    }
+
+    data class Now(
+        val key: String,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val durationMs: Long,
+        val positionMs: Long,
+        val playing: Boolean,
+        val buffering: Boolean,
+        val cover: String,
+    )
 
     @Volatile
     private var service: FeiniuPlayerService? = null

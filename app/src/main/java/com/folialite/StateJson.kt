@@ -64,7 +64,21 @@ object StateJson {
     }
 
     fun build(context: Context, includeQueue: Boolean = true): String {
-        val current = MediaRepo.current
+        val fn = com.folialite.feiniu.FeiniuPlayer.now()
+        val current = if (fn != null) {
+            // 飞牛在放：系统媒体会话读不到自家 App，这里直接把它的歌当「正在播放」。
+            Track(
+                key = "feiniu:${fn.key}",
+                title = fn.title,
+                artist = fn.artist,
+                album = fn.album,
+                durationMs = fn.durationMs,
+                coverUrl = fn.cover.takeIf { it.isNotBlank() },
+                packageName = context.packageName,
+            )
+        } else {
+            MediaRepo.current
+        }
         // 联动状态只在这里算一次：它要发一次跨进程 query，不能每个字段各查一遍。
         val folia = FoliaClient.status(context)
         val exclusive = folia.exclusive
@@ -99,9 +113,9 @@ object StateJson {
             // 队列/播放态的变更序号：Provider 的 notifyChange 每次 +1，前端据此重拉队列
             // （队列本身有原生缓存，不会每次 state() 都跨进程查）。
             put("foliaRev", FoliaClient.revision())
-            put("playing", MediaRepo.playing)
-            put("buffering", MediaRepo.buffering)
-            put("position", MediaRepo.livePositionMs())
+            put("playing", fn?.playing ?: MediaRepo.playing)
+            put("buffering", fn?.buffering ?: MediaRepo.buffering)
+            put("position", fn?.positionMs ?: MediaRepo.livePositionMs())
             put("speed", MediaRepo.playbackSpeed)
             // 直接查系统开关：页面第一帧、从授权页回来都用这个值，不等轮询。
             put("notificationAccess", cachedNotificationAccess)

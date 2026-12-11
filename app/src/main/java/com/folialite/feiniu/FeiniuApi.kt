@@ -22,6 +22,8 @@ import java.security.MessageDigest
 object FeiniuApi {
     private const val API_PREFIX = "/music/api/v1"
     private const val DEFAULT_PORT = 5666
+    /** FN Connect 中继域名：飞牛 ID → `https://<ID>.fnos.net`。 */
+    private const val FNID_HOST_SUFFIX = "fnos.net"
     private const val CODE_INVALID_CREDENTIALS = 120001
     private const val MAX_PAGE_SIZE = 300
 
@@ -44,7 +46,12 @@ object FeiniuApi {
 
     class ApiException(message: String) : Exception(message)
 
-    /** 洗地址：去空格、中文冒号，剥掉 `/music/api/v1` 与 `/music/` 尾巴，补协议与 5666 端口。 */
+    /**
+     * 洗地址：三种写法都认。
+     *   - `baixiao`（没有点的一串）→ 飞牛 ID，拼成 `https://baixiao.fnos.net`（FN Connect 中继，443）。
+     *   - `192.168.1.10`（IP）→ `http://192.168.1.10:5666`。
+     *   - `nas.example.com` / `https://xxx` → 域名按 https，自带端口的照抄。
+     */
     fun normalizeServer(raw: String): String {
         var value = raw.trim()
             .replace(Regex("\\s+"), "")
@@ -53,14 +60,28 @@ object FeiniuApi {
             .replace(Regex("/music/*$", RegexOption.IGNORE_CASE), "")
             .trimEnd('/')
         if (value.isEmpty()) return ""
-        if (!value.startsWith("http://", true) && !value.startsWith("https://", true)) {
-            value = "http://$value"
+        val hasScheme = value.startsWith("http://", true) || value.startsWith("https://", true)
+        val bare = value.replace(Regex("^https?://", RegexOption.IGNORE_CASE), "")
+        val host = bare.substringBefore('/').substringBefore(':')
+        if (host.isEmpty()) return ""
+        // 没有点、也不是 localhost —— 这就是飞牛 ID（FN ID），走飞牛自己的中继域名。
+        if (!host.contains('.') && !host.equals("localhost", true)) {
+            return "https://${host.lowercase()}.$FNID_HOST_SUFFIX"
+        }
+        val isIp = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(host)
+        if (!hasScheme) {
+            // 域名多半是反代/中继，挂 443 的 https；纯 IP 是局域网，飞牛网关在 5666。
+            return if (isIp) {
+                val port = bare.substringBefore('/').substringAfter(':', "").replace(Regex("[^0-9]"), "")
+                "http://$host:${port.ifEmpty { "$DEFAULT_PORT" }}" + bare.substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
+            } else {
+                "https://${bare.lowercase()}"
+            }
         }
         if (value.startsWith("https://", true)) return value
-        // 只写 IP 的情况：补上 fnOS 的网关端口，否则会打到 80
-        val rest = value.removePrefix("http://")
-        val hostPart = rest.substringBefore('/')
-        return if (hostPart.contains(':')) value else "http://$hostPart:$DEFAULT_PORT" + rest.substring(hostPart.length)
+        // 明写了 http：只写 IP 的补 5666，写了端口的照抄
+        val hostPart = bare.substringBefore('/')
+        return if (hostPart.contains(':')) value else "http://$hostPart:$DEFAULT_PORT" + bare.substring(hostPart.length)
     }
 
     /** 当前生效的服务器地址（不带前缀、不带尾斜杠）。 */
@@ -83,7 +104,7 @@ object FeiniuApi {
     /** 密码登录。成功返回 token 并落盘。 */
     fun login(server: String, username: String, password: String): String {
         val base = normalizeServer(server)
-        if (base.isEmpty()) throw ApiException("请先填 NAS 地址，例如 192.168.1.10")
+        if (base.isEmpty()) throw ApiException("请先填飞牛 ID 或 NAS 地址，例如 baixiao 或 192.168.1.10")
         if (username.isBlank()) throw ApiException("请填飞牛账号")
         if (password.isEmpty()) throw ApiException("请填密码")
         val body = JSONObject().apply {
@@ -171,7 +192,13 @@ object FeiniuApi {
             }
         }
         val headers = mutableMapOf("Accept" to "application/json")
-        if (!anonymous) cookieHeader().takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+        // 中继网关（FN ID）连未登录的登录请求也要 `mode=relay`，否则只回一页 HTML。
+        val cookie = if (anonymous) {
+            if (isRelayBase(base)) "mode=relay" else ""
+        } else {
+            cookieHeader()
+        }
+        cookie.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
         val text = if (body != null) {
             Http.request("POST", url, body.toString().toByteArray(), headers, 15000)
         } else {
@@ -181,7 +208,13 @@ object FeiniuApi {
         val json = try {
             JSONObject(text)
         } catch (_: Exception) {
-            throw ApiException("这个地址返回的不是飞牛音乐的接口：接口在 http://NAS:5666/music/api/v1，并确认 NAS 上装了「音乐」应用")
+            throw ApiException(
+                if (text.contains("FN Connect", true) || text.contains("fnnas.com/connect", true)) {
+                    "飞牛的中继网关没放行：确认这台 NAS 开了 FN Connect 远程访问，或改用局域网 IP 登录"
+                } else {
+                    "这个地址返回的不是飞牛音乐的接口：接口在 http://NAS:5666/music/api/v1，并确认 NAS 上装了「音乐」应用"
+                },
+            )
         }
         val code = json.optInt("code", -1)
         if (code != 0) {

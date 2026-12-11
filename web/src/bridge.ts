@@ -1370,8 +1370,12 @@ export function feiniuState(): FeiniuState {
 
 function feiniuCall(method: string, args: Record<string, unknown> = {}): Promise<FeiniuPayload> {
     installFeiniuHook();
-    const native = (bridge as any)?.feiniuCall as ((m: string, a: string, id: string) => void) | undefined;
-    if (!native) return Promise.resolve({ ok: false, message: '当前版本没有飞牛桥' });
+    // 必须挂在 FoliaNative 身上调：把注入对象的方拆出来单独调用，WebView 会当成
+    // 「non-injected object」直接抛 Java bridge method can't be invoked on a non-injected object。
+    const host = (window as any).FoliaNative;
+    if (!host || typeof host.feiniuCall !== 'function') {
+        return Promise.resolve({ ok: false, message: '当前版本没有飞牛桥' });
+    }
     return new Promise(resolve => {
         const id = `lite-fn-${Date.now()}-${feiniuSeq++}`;
         const timer = window.setTimeout(() => {
@@ -1383,7 +1387,7 @@ function feiniuCall(method: string, args: Record<string, unknown> = {}): Promise
             resolve(payload);
         });
         try {
-            native(method, JSON.stringify(args), id);
+            host.feiniuCall(method, JSON.stringify(args), id);
         } catch (error) {
             window.clearTimeout(timer);
             feiniuCallbacks.delete(id);

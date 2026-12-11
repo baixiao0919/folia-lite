@@ -42,6 +42,8 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun control(action: String, position: Long) {
+        // 飞牛自己在放就由它接手，否则才去指挥系统里别的 App。
+        if (com.folialite.feiniu.FeiniuPlayer.control(action, position)) return
         MediaRepo.control(action, position)
     }
 
