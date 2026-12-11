@@ -102,16 +102,17 @@ object MediaRepo {
         listeners.remove(listener)
     }
 
+    /**
+     * 这个版本只放飞牛自己的歌，不再去读系统里别的播放器。
+     *
+     * 通知监听（NotificationListenerService）连同它的权限一起删掉了：那套东西的用途是「电台墙显示
+     * 别家 App 正在放什么」，现在没有墙，留着只是多一个敏感权限和无谓的后台轮询。
+     * 这里只保留队列初始化，`current` 永远是 null，正在播放一律由 FeiniuPlayer 提供。
+     */
     fun start(ctx: Context) {
         val app = ctx.applicationContext
         context = app
         PlaybackQueue.init(app)
-        if (!started) {
-            started = true
-            main.post(poll)
-        }
-        // 立刻抓一次，别让首屏空着
-        main.post { pollOnce() }
     }
 
     fun stop() {
