@@ -4,7 +4,7 @@ import { useBottomLayoutTracking } from '@/hooks/useBottomLayoutTracking';
 import { useSleepTimer } from '@/hooks/useSleepTimer';
 import { resolveTextOnAccent } from '@/components/app/presentation/buildAppStyle';
 import { selectSleepTimerSnapshot, useSleepTimerStore } from '@/stores/useSleepTimerStore';
-import { control, checkForUpdate, exitLockScreen, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
+import { control, checkForUpdate, exitLockScreen, feiniuState, ignoreUpdate, notifySettingsChanged, reloadOverlay, setFrameRate } from '../bridge';
 import { subscribeLiteModSettings } from './liteModSettings';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
@@ -37,7 +37,12 @@ type Page = 'library' | 'player';
 
 // 首页只有一个：飞牛的歌单。电台墙那套（系统正在播放/恢复系统播放）整个不要了，
 // Folia 的动画放在播放页，选歌进去看。
-const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage' ? 'player' : 'library';
+const START_PAGE: Page = new URLSearchParams(window.location.search).get('page') === 'stage'
+    ? 'player'
+    // 登录过就直接落在播放界面，不用再走一遍登录；没登录才停在登录页。
+    : feiniuState().loggedIn
+        ? 'player'
+        : 'library';
 const LOCK_MODE = new URLSearchParams(window.location.search).get('lock') === '1';
 const REMOTE_MODE = new URLSearchParams(window.location.search).get('page') === 'remote';
 

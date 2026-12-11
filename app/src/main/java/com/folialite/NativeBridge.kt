@@ -554,7 +554,7 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun copyText(text: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("Folia-Lite", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Folia", text))
     }
 
     /** 电台墙空卡：让系统恢复上次播放，返回是否真的找到了可恢复的会话 / 发出了播放键。 */
@@ -720,9 +720,9 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun feiniuState(): String = JSONObject().apply {
-        put("server", com.folialite.feiniu.FeiniuStore.server)
+        put("server", com.folialite.feiniu.FeiniuStore.maskedServer())
         put("loggedIn", com.folialite.feiniu.FeiniuStore.loggedIn)
-        put("nickname", com.folialite.feiniu.FeiniuStore.nickname)
+        put("nickname", com.folialite.feiniu.FeiniuStore.maskedNickname())
     }.toString()
 
     @JavascriptInterface
@@ -774,12 +774,14 @@ class NativeBridge(private val activity: MainActivity) {
             val list = feiniuTracks(args.optString("playlistId"))
             val index = args.optInt("index", 0)
             activity.runOnUiThread {
+                activity.ensureNotificationPermission()
                 com.folialite.feiniu.FeiniuPlayer.play(activity, list, index)
             }
             JSONObject().put("ok", true)
         }
 
         "logout" -> {
+            com.folialite.feiniu.FeiniuPlayer.stop()
             com.folialite.feiniu.FeiniuStore.clearSession()
             JSONObject().put("ok", true)
         }

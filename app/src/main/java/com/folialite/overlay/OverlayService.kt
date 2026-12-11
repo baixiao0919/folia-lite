@@ -269,7 +269,7 @@ class OverlayService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Folia-Lite 悬浮窗")
+            .setContentTitle("Folia 悬浮窗")
             .setContentText("只显示可视化舞台，触摸穿透")
             .setContentIntent(pending)
             .setOngoing(true)

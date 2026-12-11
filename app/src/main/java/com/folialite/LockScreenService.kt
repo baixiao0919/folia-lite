@@ -38,7 +38,7 @@ class LockScreenService : Service() {
         )
         val notification = Notification.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Folia-Lite 锁屏可视化")
+            .setContentTitle("Folia 锁屏可视化")
             .setContentText("锁屏时显示可视化界面")
             .setContentIntent(pending)
             .setOngoing(true)

@@ -41,6 +41,13 @@ class FeiniuPlayerService : MediaSessionService() {
         player = exo
         session = MediaSession.Builder(this, exo).build()
         FeiniuPlayer.attach(this)
+        // 状态栏/锁屏的媒体通知：media3 自带的通知样式，带封面、歌名和三颗键。
+        runCatching {
+            setMediaNotificationProvider(
+                androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
+                    .build(),
+            )
+        }
         main.post(ticker)
     }
 
@@ -219,6 +226,19 @@ object FeiniuPlayer {
             }
         }
         return true
+    }
+
+    /** 退出登录：连播放一起停，别让「已退出」的界面还在响。 */
+    fun stop() {
+        snapshot = null
+        tracks = emptyList()
+        main.post {
+            val exo = service?.exo ?: return@post
+            runCatching {
+                exo.stop()
+                exo.clearMediaItems()
+            }
+        }
     }
 
     /** 看 MV 之前把歌停住；返回「本来在放」，MV 关掉之后再接着放。 */

@@ -1,0 +1,58 @@
+/* src/panel/feiniu-login.css
+   飞牛登录这一屏自己的动效：按钮一圈呼吸的光、登录成功那一下的对勾。
+   只做加法，进场曲线还是 login.css 里那套（login-rise / login-in）。 */
+
+@keyframes feiniu-halo {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.42);
+    }
+    50% {
+        box-shadow: 0 0 22px 6px rgba(14, 165, 233, 0.22);
+    }
+}
+
+.feiniu-cta {
+    position: relative;
+    animation: feiniu-halo 1.9s ease-in-out infinite;
+}
+
+@keyframes feiniu-check-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.72);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes feiniu-ripple {
+    from {
+        opacity: 0.55;
+        transform: scale(0.7);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+.feiniu-check {
+    animation: feiniu-check-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.feiniu-ripple {
+    animation: feiniu-ripple 900ms ease-out both;
+}
+
+@keyframes feiniu-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+.feiniu-fade {
+    animation: feiniu-fade-in 260ms ease-out both;
+}

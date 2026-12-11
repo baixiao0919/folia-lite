@@ -106,7 +106,7 @@ class AppFilterWatchService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Folia-Lite 按应用显示")
+            .setContentTitle("Folia 按应用显示")
             .setContentText("正在检测前台应用，命中白名单时显示悬浮窗")
             .setContentIntent(pending)
             .setOngoing(true)

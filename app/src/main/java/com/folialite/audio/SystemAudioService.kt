@@ -151,7 +151,7 @@ class SystemAudioService : Service() {
         )
         val notification: Notification = Notification.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Folia-Lite 频谱")
+            .setContentTitle("Folia 频谱")
             .setContentText(if (isMicrophone) "正在分析麦克风" else "正在分析系统音频")
             .setContentIntent(pending)
             .setOngoing(true)

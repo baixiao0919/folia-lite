@@ -440,7 +440,7 @@ class RemoteWindowService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Folia-Lite 妙控窗")
+            .setContentTitle("Folia 妙控窗")
             .setContentText("播放控制小窗")
             .setContentIntent(pending)
             .setOngoing(true)

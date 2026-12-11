@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, RefreshCw, Server, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, RefreshCw, Server, X } from 'lucide-react';
 import '@/components/login/login.css';
+import './feiniu-login.css';
 import {
     feiniuLogin,
     feiniuLogout,
@@ -47,7 +48,8 @@ type Props = {
 export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Props) {
     const initial = feiniuState();
     const [view, setView] = useState<View>(initial.loggedIn ? 'playlists' : 'login');
-    const [server, setServer] = useState(initial.server);
+    // 地址只回填脱敏后的样子没法用，索然留空让人重填
+    const [server, setServer] = useState('');
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [nickname, setNickname] = useState(initial.nickname);
@@ -58,6 +60,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
     const [playlistName, setPlaylistName] = useState('');
     const [tracks, setTracks] = useState<FeiniuTrack[]>([]);
     const [playingIndex, setPlayingIndex] = useState(-1);
+    // 登录成功那一下：先给一个对勾，再把界面交出去。
+    const [signedIn, setSignedIn] = useState(false);
 
     const loadPlaylists = async () => {
         setBusy('playlists');
@@ -109,7 +113,12 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
         setNickname(result.nickname ?? '');
         setPassword('');
         setPlaylists([]);
-        setView('playlists');
+        setSignedIn(true);
+        window.setTimeout(() => {
+            setSignedIn(false);
+            setView('playlists');
+            onPlayed?.();
+        }, 900);
     };
 
     const signOut = async () => {
@@ -152,7 +161,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                 }
                 onClick={event => event.stopPropagation()}
             >
-                <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-2.5">
+                <div className={`flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-2.5${home && view === 'login' ? ' hidden' : ''}`}>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-sky-300">
                         <Server size={15} />
                     </span>
@@ -195,57 +204,76 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
                     {/* ---------------------------------------------------------- 登录 */}
                     {view === 'login' && (
-                        <div className="flex flex-col gap-3">
-                            <div className="login-rise flex flex-col items-center gap-2 pt-7 text-center">
-                                <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/[0.07] text-sky-300">
-                                    <Server size={26} />
-                                </span>
-                                <div className="text-[15px] font-semibold text-white">登录飞牛</div>
-                                <div className="max-w-[280px] text-[12px] leading-5 text-white/50">
-                                    第一栏填飞牛 ID（如 baixiao）走外网中继，或填局域网 IP（如 192.168.1.10，端口默认 5666），也可以用自己反代的域名。
+                        <div className="flex min-h-full flex-col justify-center px-1 pb-10">
+                            {signedIn ? (
+                                <div className="feiniu-fade flex flex-col items-center gap-4 py-16">
+                                    <span className="relative grid h-16 w-16 place-items-center">
+                                        <span className="feiniu-ripple absolute inset-0 rounded-full border border-sky-400/60" />
+                                        <span className="feiniu-check grid h-16 w-16 place-items-center rounded-full bg-sky-500 text-[#04121a]">
+                                            <Check size={30} strokeWidth={3} />
+                                        </span>
+                                    </span>
+                                    <div className="text-[15px] font-semibold text-white">已连接</div>
+                                    <div className="text-[11.5px] text-white/40">{server ? '正在取你的音乐库…' : ''}</div>
                                 </div>
-                            </div>
+                            ) : (
+                                <>
+                                    <div className="login-rise text-[10px] font-medium tracking-[0.32em] text-white/30">
+                                        FOLIA · MUSIC
+                                    </div>
+                                    <div className="login-rise mt-3 text-[26px] font-semibold tracking-tight text-white" style={{ animationDelay: '40ms' }}>
+                                        登录飞牛
+                                    </div>
+                                    <div className="login-rise mt-2 max-w-[300px] text-[12.5px] leading-5 text-white/45" style={{ animationDelay: '80ms' }}>
+                                        连上 NAS 就能听自己的歌库。第一栏填飞牛 ID，或局域网里的 IP。
+                                    </div>
 
-                            <div className="login-in flex flex-col gap-2.5 pt-2">
-                                <input
-                                    className={inputClass}
-                                    placeholder="飞牛 ID 或 192.168.1.10"
-                                    value={server}
-                                    autoCapitalize="none"
-                                    autoCorrect="off"
-                                    onChange={event => setServer(event.target.value)}
-                                />
-                                <input
-                                    className={inputClass}
-                                    placeholder="账号"
-                                    value={username}
-                                    autoCapitalize="none"
-                                    autoCorrect="off"
-                                    onChange={event => setUsername(event.target.value)}
-                                />
-                                <input
-                                    className={inputClass}
-                                    type="password"
-                                    placeholder="密码"
-                                    value={password}
-                                    onChange={event => setPassword(event.target.value)}
-                                    onKeyDown={event => {
-                                        if (event.key === 'Enter') void submitLogin();
-                                    }}
-                                />
-                            </div>
+                                    <div className="login-in mt-8 flex w-full flex-col gap-3">
+                                        <input
+                                            className={inputClass}
+                                            placeholder="飞牛 ID 或 192.168.1.10"
+                                            value={server}
+                                            autoCapitalize="none"
+                                            autoCorrect="off"
+                                            onChange={event => setServer(event.target.value)}
+                                        />
+                                        <input
+                                            className={inputClass}
+                                            placeholder="账号"
+                                            value={username}
+                                            autoCapitalize="none"
+                                            autoCorrect="off"
+                                            onChange={event => setUsername(event.target.value)}
+                                        />
+                                        <input
+                                            className={inputClass}
+                                            type="password"
+                                            placeholder="密码"
+                                            value={password}
+                                            onChange={event => setPassword(event.target.value)}
+                                            onKeyDown={event => {
+                                                if (event.key === 'Enter') void submitLogin();
+                                            }}
+                                        />
+                                    </div>
 
-                            {error && <div className="text-[12px] text-red-400">{error}</div>}
+                                    {error && <div className="mt-3 text-[12px] leading-5 text-red-400">{error}</div>}
 
-                            <button
-                                type="button"
-                                disabled={busy === 'login'}
-                                onClick={() => void submitLogin()}
-                                className="mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 text-[15px] font-semibold text-[#04121a] transition-opacity active:opacity-85 disabled:opacity-60"
-                            >
-                                {busy === 'login' && <Loader2 size={16} className="animate-spin" />}
-                                {busy === 'login' ? '正在连 NAS…' : '登录'}
-                            </button>
+                                    <button
+                                        type="button"
+                                        disabled={busy === 'login'}
+                                        onClick={() => void submitLogin()}
+                                        className="feiniu-cta mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 text-[15px] font-semibold text-[#04121a] transition-transform active:scale-[0.99] disabled:opacity-60"
+                                    >
+                                        {busy === 'login' && <Loader2 size={16} className="animate-spin" />}
+                                        {busy === 'login' ? '正在连 NAS…' : '登录'}
+                                    </button>
+
+                                    <div className="mt-4 text-center text-[11px] text-white/25">
+                                        账号密码只在本机存一份登录凭证
+                                    </div>
+                                </>
+                            )}
                         </div>
                     )}
 

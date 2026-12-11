@@ -385,6 +385,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 开启时让内容避开状态栏/导航栏并一直显示它们；关闭时回到沉浸式全屏。 */
+    /** 通知权限（Android 13+）：媒体通知要在状态栏里显示，得先问一次。 */
+    fun ensureNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4102)
+    }
+
     fun applySystemBars(always: Boolean = Prefs.alwaysShowSystemBars) {
         FullscreenCutout.enabled = !always
         WindowCompat.setDecorFitsSystemWindows(window, always)
