@@ -166,6 +166,21 @@ object FeiniuApi {
         return objects(data).mapNotNull { toAlbum(it) }
     }
 
+    /** 我喜欢的（收藏）。 */
+    fun favoriteTracks(): List<Track> = paged("/favorite-track/list", emptyMap())
+
+    /** 收藏 / 取消收藏一首。飞牛用 POST + JSON body 的 `trackGUID`。 */
+    fun setFavorite(guid: String, liked: Boolean) {
+        if (guid.isBlank()) throw ApiException("这首没有 guid，收藏不了")
+        requestAt(
+            assetBase(),
+            if (liked) "/favorite-track/create" else "/favorite-track/delete",
+            emptyMap(),
+            JSONObject().put("trackGUID", guid),
+            anonymous = false,
+        )
+    }
+
     /** 全库搜索：`/search/track?q=`。 */
     fun search(keyword: String, limit: Int = 60): List<Track> {
         if (keyword.isBlank()) return emptyList()

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Boxes, Disc, FileText, Info, ListMusic, Settings, Sparkles } from 'lucide-react';
+import { Boxes, Disc, FileText, Info, Library, Settings, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PanelShell from '@/components/panelTab/shell/PanelShell';
 import PanelHandle from '@/components/panelTab/shell/PanelHandle';
@@ -13,14 +13,14 @@ import LiteLyricsTab from './LiteLyricsTab';
 import LiteAboutTab from './LiteAboutTab';
 import LiteAiTab from './LiteAiTab';
 import LiteModsTab from './LiteModsTab';
-import LiteQueueTab from './LiteQueueTab';
+import LiteFeiniuSheet from './LiteFeiniuSheet';
 import LiteErrorBoundary from './LiteErrorBoundary';
 
 // src/panel/LitePanel.tsx
 // 播放页右下那块面板：外壳、歌曲头、页签行、圆形把手全部是原版 panelTab/shell 的组件，
 // 页签是封面 / 设置 / 歌词 / 关于。「控制」页里的设置全部搬进了「设置」页。
 
-export type LitePanelTab = 'cover' | 'ai' | 'settings' | 'lyrics' | 'queue' | 'about' | 'mods';
+export type LitePanelTab = 'cover' | 'ai' | 'library' | 'settings' | 'lyrics' | 'about' | 'mods';
 
 type Props = {
     model: LiteModel;
@@ -34,11 +34,11 @@ type Props = {
     onOpenSleepTimer: () => void;
     onClosePanel: () => void;
     hidePanelHandle?: boolean;
-    /** 设置页里的「飞牛音乐」那一行：打开登录 / 歌单那一张弹层。 */
-    onOpenFeiniu: () => void;
+    /** 点了面板里的一首歌：收起面板，回歌词页看动画。 */
+    onFeiniuPlayed: () => void;
 };
 
-export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel, hidePanelHandle = false, onOpenFeiniu }: Props) {
+export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSettings, onStartHud, onOpenSleepTimer, onClosePanel, hidePanelHandle = false, onFeiniuPlayed }: Props) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<LitePanelTab>('cover');
 
@@ -55,7 +55,9 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
         { id: 'ai' as const, label: 'AI', icon: Sparkles },
         { id: 'settings' as const, label: '设置', icon: Settings },
         { id: 'lyrics' as const, label: t('localMusic.lyrics'), icon: FileText },
-        { id: 'queue' as const, label: '队列', icon: ListMusic },
+        // 这一格以前是「队列」（原生那套系统媒体的推断队列）。现在听的是 NAS 上的歌，
+        // 队列就是飞牛的歌单，直接把这页给飞牛用。
+        { id: 'library' as const, label: '歌单', icon: Library },
         { id: 'about' as const, label: '关于', icon: Info },
         { id: 'mods' as const, label: '模组', icon: Boxes },
     ];
@@ -112,12 +114,14 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                             onStartHud={onStartHud}
                             onOpenSleepTimer={onOpenSleepTimer}
                             onClosePanel={onClosePanel}
-                            onOpenFeiniu={onOpenFeiniu}
+                            onOpenFeiniu={() => setTab('library')}
                         />
                     </LiteErrorBoundary>
                 )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
-                {tab === 'queue' && <LiteQueueTab model={model} />}
+                {tab === 'library' && (
+                    <LiteFeiniuSheet embedded onClose={() => {}} onPlayed={onFeiniuPlayed} />
+                )}
                 {tab === 'about' && <LiteAboutTab model={model} />}
                 {tab === 'mods' && <LiteModsTab />}
             </PanelShell>

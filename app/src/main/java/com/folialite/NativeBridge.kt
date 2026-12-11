@@ -732,6 +732,16 @@ class NativeBridge(private val activity: MainActivity) {
             JSONObject().put("ok", true).put("items", feiniuTracksJson(com.folialite.feiniu.FeiniuApi.recentTracks(limit)))
         }
 
+        // 收藏：列表与收藏/取消
+        "favorites" -> JSONObject().put("ok", true).put("items", feiniuTracksJson(com.folialite.feiniu.FeiniuApi.favoriteTracks()))
+
+        "favorite" -> {
+            val guid = args.optString("guid")
+            val liked = args.optBoolean("liked", true)
+            com.folialite.feiniu.FeiniuApi.setFavorite(guid, liked)
+            JSONObject().put("ok", true)
+        }
+
         // 全库搜索
         "search" -> {
             val keyword = args.optString("query")
@@ -787,6 +797,7 @@ class NativeBridge(private val activity: MainActivity) {
      *  - `recent`       最近播放
      *  - `album:<guid>` 某张专辑
      *  - `search:<词>`  搜索结果的当前页
+     *  - `favorites`    我喜欢的
      *  - 其它           当成歌单 guid
      */
     private fun feiniuTracks(playlistId: String): List<com.folialite.feiniu.FeiniuApi.Track> = when {
@@ -794,6 +805,7 @@ class NativeBridge(private val activity: MainActivity) {
         playlistId == "recent" -> com.folialite.feiniu.FeiniuApi.recentTracks(100)
         playlistId.startsWith("album:") -> com.folialite.feiniu.FeiniuApi.albumTracks(playlistId.removePrefix("album:"))
         playlistId.startsWith("search:") -> com.folialite.feiniu.FeiniuApi.search(playlistId.removePrefix("search:"))
+        playlistId == "favorites" -> com.folialite.feiniu.FeiniuApi.favoriteTracks()
         else -> com.folialite.feiniu.FeiniuApi.playlistTracks(playlistId)
     }
 

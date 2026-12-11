@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, RefreshCw, Search, Server, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, RefreshCw, Search, Server, X } from 'lucide-react';
 import '@/components/login/login.css';
 import './feiniu-login.css';
 import {
     feiniuAlbums,
+    feiniuFavorite,
+    feiniuFavorites,
     feiniuDiscover,
     feiniuLogin,
     feiniuLogout,
@@ -47,9 +49,16 @@ type Props = {
     onPlayed?: () => void;
     /** 当首页用：整屏铺满、没有遮罩、没有关闭按钮。 */
     home?: boolean;
+    /**
+     * 嵌进播放面板的页签里用。
+     *
+     * 以前这里是整屏弹层，跟底栏那张面板是两套东西：在下面点的设置、在上面点的歌单，
+     * 互不相干。现在歌单直接长在面板里，和封面/歌词/设置同一排按钮，切换不用先退出去。
+     */
+    embedded?: boolean;
 };
 
-export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Props) {
+export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embedded = false }: Props) {
     const initial = feiniuState();
     const [view, setView] = useState<View>(initial.loggedIn ? 'playlists' : 'login');
     // 地址只回填脱敏后的样子没法用，索然留空让人重填
@@ -63,6 +72,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
     // 首页那两栏：最近播放与最近添加专辑。取不到就整栏不显示，不占位报错。
     const [recent, setRecent] = useState<FeiniuTrack[]>([]);
     const [query, setQuery] = useState('');
+    // 收藏过的 guid：行尾那颗心按它点亮。缓存一份，收藏时先改本地再发请求，失败了回滚。
+    const [favs, setFavs] = useState<Set<string>>(new Set());
     const [albums, setAlbums] = useState<FeiniuAlbum[]>([]);
     const [playlistId, setPlaylistId] = useState('');
     const [playlistName, setPlaylistName] = useState('');
@@ -87,6 +98,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
         // 这两栏是「有就显示」：飞牛某些版本的接口没开，失败了就静默留空。
         void feiniuRecent(20).then(setRecent).catch(() => setRecent([]));
         void feiniuAlbums(12).then(setAlbums).catch(() => setAlbums([]));
+        void feiniuFavorites().then(list => setFavs(new Set(list.map(item => item.guid)))).catch(() => {});
     };
 
     useEffect(() => {
@@ -156,6 +168,28 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
         onPlayed?.();
     };
 
+    // 收藏：先点亮再请求；失败就翻回去并把原因写在列表上方
+    const toggleFav = async (track: FeiniuTrack) => {
+        const liked = !favs.has(track.guid);
+        setFavs(prev => {
+            const next = new Set(prev);
+            if (liked) next.add(track.guid);
+            else next.delete(track.guid);
+            return next;
+        });
+        try {
+            await feiniuFavorite(track.guid, liked);
+        } catch (e) {
+            setFavs(prev => {
+                const next = new Set(prev);
+                if (liked) next.delete(track.guid);
+                else next.add(track.guid);
+                return next;
+            });
+            setError(e instanceof Error ? e.message : '收藏失败');
+        }
+    };
+
     // 搜索：结果也当作一个「歌单」进曲目页，播放时原生按同一个关键词重取，索引对得上
     const submitSearch = async () => {
         const keyword = query.trim();
@@ -183,18 +217,22 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
     return (
         <div
             className={
-                home
-                    ? 'fixed inset-0 z-[200] flex flex-col overflow-hidden bg-[#0b0b0d]'
-                    : 'fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xl'
+                embedded
+                    ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+                    : home
+                        ? 'fixed inset-0 z-[200] flex flex-col overflow-hidden bg-[#0b0b0d]'
+                        : 'fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xl'
             }
-            onClick={home ? undefined : onClose}
+            onClick={embedded || home ? undefined : onClose}
         >
             <div
                 data-testid="feiniu-sheet"
                 className={
-                    home
-                        ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#0b0b0d]'
-                        : 'lite-ui-zoom flex h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md'
+                    embedded
+                        ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden'
+                        : home
+                            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#0b0b0d]'
+                            : 'lite-ui-zoom flex h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl backdrop-blur-md'
                 }
                 onClick={event => event.stopPropagation()}
             >
@@ -226,7 +264,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                             <RefreshCw size={16} />
                         </button>
                     )}
-                    {!home && (
+                    {!home && !embedded && (
                         <button
                             type="button"
                             onClick={onClose}
@@ -456,6 +494,18 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                                     <Disc3 size={44} className="absolute -bottom-1 -right-1 text-white/25" />
                                 </button>
 
+                                <button
+                                    type="button"
+                                    onClick={() => void openPlaylist('favorites', '我喜欢的')}
+                                    className="relative aspect-square overflow-hidden rounded-2xl bg-gradient-to-br from-rose-500/80 to-pink-600/80 p-3 text-left active:opacity-90"
+                                >
+                                    <span className="text-[15px] font-semibold text-white">我喜欢的</span>
+                                    <span className="mt-0.5 block text-[11px] text-white/70">
+                                        {favs.size ? `${favs.size} 首` : '收藏'}
+                                    </span>
+                                    <Heart size={42} className="absolute -bottom-1 -right-1 text-white/25" />
+                                </button>
+
                                 {playlists.map(playlist => (
                                     <button
                                         key={playlist.id}
@@ -531,6 +581,21 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                                         </span>
                                         <button
                                             type="button"
+                                            aria-label={favs.has(track.guid) ? `取消收藏 ${track.title || '这首'}` : `收藏 ${track.title || '这首'}`}
+                                            onClick={event => {
+                                                event.stopPropagation();
+                                                void toggleFav(track);
+                                            }}
+                                            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors active:scale-95 ${
+                                                favs.has(track.guid)
+                                                    ? 'text-rose-400 hover:bg-white/10'
+                                                    : 'text-white/40 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <Heart size={16} fill={favs.has(track.guid) ? 'currentColor' : 'none'} />
+                                        </button>
+                                        <button
+                                            type="button"
                                             aria-label={`看 ${track.title || '这首'} 的 MV`}
                                             onClick={event => {
                                                 event.stopPropagation();
@@ -551,7 +616,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                             )}
                             {!busy && !tracks.length && !error && (
                                 <div className="flex flex-col items-center gap-2 py-12 text-[12px] text-white/40">
-                                    <Library size={18} />
+                                    <ListMusic size={18} />
                                     这个歌单是空的
                                 </div>
                             )}

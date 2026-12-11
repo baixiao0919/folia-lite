@@ -11,7 +11,7 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { usePlayerBottomBarLayoutStore } from '@/stores/usePlayerBottomBarLayoutStore';
 import { audioBands, audioPower } from '@/stores/motionSignals';
-import { ChevronLeft, Timer, Projector, Clapperboard, Library } from 'lucide-react';
+import { ChevronLeft, Timer, Projector, Clapperboard } from 'lucide-react';
 import type { Line } from '@/types';
 import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
@@ -20,7 +20,6 @@ import { openMv } from '../bridge';
 import { usePlayerBottomBarOffset } from '@/hooks/usePlayerBottomBarOffset';
 import { usePlayerChromeSettingsStore } from '@/stores/usePlayerChromeSettingsStore';
 import LitePanel from '../panel/LitePanel';
-import LiteFeiniuSheet from '../panel/LiteFeiniuSheet';
 import LiteSubtitleSettings from '../panel/LiteSubtitleSettings';
 import LiteVisualizerPicker from '../panel/LiteVisualizerPicker';
 import LiteSleepTimer from '../panel/LiteSleepTimer';
@@ -47,8 +46,6 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
     const [sleepOpen, setSleepOpen] = useState(false);
     const [hudActive, setHudActive] = useState(false);
     const [uiHidden, setUiHidden] = useState(false);
-    // 飞牛音乐那张弹层：登录、歌单、曲目都在里面。
-    const [feiniuOpen, setFeiniuOpen] = useState(false);
     const isPositioning = usePlayerBottomBarLayoutStore(state => state.isPositioning);
     useEffect(() => {
         if (!isPositioning) return;
@@ -250,17 +247,6 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
             {!uiHidden && !hudActive && (
                 <button
                     type="button"
-                    aria-label="音乐库"
-                    onClick={() => setFeiniuOpen(true)}
-                    className="lite-ui-zoom absolute right-16 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
-                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
-                >
-                    <Library size={18} />
-                </button>
-            )}
-            {!uiHidden && !hudActive && (
-                <button
-                    type="button"
                     aria-label="看这支 MV"
                     onClick={() => openMv(model.song?.name ?? '', model.song?.artists?.[0]?.name ?? '')}
                     className="lite-ui-zoom absolute right-28 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
@@ -301,11 +287,8 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     onOpenSleepTimer={() => setSleepOpen(true)}
                     onClosePanel={() => setPanelOpen(false)}
                     hidePanelHandle={lockMode}
-                    onOpenFeiniu={() => setFeiniuOpen(true)}
+                    onFeiniuPlayed={() => setPanelOpen(false)}
                 />
-            )}
-            {feiniuOpen && !hudActive && (
-                <LiteFeiniuSheet onClose={() => setFeiniuOpen(false)} />
             )}
             {subtitleOpen && !hudActive && (
                 <LiteSubtitleSettings theme={model.theme} onClose={() => setSubtitleOpen(false)} />

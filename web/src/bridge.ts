@@ -1428,6 +1428,20 @@ export async function feiniuRecent(limit = 20): Promise<FeiniuTrack[]> {
     return (payload.items ?? []) as FeiniuTrack[];
 }
 
+/** 我喜欢的（收藏）。 */
+export async function feiniuFavorites(): Promise<FeiniuTrack[]> {
+    const payload = await feiniuCall('favorites');
+    if (!payload.ok) throw new Error(payload.message || '取收藏失败');
+    return (payload.items ?? []) as FeiniuTrack[];
+}
+
+/** 收藏 / 取消收藏。失败会抛，调用点自己回滚按钮状态。 */
+export async function feiniuFavorite(guid: string, liked: boolean) {
+    const payload = await feiniuCall('favorite', { guid, liked });
+    if (!payload.ok) throw new Error(payload.message || '收藏失败');
+    return payload;
+}
+
 /** 全库搜索。 */
 export async function feiniuSearch(query: string): Promise<FeiniuTrack[]> {
     const payload = await feiniuCall('search', { query });
