@@ -34,6 +34,14 @@ object FeiniuApi {
         val trackCount: Int,
     )
 
+    data class Album(
+        val id: String,
+        val name: String,
+        val artist: String,
+        val coverId: String,
+        val trackCount: Int,
+    )
+
     data class Track(
         val guid: String,
         val title: String,
@@ -133,6 +141,45 @@ object FeiniuApi {
 
     /** 「全部歌曲」。 */
     fun allTracks(): List<Track> = paged("/track/list", emptyMap())
+
+    /**
+     * 「最近播放」。
+     *
+     * 飞牛的 `/play-history/list` 有两种返回形态（试过的服务端版本不一样）：
+     * 一种是直接给曲目对象，一种是 `{ playedAt, track: {...} }` 的播放记录。两种都认，
+     * 认不出来的整条跳过——首页这一栏宁可少几首，也不能因为一条脏数据整栏报错。
+     */
+    fun recentTracks(limit: Int = 20): List<Track> {
+        val data = request(assetBase(), "/play-history/list", mapOf("page" to "1", "size" to "$limit"))
+        return objects(data).mapNotNull { item ->
+            val raw = item.optJSONObject("track")
+                ?: item.optJSONObject("music")
+                ?: item.optJSONObject("song")
+                ?: item
+            toTrack(raw)
+        }
+    }
+
+    /** 「最近添加专辑」：`/album/list` 默认就是新的在前。 */
+    fun albums(limit: Int = 12): List<Album> {
+        val data = request(assetBase(), "/album/list", mapOf("page" to "1", "size" to "$limit"))
+        return objects(data).mapNotNull { toAlbum(it) }
+    }
+
+    /** 全库搜索：`/search/track?q=`。 */
+    fun search(keyword: String, limit: Int = 60): List<Track> {
+        if (keyword.isBlank()) return emptyList()
+        val data = request(
+            assetBase(),
+            "/search/track",
+            mapOf("q" to keyword, "page" to "1", "size" to "${limit.coerceAtMost(MAX_PAGE_SIZE)}"),
+        )
+        return objects(data).mapNotNull { toTrack(it) }
+    }
+
+    /** 某个专辑里的曲目。 */
+    fun albumTracks(albumGuid: String): List<Track> =
+        paged("/track/album-detail/list", mapOf("albumGUID" to albumGuid))
 
     /** 曲目流地址（真实 NAS 地址，交给 LoopbackProxy 补 Cookie）。 */
     fun streamUrl(guid: String): String =
@@ -242,6 +289,23 @@ object FeiniuApi {
             if (value > 0) return value
         }
         return 0
+    }
+
+    private fun toAlbum(item: JSONObject): Album? {
+        val id = item.optString("guid").ifBlank { item.optString("id") }
+        if (id.isBlank()) return null
+        val artists = item.optJSONArray("artists")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+            }
+        } ?: emptyList()
+        return Album(
+            id = id,
+            name = item.optString("name").ifBlank { "未知专辑" },
+            artist = artists.joinToString("/").ifBlank { item.optString("artist") }.ifBlank { "未知歌手" },
+            coverId = item.optString("coverId"),
+            trackCount = item.optInt("trackCount", 0),
+        )
     }
 
     private fun toPlaylist(item: JSONObject): Playlist? {

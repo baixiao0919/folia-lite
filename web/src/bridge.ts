@@ -1334,6 +1334,14 @@ export type FeiniuTrack = {
     cover: string;
 };
 
+export type FeiniuAlbum = {
+    id: string;
+    name: string;
+    artist: string;
+    trackCount: number;
+    cover: string;
+};
+
 type FeiniuPayload = { ok: boolean; message?: string; items?: unknown[]; server?: string; nickname?: string };
 
 const feiniuCallbacks = new Map<string, (payload: FeiniuPayload) => void>();
@@ -1413,6 +1421,27 @@ export async function feiniuTracks(playlistId: string): Promise<FeiniuTrack[]> {
 }
 
 /** 整张列表进队列，从这一首开始。播放由原生服务接手，网页只管点。 */
+/** 首页「最近播放」：飞牛的播放历史（原生取前 limit 条）。 */
+export async function feiniuRecent(limit = 20): Promise<FeiniuTrack[]> {
+    const payload = await feiniuCall('recent', { limit });
+    if (!payload.ok) throw new Error(payload.message || '取最近播放失败');
+    return (payload.items ?? []) as FeiniuTrack[];
+}
+
+/** 全库搜索。 */
+export async function feiniuSearch(query: string): Promise<FeiniuTrack[]> {
+    const payload = await feiniuCall('search', { query });
+    if (!payload.ok) throw new Error(payload.message || '搜索失败');
+    return (payload.items ?? []) as FeiniuTrack[];
+}
+
+/** 首页「最近添加专辑」。 */
+export async function feiniuAlbums(limit = 12): Promise<FeiniuAlbum[]> {
+    const payload = await feiniuCall('albums', { limit });
+    if (!payload.ok) throw new Error(payload.message || '取专辑失败');
+    return (payload.items ?? []) as FeiniuAlbum[];
+}
+
 export async function feiniuPlay(playlistId: string, index: number) {
     return feiniuCall('play', { playlistId, index });
 }

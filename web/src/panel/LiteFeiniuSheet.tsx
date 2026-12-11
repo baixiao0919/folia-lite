@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, RefreshCw, Server, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, RefreshCw, Search, Server, X } from 'lucide-react';
 import '@/components/login/login.css';
 import './feiniu-login.css';
 import {
+    feiniuAlbums,
     feiniuDiscover,
     feiniuLogin,
     feiniuLogout,
     feiniuPlay,
     feiniuPlaylists,
+    feiniuRecent,
     feiniuState,
     feiniuTracks,
     openMv,
+    type FeiniuAlbum,
     type FeiniuPlaylist,
     type FeiniuTrack,
 } from '../bridge';
@@ -57,6 +60,10 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const [playlists, setPlaylists] = useState<FeiniuPlaylist[]>([]);
+    // 首页那两栏：最近播放与最近添加专辑。取不到就整栏不显示，不占位报错。
+    const [recent, setRecent] = useState<FeiniuTrack[]>([]);
+    const [query, setQuery] = useState('');
+    const [albums, setAlbums] = useState<FeiniuAlbum[]>([]);
     const [playlistId, setPlaylistId] = useState('');
     const [playlistName, setPlaylistName] = useState('');
     const [tracks, setTracks] = useState<FeiniuTrack[]>([]);
@@ -77,6 +84,9 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
         } finally {
             setBusy('');
         }
+        // 这两栏是「有就显示」：飞牛某些版本的接口没开，失败了就静默留空。
+        void feiniuRecent(20).then(setRecent).catch(() => setRecent([]));
+        void feiniuAlbums(12).then(setAlbums).catch(() => setAlbums([]));
     };
 
     useEffect(() => {
@@ -129,6 +139,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
         await feiniuLogout();
         setNickname('');
         setPlaylists([]);
+        setRecent([]);
+        setAlbums([]);
         setTracks([]);
         setView('login');
     };
@@ -137,6 +149,27 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
         if (track.unavailable) return;
         setPlayingIndex(track.index);
         const result = await feiniuPlay(playlistId, track.index);
+        if (!result.ok) {
+            setError(result.message || '这首放不了');
+            return;
+        }
+        onPlayed?.();
+    };
+
+    // 搜索：结果也当作一个「歌单」进曲目页，播放时原生按同一个关键词重取，索引对得上
+    const submitSearch = async () => {
+        const keyword = query.trim();
+        if (!keyword) return;
+        await openPlaylist(`search:${keyword}`, `搜索 · ${keyword}`);
+    };
+
+    // 首页那两栏点进去：最近播放直接放，专辑进曲目页
+    const playRecent = async (track: FeiniuTrack) => {
+        if (track.unavailable) return;
+        setPlaylistId('recent');
+        setPlaylistName('最近播放');
+        setPlayingIndex(track.index);
+        const result = await feiniuPlay('recent', track.index);
         if (!result.ok) {
             setError(result.message || '这首放不了');
             return;
@@ -324,6 +357,21 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                         <div className="flex flex-col pt-3">
                             {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
 
+                            {/* 搜索：回车即搜，结果进曲目页 */}
+                            <div className="relative pb-3">
+                                <Search size={15} className="pointer-events-none absolute left-3 top-[13px] text-white/35" />
+                                <input
+                                    value={query}
+                                    onChange={event => setQuery(event.target.value)}
+                                    onKeyDown={event => {
+                                        if (event.key === 'Enter') void submitSearch();
+                                    }}
+                                    placeholder="搜 NAS 上的歌"
+                                    className={`${inputClass} pl-9`}
+                                />
+                            </div>
+
+
                             {busy === 'playlists' && !playlists.length && (
                                 <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-white/40">
                                     <Loader2 size={14} className="animate-spin" />正在取歌单…
@@ -331,6 +379,70 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                             )}
                             {!busy && !playlists.length && !error && (
                                 <div className="py-10 text-center text-[12px] text-white/40">NAS 上还没有歌单</div>
+                            )}
+
+                            {/* 最近播放：飞牛的播放历史，横着滑，点一下直接放 */}
+                            {recent.length > 0 && (
+                                <div className="pb-4">
+                                    <div className="pb-2 text-[12px] font-medium text-white/55">最近播放</div>
+                                    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+                                        {recent.slice(0, 12).map(track => (
+                                            <button
+                                                key={`recent-${track.guid}-${track.index}`}
+                                                type="button"
+                                                disabled={track.unavailable}
+                                                onClick={() => void playRecent(track)}
+                                                className="w-[104px] shrink-0 text-left active:opacity-80 disabled:opacity-40"
+                                            >
+                                                <span className="relative block aspect-square overflow-hidden rounded-xl bg-white/[0.06]">
+                                                    {track.cover ? (
+                                                        <img src={track.cover} alt="" className="h-full w-full object-cover" />
+                                                    ) : (
+                                                        <span className="grid h-full w-full place-items-center text-white/25">
+                                                            <Disc3 size={24} />
+                                                        </span>
+                                                    )}
+                                                    {playingIndex === track.index && playlistId === 'recent' && (
+                                                        <span className="absolute inset-0 grid place-items-center bg-black/40 text-white">
+                                                            <ListMusic size={18} />
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span className="mt-1.5 block truncate text-[12px] text-white/90">{track.title}</span>
+                                                <span className="block truncate text-[10.5px] text-white/45">{track.artist}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* 最近添加专辑：点进去看这张专辑的歌 */}
+                            {albums.length > 0 && (
+                                <div className="pb-4">
+                                    <div className="pb-2 text-[12px] font-medium text-white/55">最近添加专辑</div>
+                                    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+                                        {albums.map(album => (
+                                            <button
+                                                key={`album-${album.id}`}
+                                                type="button"
+                                                onClick={() => void openPlaylist(`album:${album.id}`, album.name)}
+                                                className="w-[112px] shrink-0 text-left active:opacity-80"
+                                            >
+                                                <span className="relative block aspect-square overflow-hidden rounded-xl bg-white/[0.06]">
+                                                    {album.cover ? (
+                                                        <img src={album.cover} alt="" className="h-full w-full object-cover" />
+                                                    ) : (
+                                                        <span className="grid h-full w-full place-items-center text-white/25">
+                                                            <Disc3 size={26} />
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span className="mt-1.5 block truncate text-[12px] text-white/90">{album.name}</span>
+                                                <span className="block truncate text-[10.5px] text-white/45">{album.artist}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
                             )}
 
                             <div className="grid grid-cols-2 gap-2.5">

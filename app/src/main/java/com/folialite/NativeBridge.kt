@@ -726,6 +726,36 @@ class NativeBridge(private val activity: MainActivity) {
 
         "tracks" -> JSONObject().put("ok", true).put("items", feiniuTracksJson(feiniuTracks(args.optString("playlistId"))))
 
+        // 首页「最近播放」：飞牛的播放历史，取前 20 条。
+        "recent" -> {
+            val limit = args.optInt("limit", 20)
+            JSONObject().put("ok", true).put("items", feiniuTracksJson(com.folialite.feiniu.FeiniuApi.recentTracks(limit)))
+        }
+
+        // 全库搜索
+        "search" -> {
+            val keyword = args.optString("query")
+            JSONObject().put("ok", true).put("items", feiniuTracksJson(com.folialite.feiniu.FeiniuApi.search(keyword)))
+        }
+
+        // 首页「最近添加专辑」：只给卡片要的四个字段，曲目等点进去再取。
+        "albums" -> {
+            val limit = args.optInt("limit", 12)
+            val array = JSONArray()
+            com.folialite.feiniu.FeiniuApi.albums(limit).forEach { album ->
+                array.put(
+                    JSONObject().apply {
+                        put("id", album.id)
+                        put("name", album.name)
+                        put("artist", album.artist)
+                        put("trackCount", album.trackCount)
+                        put("cover", com.folialite.feiniu.FeiniuApi.coverUrl(album.coverId, 240))
+                    },
+                )
+            }
+            JSONObject().put("ok", true).put("items", array)
+        }
+
         "play" -> {
             val list = feiniuTracks(args.optString("playlistId"))
             val index = args.optInt("index", 0)
@@ -751,9 +781,21 @@ class NativeBridge(private val activity: MainActivity) {
         else -> JSONObject().put("ok", false).put("message", "未知操作：$method")
     }
 
-    private fun feiniuTracks(playlistId: String): List<com.folialite.feiniu.FeiniuApi.Track> =
-        if (playlistId == "all-tracks") com.folialite.feiniu.FeiniuApi.allTracks()
-        else com.folialite.feiniu.FeiniuApi.playlistTracks(playlistId)
+    /**
+     * 取一组曲目。id 用前缀区分来源：
+     *  - `all-tracks`   全部歌曲
+     *  - `recent`       最近播放
+     *  - `album:<guid>` 某张专辑
+     *  - `search:<词>`  搜索结果的当前页
+     *  - 其它           当成歌单 guid
+     */
+    private fun feiniuTracks(playlistId: String): List<com.folialite.feiniu.FeiniuApi.Track> = when {
+        playlistId == "all-tracks" -> com.folialite.feiniu.FeiniuApi.allTracks()
+        playlistId == "recent" -> com.folialite.feiniu.FeiniuApi.recentTracks(100)
+        playlistId.startsWith("album:") -> com.folialite.feiniu.FeiniuApi.albumTracks(playlistId.removePrefix("album:"))
+        playlistId.startsWith("search:") -> com.folialite.feiniu.FeiniuApi.search(playlistId.removePrefix("search:"))
+        else -> com.folialite.feiniu.FeiniuApi.playlistTracks(playlistId)
+    }
 
     private fun feiniuTracksJson(list: List<com.folialite.feiniu.FeiniuApi.Track>): JSONArray {
         val array = JSONArray()
