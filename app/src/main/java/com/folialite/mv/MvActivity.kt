@@ -100,16 +100,31 @@ class MvActivity : AppCompatActivity() {
     // ---------------- 界面 ----------------
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0B0F"))
+        // 整屏就是画面：控制条和候选列表压在上面，不再上下切块分屏。
+        val root = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
         }
 
-        // 顶部：标题 + 画质 + 关闭
+        playerView = PlayerView(this).apply {
+            useController = false
+            setShowNextButton(false)
+            setShowPreviousButton(false)
+            setBackgroundColor(Color.BLACK)
+        }
+        playerView.player = player
+        root.addView(playerView, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+
+        // 顶部：标题 + 画质 + 关闭，压在画面上（背景是一层从黑到透明的渐变）
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(10), dp(8))
+            setPadding(dp(14), dp(18), dp(12), dp(10))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#CC000000"), Color.TRANSPARENT),
+            )
         }
         titleView = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -118,6 +133,16 @@ class MvActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
         }
         topBar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val playPause = chip("⏯").apply {
+            setOnClickListener {
+                if (player.isPlaying) player.pause() else player.play()
+            }
+        }
+        topBar.addView(
+            playPause,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginStart = dp(8) },
+        )
 
         qualityButton = chip("画质").apply {
             setOnClickListener { cycleQuality() }
@@ -133,22 +158,23 @@ class MvActivity : AppCompatActivity() {
             close,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginStart = dp(8) },
         )
-        root.addView(topBar)
+        root.addView(topBar, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { gravity = Gravity.TOP })
 
-        // 画面
-        playerView = PlayerView(this).apply {
-            useController = true
-            setShowNextButton(false)
-            setShowPreviousButton(false)
-            setBackgroundColor(Color.BLACK)
+        // 底部：片源 + 状态 + 候选，半透明压在画面下沿
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E60B0B0F"))
+                cornerRadius = dp(18).toFloat()
+            }
+            setPadding(0, dp(10), 0, 0)
         }
-        root.addView(playerView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f))
-        playerView.player = player
 
-        // 片源
         val sourceRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(8), dp(10), dp(4))
+            setPadding(dp(10), 0, dp(10), dp(2))
         }
         MvApi.SOURCES.forEach { id ->
             val item = chip(MvApi.sourceLabel(id)).apply { setOnClickListener { selectSource(id) } }
@@ -158,29 +184,65 @@ class MvActivity : AppCompatActivity() {
                 marginEnd = dp(4)
             })
         }
-        root.addView(sourceRow)
+        bottom.addView(sourceRow)
 
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(6), dp(10), dp(2))
+        }
         statusView = TextView(this).apply {
             setTextColor(Color.parseColor("#8B8F9E"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setPadding(dp(16), dp(4), dp(16), dp(4))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             text = "正在搜…"
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        root.addView(statusView)
+        headRow.addView(statusView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        listToggle = chip("收起").apply { setOnClickListener { toggleList() } }
+        headRow.addView(
+            listToggle,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginStart = dp(8) },
+        )
+        bottom.addView(headRow)
 
-        // 候选
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList<String>())
         listView = ListView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0B0F"))
+            setBackgroundColor(Color.TRANSPARENT)
             setOnItemClickListener { _, _, position, _ ->
                 candidates.getOrNull(position)?.let { playCandidate(it) }
             }
         }
         listView.adapter = adapter
-        root.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 4f))
+        bottom.addView(listView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(230),
+        ))
+
+        root.addView(bottom, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { gravity = Gravity.BOTTOM })
+
+        // 点画面：控制条和列表一起隐/现，只留影
+        playerView.setOnClickListener { toggleChrome(topBar, bottom) }
 
         setContentView(root)
         paintChips()
+    }
+
+    private var listToggle: TextView? = null
+    private var chromeVisible = true
+
+    private fun toggleList() {
+        val showing = listView.visibility == View.VISIBLE
+        listView.visibility = if (showing) View.GONE else View.VISIBLE
+        listToggle?.text = if (showing) "候选" else "收起"
+    }
+
+    private fun toggleChrome(topBar: View, bottom: View) {
+        chromeVisible = !chromeVisible
+        val alpha = if (chromeVisible) 1f else 0f
+        topBar.animate().alpha(alpha).setDuration(180).start()
+        bottom.animate().alpha(alpha).setDuration(180).start()
     }
 
     private fun chip(text: String): TextView = TextView(this).apply {

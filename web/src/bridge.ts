@@ -1417,6 +1417,13 @@ export async function feiniuPlay(playlistId: string, index: number) {
     return feiniuCall('play', { playlistId, index });
 }
 
+/** 扫局域网里的飞牛（原生按 /24 探 5666），返回可直接填进地址栏的值。 */
+export async function feiniuDiscover(): Promise<string[]> {
+    const payload = await feiniuCall('discover');
+    if (!payload.ok) throw new Error(payload.message || '没扫到局域网里的 NAS');
+    return (payload.items ?? []) as string[];
+}
+
 export async function feiniuLogout() {
     return feiniuCall('logout');
 }

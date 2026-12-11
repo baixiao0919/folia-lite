@@ -3,6 +3,7 @@ import { Check, ChevronLeft, Clapperboard, Disc3, ListMusic, Loader2, LogOut, Re
 import '@/components/login/login.css';
 import './feiniu-login.css';
 import {
+    feiniuDiscover,
     feiniuLogin,
     feiniuLogout,
     feiniuPlay,
@@ -62,6 +63,9 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
     const [playingIndex, setPlayingIndex] = useState(-1);
     // 登录成功那一下：先给一个对勾，再把界面交出去。
     const [signedIn, setSignedIn] = useState(false);
+    // 局域网里扫到的 NAS：点一条就把地址填上去
+    const [found, setFound] = useState<string[]>([]);
+    const [scanning, setScanning] = useState(false);
 
     const loadPlaylists = async () => {
         setBusy('playlists');
@@ -269,6 +273,44 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                                         {busy === 'login' ? '正在连 NAS…' : '登录'}
                                     </button>
 
+                                    <button
+                                        type="button"
+                                        disabled={scanning}
+                                        onClick={async () => {
+                                            setScanning(true);
+                                            setFound([]);
+                                            try {
+                                                const list = await feiniuDiscover();
+                                                setFound(list);
+                                                if (list.length === 1) setServer(list[0]);
+                                                if (!list.length) setError('这个网段里没扫到：确认 NAS 和手机在同一个 Wi-Fi');
+                                            } catch (e) {
+                                                setError(e instanceof Error ? e.message : '扫描失败');
+                                            } finally {
+                                                setScanning(false);
+                                            }
+                                        }}
+                                        className="mt-4 inline-flex items-center justify-center gap-1.5 self-center text-[12px] text-white/45 transition-colors hover:text-white/70 disabled:opacity-50"
+                                    >
+                                        {scanning && <Loader2 size={12} className="animate-spin" />}
+                                        {scanning ? '正在扫描局域网…' : '发现局域网内服务器'}
+                                    </button>
+
+                                    {found.length > 0 && (
+                                        <div className="mt-3 flex flex-col gap-1.5">
+                                            {found.map(server => (
+                                                <button
+                                                    key={server}
+                                                    type="button"
+                                                    onClick={() => setServer(server)}
+                                                    className="rounded-xl bg-white/[0.06] px-3 py-2 text-left text-[12.5px] text-white/80"
+                                                >
+                                                    {server}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+
                                     <div className="mt-4 text-center text-[11px] text-white/25">
                                         账号密码只在本机存一份登录凭证
                                     </div>
@@ -279,24 +321,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
 
                     {/* ---------------------------------------------------------- 歌单 */}
                     {view === 'playlists' && (
-                        <div className="flex flex-col pt-2">
+                        <div className="flex flex-col pt-3">
                             {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
-
-                            <button
-                                type="button"
-                                onClick={() => void openPlaylist(ALL_TRACKS, '全部歌曲')}
-                                className="flex min-h-12 items-center gap-3 rounded-xl px-1 py-1.5 text-left hover:bg-white/[0.06]"
-                            >
-                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
-                                    <Disc3 size={18} />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-[14px] text-white">全部歌曲</span>
-                                    <span className="block truncate text-[11px] text-white/40">整个曲库</span>
-                                </span>
-                            </button>
-
-                            <div className="my-1 h-px bg-white/10" />
 
                             {busy === 'playlists' && !playlists.length && (
                                 <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-white/40">
@@ -307,28 +333,40 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false }: Pro
                                 <div className="py-10 text-center text-[12px] text-white/40">NAS 上还没有歌单</div>
                             )}
 
-                            {playlists.map(playlist => (
+                            <div className="grid grid-cols-2 gap-2.5">
                                 <button
-                                    key={playlist.id}
                                     type="button"
-                                    onClick={() => void openPlaylist(playlist.id, playlist.name)}
-                                    className="flex min-h-12 items-center gap-3 rounded-xl px-1 py-1.5 text-left hover:bg-white/[0.06]"
+                                    onClick={() => void openPlaylist(ALL_TRACKS, '全部歌曲')}
+                                    className="relative aspect-square overflow-hidden rounded-2xl bg-gradient-to-br from-sky-500/80 to-indigo-600/80 p-3 text-left active:opacity-90"
                                 >
-                                    {playlist.cover ? (
-                                        <img src={playlist.cover} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-                                    ) : (
-                                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
-                                            <ListMusic size={17} />
-                                        </span>
-                                    )}
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[14px] text-white">{playlist.name}</span>
-                                        <span className="block truncate text-[11px] text-white/40">
-                                            {playlist.trackCount ? `${playlist.trackCount} 首` : '歌单'}
-                                        </span>
-                                    </span>
+                                    <span className="text-[15px] font-semibold text-white">全部歌曲</span>
+                                    <span className="mt-0.5 block text-[11px] text-white/70">整个曲库</span>
+                                    <Disc3 size={44} className="absolute -bottom-1 -right-1 text-white/25" />
                                 </button>
-                            ))}
+
+                                {playlists.map(playlist => (
+                                    <button
+                                        key={playlist.id}
+                                        type="button"
+                                        onClick={() => void openPlaylist(playlist.id, playlist.name)}
+                                        className="relative aspect-square overflow-hidden rounded-2xl bg-white/[0.06] text-left active:opacity-90"
+                                    >
+                                        {playlist.cover ? (
+                                            <img src={playlist.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                                        ) : (
+                                            <span className="absolute inset-0 grid place-items-center text-white/25">
+                                                <ListMusic size={40} />
+                                            </span>
+                                        )}
+                                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2.5 pt-8">
+                                            <span className="block truncate text-[13.5px] font-medium text-white">{playlist.name}</span>
+                                            <span className="block truncate text-[10.5px] text-white/55">
+                                                {playlist.trackCount ? `${playlist.trackCount} 首` : '歌单'}
+                                            </span>
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     )}
 

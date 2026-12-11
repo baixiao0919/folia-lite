@@ -780,6 +780,12 @@ class NativeBridge(private val activity: MainActivity) {
             JSONObject().put("ok", true)
         }
 
+        "discover" -> {
+            val array = JSONArray()
+            com.folialite.feiniu.FeiniuDiscovery.scan().forEach { server -> array.put(server) }
+            JSONObject().put("ok", true).put("items", array)
+        }
+
         "logout" -> {
             com.folialite.feiniu.FeiniuPlayer.stop()
             com.folialite.feiniu.FeiniuStore.clearSession()
