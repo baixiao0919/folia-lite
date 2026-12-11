@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -21,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 鏈湴榛樿锛汣I 鐢?-PversionName=... -PversionCode=... 浠?release tag 娉ㄥ叆銆?
-        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 210
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.2.1"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 134
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.3.4-fn"
         buildConfigField(
             "String",
             "UPDATE_REPO",
