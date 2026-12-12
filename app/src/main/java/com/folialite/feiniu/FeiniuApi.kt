@@ -39,6 +39,12 @@ object FeiniuApi {
         val trackCount: Int,
     )
 
+    data class Artist(
+        val id: String,
+        val name: String,
+        val coverId: String,
+    )
+
     data class Album(
         val id: String,
         val name: String,
@@ -274,6 +280,18 @@ object FeiniuApi {
     }
 
     /** 某个专辑里的曲目。 */
+    /** 艺术家列表（首页横滑用）。接口没开就返回空，不算错。 */
+    fun artists(limit: Int = 24): List<Artist> = try {
+        val data = request(assetBase(), "/artist/list", mapOf("page" to "1", "size" to "$limit"))
+        objects(data).mapNotNull { toArtist(it) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** 某个艺术家的全部歌。 */
+    fun artistTracks(artistGuid: String): List<Track> =
+        paged("/track/artist-detail/list", mapOf("artistGUID" to artistGuid))
+
     fun albumTracks(albumGuid: String): List<Track> =
         paged("/track/album-detail/list", mapOf("albumGUID" to albumGuid))
 
@@ -424,6 +442,16 @@ object FeiniuApi {
             artist = artists.joinToString("/").ifBlank { item.optString("artist") }.ifBlank { "未知歌手" },
             coverId = coverIdOf(item),
             trackCount = item.optInt("trackCount", 0),
+        )
+    }
+
+    private fun toArtist(item: JSONObject): Artist? {
+        val id = item.optString("guid").ifBlank { item.optString("id") }
+        if (id.isBlank()) return null
+        return Artist(
+            id = id,
+            name = item.optString("name").ifBlank { "未知歌手" },
+            coverId = coverIdOf(item),
         )
     }
 

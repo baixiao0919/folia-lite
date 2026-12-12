@@ -772,6 +772,22 @@ class NativeBridge(private val activity: MainActivity) {
             JSONObject().put("ok", true).put("items", array)
         }
 
+        // 首页「歌手」横滑
+        "artists" -> {
+            val limit = args.optInt("limit", 24)
+            val array = JSONArray()
+            com.folialite.feiniu.FeiniuApi.artists(limit).forEach { artist ->
+                array.put(
+                    JSONObject().apply {
+                        put("id", artist.id)
+                        put("name", artist.name)
+                        put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(artist.coverId, 200))
+                    },
+                )
+            }
+            JSONObject().put("ok", true).put("items", array)
+        }
+
         "play" -> {
             val list = feiniuTracks(args.optString("playlistId"))
             val index = args.optInt("index", 0)
@@ -809,6 +825,7 @@ class NativeBridge(private val activity: MainActivity) {
     private fun feiniuTracks(playlistId: String): List<com.folialite.feiniu.FeiniuApi.Track> = when {
         playlistId == "all-tracks" -> com.folialite.feiniu.FeiniuApi.allTracks()
         playlistId == "recent" -> com.folialite.feiniu.FeiniuApi.recentTracks(100)
+        playlistId.startsWith("artist:") -> com.folialite.feiniu.FeiniuApi.artistTracks(playlistId.removePrefix("artist:"))
         playlistId.startsWith("album:") -> com.folialite.feiniu.FeiniuApi.albumTracks(playlistId.removePrefix("album:"))
         playlistId.startsWith("search:") -> com.folialite.feiniu.FeiniuApi.search(playlistId.removePrefix("search:"))
         playlistId == "favorites" -> com.folialite.feiniu.FeiniuApi.favoriteTracks()

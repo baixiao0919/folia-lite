@@ -5,6 +5,7 @@ import './feiniu-login.css';
 import {
     feiniuAddToPlaylist,
     feiniuAlbums,
+    feiniuArtists,
     feiniuFavorite,
     feiniuFavorites,
     feiniuDiscover,
@@ -17,6 +18,7 @@ import {
     feiniuTracks,
     openMv,
     type FeiniuAlbum,
+    type FeiniuArtist,
     type FeiniuPlaylist,
     type FeiniuTrack,
 } from '../bridge';
@@ -60,6 +62,8 @@ const Cover = ({
 };
 
 /** 没有封面时的底色：按名字散一个稳定的渐变，同一个歌单每次都是同一个色。 */
+const SEARCH_HISTORY_KEY = 'feiniu-search-history';
+
 const gradientOf = (name: string): string => {
     let hash = 0;
     for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 360;
@@ -107,6 +111,16 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
     const [addTrack, setAddTrack] = useState<FeiniuTrack | null>(null);
     const [addedTip, setAddedTip] = useState('');
     const [albums, setAlbums] = useState<FeiniuAlbum[]>([]);
+    const [artists, setArtists] = useState<FeiniuArtist[]>([]);
+    // 搜过的词存本地，下次点一下就能再搜，不用重新敲
+    const [history, setHistory] = useState<string[]>(() => {
+        try {
+            const raw = window.localStorage.getItem(SEARCH_HISTORY_KEY);
+            return raw ? (JSON.parse(raw) as string[]).slice(0, 8) : [];
+        } catch {
+            return [];
+        }
+    });
     const [playlistId, setPlaylistId] = useState('');
     const [playlistName, setPlaylistName] = useState('');
     const [tracks, setTracks] = useState<FeiniuTrack[]>([]);
@@ -130,6 +144,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
         // 这两栏是「有就显示」：飞牛某些版本的接口没开，失败了就静默留空。
         void feiniuRecent(20).then(setRecent).catch(() => setRecent([]));
         void feiniuAlbums(12).then(setAlbums).catch(() => setAlbums([]));
+        void feiniuArtists(24).then(setArtists).catch(() => setArtists([]));
         void feiniuFavorites().then(list => setFavs(new Set(list.map(item => item.guid)))).catch(() => {});
     };
 
@@ -185,6 +200,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
         setPlaylists([]);
         setRecent([]);
         setAlbums([]);
+        setArtists([]);
         setTracks([]);
         setView('login');
     };
@@ -246,9 +262,36 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
     };
 
     // 搜索：结果也当作一个「歌单」进曲目页，播放时原生按同一个关键词重取，索引对得上
+    const rememberQuery = (word: string) => {
+        const next = [word, ...history.filter(item => item !== word)].slice(0, 8);
+        setHistory(next);
+        try {
+            window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+        } catch {
+            // 存不进去就算了，只是没历史，不影响搜索
+        }
+    };
+
+    const clearHistory = () => {
+        setHistory([]);
+        try {
+            window.localStorage.removeItem(SEARCH_HISTORY_KEY);
+        } catch {
+            // 同上
+        }
+    };
+
+    /** 曲目里只有歌手名，能对上首页那份歌手列表的话，名字就点得动。 */
+    const artistIdOf = (name: string): string => {
+        const target = name.split('/')[0]?.trim();
+        if (!target) return '';
+        return artists.find(artist => artist.name === target)?.id ?? '';
+    };
+
     const submitSearch = async () => {
         const keyword = query.trim();
         if (!keyword) return;
+        rememberQuery(keyword);
         await openPlaylist(`search:${keyword}`, `搜索 · ${keyword}`);
     };
 
@@ -448,7 +491,18 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                     {/* ---------------------------------------------------------- 歌单 */}
                     {view === 'playlists' && (
                         <div className="flex flex-col pt-3">
-                            {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
+                            {error && (
+                                <div className="mb-2 flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-500/[0.08] px-3 py-2">
+                                    <span className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-red-300/90">{error}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => void loadPlaylists()}
+                                        className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] text-white/60 hover:text-white"
+                                    >
+                                        重试
+                                    </button>
+                                </div>
+                            )}
 
                             {/* 搜索：回车即搜，结果进曲目页 */}
                             <div className="relative pb-3">
@@ -464,6 +518,62 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 />
                             </div>
 
+                            {/* 搜过的词：点一下直接再搜一次 */}
+                            {history.length > 0 && !query && (
+                                <div className="-mt-1 flex flex-wrap items-center gap-1.5 pb-3">
+                                    {history.map(word => (
+                                        <button
+                                            key={`history-${word}`}
+                                            type="button"
+                                            onClick={() => {
+                                                setQuery(word);
+                                                void openPlaylist(`search:${word}`, `搜索 · ${word}`);
+                                            }}
+                                            className="max-w-[45%] truncate rounded-full bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/60 active:opacity-70"
+                                        >
+                                            {word}
+                                        </button>
+                                    ))}
+                                    <button
+                                        type="button"
+                                        onClick={clearHistory}
+                                        className="rounded-full px-1.5 py-1 text-[11px] text-white/30 hover:text-white/60"
+                                    >
+                                        清空
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* 歌手：飞牛的 /artist/list，接口没开就整栏不显示 */}
+                            {artists.length > 0 && (
+                                <div className="pb-4">
+                                    <div className="pb-2 text-[11px] font-medium tracking-[0.08em] text-white/40">歌手</div>
+                                    <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+                                        {artists.slice(0, 16).map(artist => (
+                                            <button
+                                                key={`artist-${artist.id}`}
+                                                type="button"
+                                                onClick={() => void openPlaylist(`artist:${artist.id}`, artist.name)}
+                                                className="w-[68px] shrink-0 text-center active:opacity-80"
+                                            >
+                                                <span className="relative mx-auto block h-[68px] w-[68px] overflow-hidden rounded-full bg-white/[0.06]">
+                                                    <Cover
+                                                        src={artist.cover}
+                                                        className="h-full w-full object-cover"
+                                                        fallback={(
+                                                            <span className="grid h-full w-full place-items-center text-[18px] font-medium text-white/40">
+                                                                {(artist.name || '歌').slice(0, 1)}
+                                                            </span>
+                                                        )}
+                                                    />
+                                                </span>
+                                                <span className="mt-1.5 block truncate text-[11.5px] text-white/85">{artist.name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
 
                             {busy === 'playlists' && !playlists.length && (
                                 <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-white/40">
@@ -477,7 +587,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                             {/* 最近播放：飞牛的播放历史，横着滑，点一下直接放 */}
                             {recent.length > 0 && (
                                 <div className="pb-4">
-                                    <div className="pb-2 text-[12px] font-medium text-white/55">最近播放</div>
+                                    <div className="pb-2 text-[11px] font-medium tracking-[0.08em] text-white/40">最近播放</div>
                                     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
                                         {recent.slice(0, 12).map(track => (
                                             <button
@@ -514,14 +624,14 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                             {/* 最近添加专辑：点进去看这张专辑的歌 */}
                             {albums.length > 0 && (
                                 <div className="pb-4">
-                                    <div className="pb-2 text-[12px] font-medium text-white/55">最近添加专辑</div>
+                                    <div className="pb-2 text-[11px] font-medium tracking-[0.08em] text-white/40">最近添加专辑</div>
                                     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
                                         {albums.map(album => (
                                             <button
                                                 key={`album-${album.id}`}
                                                 type="button"
                                                 onClick={() => void openPlaylist(`album:${album.id}`, album.name)}
-                                                className="w-[112px] shrink-0 text-left active:opacity-80"
+                                                className="w-[104px] shrink-0 text-left active:opacity-80"
                                             >
                                                 <span className="relative block aspect-square overflow-hidden rounded-xl bg-white/[0.06]">
                                                     <Cover
@@ -542,35 +652,47 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 </div>
                             )}
 
-                            <div className="grid grid-cols-2 gap-2.5">
+                            <div className="grid grid-cols-2 gap-2.5 pb-2">
                                 <button
                                     type="button"
                                     onClick={() => void openPlaylist(ALL_TRACKS, '全部歌曲')}
-                                    className="relative aspect-square overflow-hidden rounded-2xl bg-gradient-to-br from-sky-500/80 to-indigo-600/80 p-3 text-left active:opacity-90"
+                                    className="flex h-[64px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3 text-left transition-colors active:bg-white/[0.09]"
                                 >
-                                    <span className="text-[15px] font-semibold text-white">全部歌曲</span>
-                                    <span className="mt-0.5 block text-[11px] text-white/70">整个曲库</span>
-                                    <Disc3 size={44} className="absolute -bottom-1 -right-1 text-white/25" />
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-sky-300/80">
+                                        <Disc3 size={17} />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-[13.5px] font-medium text-white">全部歌曲</span>
+                                        <span className="block truncate text-[10.5px] text-white/45">整个曲库</span>
+                                    </span>
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={() => void openPlaylist('favorites', '我喜欢的')}
-                                    className="relative aspect-square overflow-hidden rounded-2xl bg-gradient-to-br from-rose-500/80 to-pink-600/80 p-3 text-left active:opacity-90"
+                                    className="flex h-[64px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.05] px-3 text-left transition-colors active:bg-white/[0.09]"
                                 >
-                                    <span className="text-[15px] font-semibold text-white">我喜欢的</span>
-                                    <span className="mt-0.5 block text-[11px] text-white/70">
-                                        {favs.size ? `${favs.size} 首` : '收藏'}
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-rose-300/80">
+                                        <Heart size={17} />
                                     </span>
-                                    <Heart size={42} className="absolute -bottom-1 -right-1 text-white/25" />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-[13.5px] font-medium text-white">我喜欢的</span>
+                                        <span className="block truncate text-[10.5px] text-white/45">
+                                            {favs.size ? `${favs.size} 首` : '收藏'}
+                                        </span>
+                                    </span>
                                 </button>
+                            </div>
 
+                            <div className="pb-2 pt-1 text-[11px] font-medium tracking-[0.08em] text-white/40">歌单</div>
+
+                            <div className="grid grid-cols-2 gap-2.5">
                                 {playlists.map(playlist => (
                                     <button
                                         key={playlist.id}
                                         type="button"
                                         onClick={() => void openPlaylist(playlist.id, playlist.name)}
-                                        className="relative aspect-square overflow-hidden rounded-2xl bg-white/[0.06] text-left active:opacity-90"
+                                        className="relative aspect-square overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.05] text-left transition-opacity active:opacity-90"
                                     >
                                         <Cover
                                             src={playlist.cover}
@@ -585,9 +707,9 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                                 </span>
                                             )}
                                         />
-                                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2.5 pt-8">
-                                            <span className="block truncate text-[13.5px] font-medium text-white">{playlist.name}</span>
-                                            <span className="block truncate text-[10.5px] text-white/55">
+                                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-3 pb-2.5 pt-10">
+                                            <span className="block truncate text-[13px] font-medium text-white">{playlist.name}</span>
+                                            <span className="block truncate text-[10.5px] text-white/50">
                                                 {playlist.trackCount ? `${playlist.trackCount} 首` : '歌单'}
                                             </span>
                                         </span>
@@ -638,7 +760,18 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 )}
                             </div>
 
-                            {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
+                            {error && (
+                                <div className="mb-2 flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-500/[0.08] px-3 py-2">
+                                    <span className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-red-300/90">{error}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => void openPlaylist(playlistId, playlistName)}
+                                        className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] text-white/60 hover:text-white"
+                                    >
+                                        重试
+                                    </button>
+                                </div>
+                            )}
                             {addedTip && <div className="pb-2 text-[12px] text-emerald-400">{addedTip}</div>}
 
                             {tracks.map(track => {
@@ -674,7 +807,25 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                             <span className="block truncate text-[11px] text-white/40">
                                                 {track.unavailable
                                                     ? '文件已不在 NAS 上'
-                                                    : [track.artist, track.album, mmss(track.duration)].filter(Boolean).join(' · ') || '—'}
+                                                    : (
+                                                        <>
+                                                            {artistIdOf(track.artist) ? (
+                                                                <span
+                                                                    role="button"
+                                                                    tabIndex={0}
+                                                                    className="text-white/60 underline decoration-white/20 underline-offset-2"
+                                                                    onClick={event => {
+                                                                        event.stopPropagation();
+                                                                        const id = artistIdOf(track.artist);
+                                                                        if (id) void openPlaylist(`artist:${id}`, track.artist);
+                                                                    }}
+                                                                >
+                                                                    {track.artist}
+                                                                </span>
+                                                            ) : track.artist}
+                                                            {[track.album, mmss(track.duration)].filter(Boolean).map(part => ` · ${part}`).join('')}
+                                                        </>
+                                                    )}
                                             </span>
                                         </span>
                                         <button

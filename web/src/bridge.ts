@@ -1334,6 +1334,12 @@ export type FeiniuTrack = {
     cover: string;
 };
 
+export type FeiniuArtist = {
+    id: string;
+    name: string;
+    cover?: string;
+};
+
 export type FeiniuAlbum = {
     id: string;
     name: string;
@@ -1433,6 +1439,13 @@ export async function feiniuAddToPlaylist(playlistId: string, guid: string) {
     const payload = await feiniuCall('addToPlaylist', { playlistId, guid });
     if (!payload.ok) throw new Error(payload.message || '加进歌单失败');
     return payload;
+}
+
+/** 歌手列表（首页横滑）。 */
+export async function feiniuArtists(limit = 24): Promise<FeiniuArtist[]> {
+    const payload = await feiniuCall('artists', { limit });
+    if (!payload.ok) throw new Error(payload.message || '取歌手失败');
+    return (payload.items ?? []) as FeiniuArtist[];
 }
 
 /** 我喜欢的（收藏）。 */
