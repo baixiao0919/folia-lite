@@ -115,6 +115,14 @@ class FeiniuPlayerService : MediaSessionService() {
         reportPlayed(playable[start].guid)
     }
 
+    /** 跳到队列第 index 首（队列页点一行）。 */
+    internal fun jumpTo(index: Int) {
+        val exo = player ?: return
+        if (index !in 0 until exo.mediaItemCount) return
+        exo.seekTo(index, 0L)
+        exo.playWhenReady = true
+    }
+
     /** 上报放一边去，失败了也不影响播放。 */
     private fun reportPlayed(guid: String) {
         Thread {
@@ -182,6 +190,9 @@ object FeiniuPlayer {
     /** 队列与当前下标：界面上的歌名、封面、总长从这里取，不依赖系统媒体会话。 */
     @Volatile private var tracks: List<FeiniuApi.Track> = emptyList()
 
+    /** 当前在队列里的下标（showQueue 里跳播用）。 */
+    @Volatile private var index: Int = 0
+
     /**
      * 播放器状态快照。
      *
@@ -195,12 +206,21 @@ object FeiniuPlayer {
 
     internal fun remember(list: List<FeiniuApi.Track>, start: Int) {
         tracks = list
+        index = start
     }
 
     internal fun knownTrack(guid: String): FeiniuApi.Track? = tracks.firstOrNull { it.guid == guid }
 
     internal fun publish(now: Now?) {
         snapshot = now
+    }
+
+    /** 当前队列（不可变快照，桥线程直接读）。 */
+    fun queue(): List<FeiniuApi.Track> = tracks
+
+    /** 跳到队列第 index 首。 */
+    fun jump(index: Int) {
+        main.post { service?.jumpTo(index) }
     }
 
     /** 正在放的那一首（不是飞牛在放就返回 null，交回系统媒体那一套）。 */

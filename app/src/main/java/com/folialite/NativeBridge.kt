@@ -772,6 +772,34 @@ class NativeBridge(private val activity: MainActivity) {
             JSONObject().put("ok", true).put("items", array)
         }
 
+        // 当前播放队列（面板里的「正在播放」）
+        "queue" -> {
+            val array = JSONArray()
+            val playing = com.folialite.feiniu.FeiniuPlayer.now()?.key.orEmpty()
+            com.folialite.feiniu.FeiniuPlayer.queue().forEachIndexed { index, track ->
+                array.put(
+                    JSONObject().apply {
+                        put("index", index)
+                        put("guid", track.guid)
+                        put("title", track.title)
+                        put("artist", track.artist)
+                        put("album", track.album)
+                        put("duration", track.durationMs)
+                        put("unavailable", track.unavailable)
+                        put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(track.coverId, 240))
+                        put("playing", track.guid == playing)
+                    },
+                )
+            }
+            JSONObject().put("ok", true).put("items", array)
+        }
+
+        // 队列里跳到第几首
+        "jump" -> {
+            com.folialite.feiniu.FeiniuPlayer.jump(args.optInt("index", 0))
+            JSONObject().put("ok", true)
+        }
+
         // 首页「歌手」横滑
         "artists" -> {
             val limit = args.optInt("limit", 24)

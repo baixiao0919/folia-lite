@@ -1334,6 +1334,8 @@ export type FeiniuTrack = {
     cover: string;
     /** 加入曲库时间（毫秒）；飞牛某些版本不给，就是 0 */
     addedAt?: number;
+    /** 队列接口标记：这一首正在放 */
+    playing?: boolean;
 };
 
 export type FeiniuArtist = {
@@ -1440,6 +1442,20 @@ export async function feiniuRecent(limit = 20): Promise<FeiniuTrack[]> {
 export async function feiniuAddToPlaylist(playlistId: string, guid: string) {
     const payload = await feiniuCall('addToPlaylist', { playlistId, guid });
     if (!payload.ok) throw new Error(payload.message || '加进歌单失败');
+    return payload;
+}
+
+/** 当前播放队列。 */
+export async function feiniuQueue(): Promise<FeiniuTrack[]> {
+    const payload = await feiniuCall('queue');
+    if (!payload.ok) throw new Error(payload.message || '取播放队列失败');
+    return (payload.items ?? []) as FeiniuTrack[];
+}
+
+/** 跳到队列里的第几首。 */
+export async function feiniuJump(index: number) {
+    const payload = await feiniuCall('jump', { index });
+    if (!payload.ok) throw new Error(payload.message || '跳不过去');
     return payload;
 }
 
