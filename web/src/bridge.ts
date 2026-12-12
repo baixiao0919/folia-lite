@@ -1332,6 +1332,7 @@ export type FeiniuTrack = {
     duration: number;
     unavailable: boolean;
     cover: string;
+    coverId?: string;
     /** 加入曲库时间（毫秒）；飞牛某些版本不给，就是 0 */
     addedAt?: number;
     /** 队列接口标记：这一首正在放 */
@@ -1456,6 +1457,27 @@ export async function feiniuQueue(): Promise<FeiniuTrack[]> {
 export async function feiniuJump(index: number) {
     const payload = await feiniuCall('jump', { index });
     if (!payload.ok) throw new Error(payload.message || '跳不过去');
+    return payload;
+}
+
+/** 从播放队列里移除一首。 */
+export async function feiniuQueueRemove(index: number) {
+    const payload = await feiniuCall('queueRemove', { index });
+    if (!payload.ok) throw new Error(payload.message || '移不掉');
+    return payload;
+}
+
+/** 下一首播放。 */
+export async function feiniuPlayNext(track: FeiniuTrack) {
+    const payload = await feiniuCall('playNext', {
+        guid: track.guid,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        coverId: track.coverId ?? '',
+        duration: track.duration ?? 0,
+    });
+    if (!payload.ok) throw new Error(payload.message || '插不进队列');
     return payload;
 }
 

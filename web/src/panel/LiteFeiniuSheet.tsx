@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, Play, Plus, RefreshCw, Search, Server, Shuffle, X } from 'lucide-react';
 import '@/components/login/login.css';
 import './feiniu-login.css';
@@ -10,7 +11,9 @@ import {
     feiniuFavorites,
     feiniuDiscover,
     feiniuJump,
+    feiniuPlayNext,
     feiniuQueue,
+    feiniuQueueRemove,
     feiniuLogin,
     feiniuLogout,
     feiniuPlay,
@@ -129,6 +132,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
     const [playlistCover, setPlaylistCover] = useState('');
     // 当前播放队列
     const [queue, setQueue] = useState<FeiniuTrack[]>([]);
+    // 长按弹出的那一小块菜单
+    const [menu, setMenu] = useState<{ track: FeiniuTrack; from: 'tracks' | 'queue' } | null>(null);
     const [tracks, setTracks] = useState<FeiniuTrack[]>([]);
     const [playingIndex, setPlayingIndex] = useState(-1);
     // 曲目页的排序：只在显示上排，播放队列仍然按 NAS 给的顺序
@@ -261,6 +266,56 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
         };
         return [...tracks].sort(by);
     }, [tracks, sort]);
+
+    /** 长按 450ms 出菜单；轻点还是照常播放，不冲突。 */
+    const press = (track: FeiniuTrack, from: 'tracks' | 'queue') => {
+        let timer = 0;
+        let from0 = { x: 0, y: 0 };
+        const clear = () => window.clearTimeout(timer);
+        return {
+            onPointerDown: (event: React.PointerEvent) => {
+                clear();
+                from0 = { x: event.clientX, y: event.clientY };
+                timer = window.setTimeout(() => setMenu({ track, from }), 450);
+            },
+            // 手指一滑（列表滚动）就别弹菜单
+            onPointerMove: (event: React.PointerEvent) => {
+                if (Math.abs(event.clientX - from0.x) > 8 || Math.abs(event.clientY - from0.y) > 8) clear();
+            },
+            onPointerUp: clear,
+            onPointerLeave: clear,
+            onPointerCancel: clear,
+            onContextMenu: (event: React.MouseEvent) => {
+                event.preventDefault();
+                setMenu({ track, from });
+            },
+        };
+    };
+
+    const playNext = async () => {
+        if (!menu) return;
+        try {
+            await feiniuPlayNext(menu.track);
+            setAddedTip('下一首就放它');
+            window.setTimeout(() => setAddedTip(''), 1800);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : '插不进队列');
+        }
+        setMenu(null);
+    };
+
+    const removeFromQueue = async () => {
+        if (!menu) return;
+        const target = menu.track;
+        setMenu(null);
+        setQueue(prev => prev.filter(track => track.index !== target.index));
+        try {
+            await feiniuQueueRemove(target.index);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : '移不掉');
+            void loadQueue();
+        }
+    };
 
     /** 从第 index 首开始放；不可用的（NAS 上文件删了）跳过。 */
     const playFrom = async (index: number) => {
@@ -828,6 +883,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                     key={`queue-${track.guid}-${track.index}`}
                                     type="button"
                                     onClick={() => void jumpTo(track.index)}
+                                    {...press(track, 'queue')}
                                     className={`flex min-h-12 items-center gap-3 rounded-xl px-1 py-1.5 text-left transition-colors${
                                         track.playing ? ' bg-white/[0.08]' : ' hover:bg-white/[0.06]'
                                     }`}
@@ -948,6 +1004,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                         key={track.guid || track.index}
                                         role="button"
                                         tabIndex={0}
+                                        {...press(track, 'tracks')}
                                         onClick={() => void pickTrack(track)}
                                         onKeyDown={event => {
                                             if (event.key === 'Enter') void pickTrack(track);
@@ -1049,8 +1106,85 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 </div>
                             )}
 
+                            {/* 长按菜单：曲目行和队列行共用这一块 */}
+                            {menu && createPortal(
+                                <div
+                                    className="fixed inset-0 z-[300] flex items-end justify-center bg-black/55 p-4 backdrop-blur-sm"
+                                    onClick={() => setMenu(null)}
+                                >
+                                    <div
+                                        className="lite-ui-zoom w-full max-w-sm overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/95 shadow-2xl"
+                                        onClick={event => event.stopPropagation()}
+                                    >
+                                        <div className="border-b border-white/[0.07] px-4 pb-2.5 pt-3">
+                                            <div className="truncate text-[13.5px] font-medium text-white">{menu.track.title}</div>
+                                            <div className="truncate text-[11px] text-white/40">
+                                                {[menu.track.artist, menu.track.album].filter(Boolean).join(' · ')}
+                                            </div>
+                                        </div>
+                                        {menu.from === 'tracks' ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void playNext()}
+                                                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-[13.5px] text-white hover:bg-white/[0.06]"
+                                                >
+                                                    <Play size={15} className="text-white/50" />下一首播放
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAddTrack(menu.track);
+                                                        setMenu(null);
+                                                    }}
+                                                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-[13.5px] text-white hover:bg-white/[0.06]"
+                                                >
+                                                    <Plus size={15} className="text-white/50" />加进歌单
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        void toggleFav(menu.track);
+                                                        setMenu(null);
+                                                    }}
+                                                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-[13.5px] text-white hover:bg-white/[0.06]"
+                                                >
+                                                    <Heart size={15} className={favs.has(menu.track.guid) ? 'text-rose-300' : 'text-white/50'} />
+                                                    {favs.has(menu.track.guid) ? '取消收藏' : '收藏'}
+                                                </button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void jumpTo(menu.track.index)}
+                                                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-[13.5px] text-white hover:bg-white/[0.06]"
+                                                >
+                                                    <Play size={15} className="text-white/50" />放这首
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void removeFromQueue()}
+                                                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-[13.5px] text-red-300 hover:bg-white/[0.06]"
+                                                >
+                                                    <X size={15} className="text-red-300/70" />从队列移除
+                                                </button>
+                                            </>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setMenu(null)}
+                                            className="w-full border-t border-white/[0.07] px-4 py-3 text-[13px] text-white/45 hover:bg-white/[0.04]"
+                                        >
+                                            取消
+                                        </button>
+                                    </div>
+                                </div>,
+                                document.body,
+                            )}
+
                             {/* 选一个歌单：只列真歌单（收藏、全部歌曲不是可写目标） */}
-                            {addTrack && (
+                            {addTrack && createPortal(
                                 <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setAddTrack(null)}>
                                     <div
                                         className="lite-ui-zoom max-h-[60vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-zinc-900/95 p-3 shadow-2xl"
@@ -1080,7 +1214,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                             <div className="px-1 py-6 text-center text-[12px] text-white/40">还没有可以加的单</div>
                                         )}
                                     </div>
-                                </div>
+                                </div>,
+                                document.body,
                             )}
                         </div>
                     )}

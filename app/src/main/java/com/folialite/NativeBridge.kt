@@ -787,6 +787,7 @@ class NativeBridge(private val activity: MainActivity) {
                         put("duration", track.durationMs)
                         put("unavailable", track.unavailable)
                         put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(track.coverId, 240))
+                        put("coverId", track.coverId)
                         put("playing", track.guid == playing)
                     },
                 )
@@ -797,6 +798,28 @@ class NativeBridge(private val activity: MainActivity) {
         // 队列里跳到第几首
         "jump" -> {
             com.folialite.feiniu.FeiniuPlayer.jump(args.optInt("index", 0))
+            JSONObject().put("ok", true)
+        }
+
+        // 从队列移除一首
+        "queueRemove" -> {
+            com.folialite.feiniu.FeiniuPlayer.removeAt(args.optInt("index", 0))
+            JSONObject().put("ok", true)
+        }
+
+        // 下一首播放
+        "playNext" -> {
+            val track = com.folialite.feiniu.FeiniuApi.Track(
+                guid = args.optString("guid"),
+                title = args.optString("title"),
+                artist = args.optString("artist"),
+                album = args.optString("album"),
+                coverId = args.optString("coverId"),
+                durationMs = args.optLong("duration", 0L),
+                unavailable = false,
+            )
+            if (track.guid.isBlank()) throw IllegalStateException("这首歌没有 guid")
+            com.folialite.feiniu.FeiniuPlayer.playNext(track)
             JSONObject().put("ok", true)
         }
 
@@ -873,6 +896,7 @@ class NativeBridge(private val activity: MainActivity) {
                     put("duration", track.durationMs)
                     put("unavailable", track.unavailable)
                     put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(track.coverId, 240))
+                    put("coverId", track.coverId)
                     put("addedAt", track.addedAt)
                 },
             )

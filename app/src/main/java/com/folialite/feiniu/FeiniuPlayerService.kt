@@ -115,6 +115,22 @@ class FeiniuPlayerService : MediaSessionService() {
         reportPlayed(playable[start].guid)
     }
 
+    /** 从队列里拿掉第 index 首；拿掉的是正在放的就顺带跳下一首。 */
+    internal fun removeAt(index: Int) {
+        val exo = player ?: return
+        if (index !in 0 until exo.mediaItemCount) return
+        exo.removeMediaItem(index)
+        FeiniuPlayer.dropAt(index)
+    }
+
+    /** 插到当前这首后面，马上能听到。 */
+    internal fun playNext(track: FeiniuApi.Track) {
+        val exo = player ?: return
+        val at = (exo.currentMediaItemIndex + 1).coerceAtMost(exo.mediaItemCount)
+        exo.addMediaItem(at, track.toMediaItem())
+        FeiniuPlayer.insertAt(at, track)
+    }
+
     /** 跳到队列第 index 首（队列页点一行）。 */
     internal fun jumpTo(index: Int) {
         val exo = player ?: return
@@ -209,6 +225,17 @@ object FeiniuPlayer {
         index = start
     }
 
+    /** 队列里去掉一首，保持界面那份队列和播放器一致。 */
+    internal fun dropAt(index: Int) {
+        if (index in tracks.indices) tracks = tracks.filterIndexed { i, _ -> i != index }
+    }
+
+    internal fun insertAt(index: Int, track: FeiniuApi.Track) {
+        val list = tracks.toMutableList()
+        list.add(index.coerceIn(0, list.size), track)
+        tracks = list
+    }
+
     internal fun knownTrack(guid: String): FeiniuApi.Track? = tracks.firstOrNull { it.guid == guid }
 
     internal fun publish(now: Now?) {
@@ -221,6 +248,16 @@ object FeiniuPlayer {
     /** 跳到队列第 index 首。 */
     fun jump(index: Int) {
         main.post { service?.jumpTo(index) }
+    }
+
+    /** 从队列里移除一首。 */
+    fun removeAt(index: Int) {
+        main.post { service?.removeAt(index) }
+    }
+
+    /** 下一首播放。 */
+    fun playNext(track: FeiniuApi.Track) {
+        main.post { service?.playNext(track) }
     }
 
     /** 正在放的那一首（不是飞牛在放就返回 null，交回系统媒体那一套）。 */
