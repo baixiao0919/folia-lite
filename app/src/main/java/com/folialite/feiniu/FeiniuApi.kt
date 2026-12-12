@@ -27,6 +27,9 @@ object FeiniuApi {
     private const val CODE_INVALID_CREDENTIALS = 120001
     private const val MAX_PAGE_SIZE = 300
 
+    /** 歌单 id → 补出来的封面 id（内存缓存，进程重启就重来）。 */
+    private val playlistCoverCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     data class Playlist(
         val id: String,
         val name: String,
@@ -129,10 +132,57 @@ object FeiniuApi {
         return token
     }
 
-    /** 我的歌单（飞牛的歌单接口一次最多 300 条，够用）。 */
+    /**
+     * 我的歌单（飞牛的歌单接口一次最多 300 条，够用）。
+     *
+     * 飞牛的歌单对象经常不带 `coverId`（用户在客户端建的空歌单、或老版本建的都是这样），
+     * 界面上的卡片就成了纯色块。这里对没有封面的歌单补一次：取这个歌单的第一首歌的封面。
+     * 补到的结果按歌单 id 记在内存里，翻页/切页签不会再问一遍 NAS。
+     */
     fun playlists(): List<Playlist> {
         val data = request(assetBase(), "/playlist/list", mapOf("page" to "1", "size" to "$MAX_PAGE_SIZE"))
-        return objects(data).mapNotNull { toPlaylist(it) }
+        val list = objects(data).mapNotNull { toPlaylist(it) }
+        return list.map { playlist ->
+            if (playlist.coverId.isNotBlank() || playlist.trackCount <= 0) playlist
+            else playlist.copy(coverId = playlistCoverCache.getOrPut(playlist.id) { playlistFirstCover(playlist.id) })
+        }
+    }
+
+    /** 歌单第一首歌的封面 id；取不到就空（界面显示占位，不算错误）。 */
+    private fun playlistFirstCover(playlistGuid: String): String = try {
+        val data = request(
+            assetBase(),
+            "/track/playlist-detail/list",
+            mapOf("playlistGUID" to playlistGuid, "page" to "1", "size" to "1"),
+        )
+        objects(data).firstOrNull()?.let { item ->
+            coverIdOf(item).ifBlank {
+                // 曲目自己没封面时用专辑的
+                item.optJSONObject("album")?.let { coverIdOf(it) }.orEmpty()
+            }
+        }.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+
+    /**
+     * 封面 id 在各家返回里长得不一样：`coverId`、`cover`（字符串或对象）、`image`、`imageId`。
+     * 逐个认，认不出返回空串。
+     */
+    private fun coverIdOf(item: JSONObject): String {
+        val direct = listOf("coverId", "coverGuid", "imageId", "imageGuid", "posterId", "artId")
+        direct.forEach { key ->
+            item.optString(key).takeIf { it.isNotBlank() }?.let { return it }
+        }
+        listOf("cover", "image", "poster", "artwork").forEach { key ->
+            item.optString(key).takeIf { it.isNotBlank() && !it.startsWith("http") }?.let { return it }
+            item.optJSONObject(key)?.let { nested ->
+                listOf("id", "guid", "coverId").forEach { inner ->
+                    nested.optString(inner).takeIf { it.isNotBlank() }?.let { return it }
+                }
+            }
+        }
+        return ""
     }
 
     /** 某个歌单里的曲目（多页拉完）。 */
@@ -166,8 +216,37 @@ object FeiniuApi {
         return objects(data).mapNotNull { toAlbum(it) }
     }
 
+    /**
+     * 播放上报。飞牛自己的「最近播放」和播放次数都靠这个接口记，不上报的话
+     * 在飞牛客户端/网页里看不到我们这边放过的歌。
+     */
+    fun reportPlay(guid: String) {
+        if (guid.isBlank()) return
+        val body = JSONObject().put(
+            "events",
+            org.json.JSONArray().put(
+                JSONObject().apply {
+                    put("eventType", "track_play")
+                    put("occurredAt", System.currentTimeMillis())
+                    put("payload", JSONObject().put("trackGUID", guid))
+                },
+            ),
+        )
+        requestAt(assetBase(), "/event/report", emptyMap(), body, anonymous = false)
+    }
+
     /** 我喜欢的（收藏）。 */
     fun favoriteTracks(): List<Track> = paged("/favorite-track/list", emptyMap())
+
+    /** 把一首歌加进歌单（飞牛：POST /playlist/add-track，body 里是 guid + trackGUIDs）。 */
+    fun addToPlaylist(playlistGuid: String, trackGuid: String) {
+        if (playlistGuid.isBlank() || trackGuid.isBlank()) throw ApiException("歌单或歌曲为空")
+        val body = JSONObject().apply {
+            put("guid", playlistGuid)
+            put("trackGUIDs", org.json.JSONArray().put(trackGuid))
+        }
+        requestAt(assetBase(), "/playlist/add-track", emptyMap(), body, anonymous = false)
+    }
 
     /** 收藏 / 取消收藏一首。飞牛用 POST + JSON body 的 `trackGUID`。 */
     fun setFavorite(guid: String, liked: Boolean) {
@@ -318,7 +397,7 @@ object FeiniuApi {
             id = id,
             name = item.optString("name").ifBlank { "未知专辑" },
             artist = artists.joinToString("/").ifBlank { item.optString("artist") }.ifBlank { "未知歌手" },
-            coverId = item.optString("coverId"),
+            coverId = coverIdOf(item),
             trackCount = item.optInt("trackCount", 0),
         )
     }
@@ -329,7 +408,7 @@ object FeiniuApi {
         return Playlist(
             id = id,
             name = item.optString("name").ifBlank { "未命名歌单" },
-            coverId = item.optString("coverId"),
+            coverId = coverIdOf(item),
             trackCount = item.optInt("trackCount", 0),
         )
     }
@@ -348,7 +427,7 @@ object FeiniuApi {
             title = item.optString("title").ifBlank { item.optString("name") }.ifBlank { "未知标题" },
             artist = artists.joinToString("/").ifBlank { "未知歌手" },
             album = album.optString("name").ifBlank { "未知专辑" },
-            coverId = item.optString("coverId").ifBlank { album.optString("coverId") },
+            coverId = coverIdOf(item).ifBlank { coverIdOf(album) },
             durationMs = item.optLong("duration", 0L),
             unavailable = item.optInt("accessStatus", 0) == 3 || item.optBoolean("isAudioFileDeleted", false),
         )

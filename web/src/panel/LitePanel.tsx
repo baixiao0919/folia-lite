@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Boxes, Disc, FileText, Info, Library, Settings, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PanelShell from '@/components/panelTab/shell/PanelShell';
@@ -14,6 +14,7 @@ import LiteAboutTab from './LiteAboutTab';
 import LiteAiTab from './LiteAiTab';
 import LiteModsTab from './LiteModsTab';
 import LiteFeiniuSheet from './LiteFeiniuSheet';
+import { feiniuFavorite, feiniuFavorites } from '../bridge';
 import LiteErrorBoundary from './LiteErrorBoundary';
 
 // src/panel/LitePanel.tsx
@@ -44,10 +45,46 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
 
     const isCover = tab === 'cover';
 
+    // 封面页右上那颗心：对 NAS 上的歌就是飞牛的收藏。
+    const songGuid = (model.song as unknown as { id?: string } | null)?.id ?? '';
+    const [liked, setLiked] = useState(false);
+    const [favs, setFavs] = useState<Set<string> | null>(null);
+    useEffect(() => {
+        if (favs) return;
+        void feiniuFavorites()
+            .then(list => setFavs(new Set(list.map(item => item.guid))))
+            .catch(() => setFavs(new Set()));
+    }, [favs]);
+    useEffect(() => {
+        if (!favs) return;
+        setLiked(Boolean(songGuid && favs.has(songGuid)));
+    }, [favs, songGuid]);
+
+    const toggleLike = () => {
+        if (!songGuid) return;
+        const next = !liked;
+        setLiked(next);
+        setFavs(prev => {
+            const set = new Set(prev ?? []);
+            if (next) set.add(songGuid);
+            else set.delete(songGuid);
+            return set;
+        });
+        void feiniuFavorite(songGuid, next).catch(() => {
+            setLiked(!next);
+            setFavs(prev => {
+                const set = new Set(prev ?? []);
+                if (next) set.delete(songGuid);
+                else set.add(songGuid);
+                return set;
+            });
+        });
+    };
+
     const like: SongLike = {
-        isLiked: false,
-        onLike: () => {},
-        disabled: true,
+        isLiked: liked,
+        onLike: toggleLike,
+        disabled: !songGuid,
     };
 
     const tabs = [

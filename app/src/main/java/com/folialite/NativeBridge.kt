@@ -742,6 +742,12 @@ class NativeBridge(private val activity: MainActivity) {
             JSONObject().put("ok", true)
         }
 
+        // 加进歌单
+        "addToPlaylist" -> {
+            com.folialite.feiniu.FeiniuApi.addToPlaylist(args.optString("playlistId"), args.optString("guid"))
+            JSONObject().put("ok", true)
+        }
+
         // 全库搜索
         "search" -> {
             val keyword = args.optString("query")

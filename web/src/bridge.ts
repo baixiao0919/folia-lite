@@ -1428,6 +1428,13 @@ export async function feiniuRecent(limit = 20): Promise<FeiniuTrack[]> {
     return (payload.items ?? []) as FeiniuTrack[];
 }
 
+/** 把一首歌加进某个歌单。 */
+export async function feiniuAddToPlaylist(playlistId: string, guid: string) {
+    const payload = await feiniuCall('addToPlaylist', { playlistId, guid });
+    if (!payload.ok) throw new Error(payload.message || '加进歌单失败');
+    return payload;
+}
+
 /** 我喜欢的（收藏）。 */
 export async function feiniuFavorites(): Promise<FeiniuTrack[]> {
     const payload = await feiniuCall('favorites');

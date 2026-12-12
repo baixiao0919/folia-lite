@@ -110,6 +110,15 @@ class FeiniuPlayerService : MediaSessionService() {
         exo.setMediaItems(items, start, 0L)
         exo.prepare()
         exo.playWhenReady = true
+        // 报一次播放：飞牛自己的「最近播放」「播放次数」靠这个接口，不报就像没在这里放过。
+        reportPlayed(playable[start].guid)
+    }
+
+    /** 上报放一边去，失败了也不影响播放。 */
+    private fun reportPlayed(guid: String) {
+        Thread {
+            runCatching { FeiniuApi.reportPlay(guid) }
+        }.start()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

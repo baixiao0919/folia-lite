@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, RefreshCw, Search, Server, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, Plus, RefreshCw, Search, Server, X } from 'lucide-react';
 import '@/components/login/login.css';
 import './feiniu-login.css';
 import {
+    feiniuAddToPlaylist,
     feiniuAlbums,
     feiniuFavorite,
     feiniuFavorites,
@@ -36,6 +37,13 @@ const ALL_TRACKS = 'all-tracks';
 
 const inputClass =
     'h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-sky-400/70';
+
+/** 没有封面时的底色：按名字散一个稳定的渐变，同一个歌单每次都是同一个色。 */
+const gradientOf = (name: string): string => {
+    let hash = 0;
+    for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 360;
+    return `linear-gradient(140deg, hsl(${hash} 42% 34%), hsl(${(hash + 38) % 360} 46% 22%))`;
+};
 
 const mmss = (ms: number): string => {
     if (!ms || ms <= 0) return '';
@@ -74,6 +82,9 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
     const [query, setQuery] = useState('');
     // 收藏过的 guid：行尾那颗心按它点亮。缓存一份，收藏时先改本地再发请求，失败了回滚。
     const [favs, setFavs] = useState<Set<string>>(new Set());
+    // 「加进歌单」：选中哪首歌、以及加完的提示
+    const [addTrack, setAddTrack] = useState<FeiniuTrack | null>(null);
+    const [addedTip, setAddedTip] = useState('');
     const [albums, setAlbums] = useState<FeiniuAlbum[]>([]);
     const [playlistId, setPlaylistId] = useState('');
     const [playlistName, setPlaylistName] = useState('');
@@ -187,6 +198,18 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                 return next;
             });
             setError(e instanceof Error ? e.message : '收藏失败');
+        }
+    };
+
+    const addTo = async (playlist: FeiniuPlaylist) => {
+        if (!addTrack) return;
+        try {
+            await feiniuAddToPlaylist(playlist.id, addTrack.guid);
+            setAddedTip(`已加进「${playlist.name}」`);
+            setAddTrack(null);
+            window.setTimeout(() => setAddedTip(''), 1800);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : '加进歌单失败');
         }
     };
 
@@ -516,8 +539,12 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                         {playlist.cover ? (
                                             <img src={playlist.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
                                         ) : (
-                                            <span className="absolute inset-0 grid place-items-center text-white/25">
-                                                <ListMusic size={40} />
+                                            // NAS 上确实没有可用的封面：按歌单名散一个色，别留一块死黑
+                                            <span
+                                                className="absolute inset-0 grid place-items-center text-[34px] font-semibold text-white/45"
+                                                style={{ background: gradientOf(playlist.name) }}
+                                            >
+                                                {(playlist.name || '歌').slice(0, 1)}
                                             </span>
                                         )}
                                         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2.5 pt-8">
@@ -544,6 +571,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                             </button>
 
                             {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
+                            {addedTip && <div className="pb-2 text-[12px] text-emerald-400">{addedTip}</div>}
 
                             {tracks.map(track => {
                                 const playing = track.index === playingIndex;
@@ -579,6 +607,18 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                                     : [track.artist, track.album, mmss(track.duration)].filter(Boolean).join(' · ') || '—'}
                                             </span>
                                         </span>
+                                        <button
+                                            type="button"
+                                            aria-label={`把 ${track.title || '这首'} 加进歌单`}
+                                            onClick={event => {
+                                                event.stopPropagation();
+                                                setAddTrack(track);
+                                                if (!playlists.length) void loadPlaylists();
+                                            }}
+                                            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/40 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+                                        >
+                                            <Plus size={16} />
+                                        </button>
                                         <button
                                             type="button"
                                             aria-label={favs.has(track.guid) ? `取消收藏 ${track.title || '这首'}` : `收藏 ${track.title || '这首'}`}
@@ -618,6 +658,40 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 <div className="flex flex-col items-center gap-2 py-12 text-[12px] text-white/40">
                                     <ListMusic size={18} />
                                     这个歌单是空的
+                                </div>
+                            )}
+
+                            {/* 选一个歌单：只列真歌单（收藏、全部歌曲不是可写目标） */}
+                            {addTrack && (
+                                <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setAddTrack(null)}>
+                                    <div
+                                        className="lite-ui-zoom max-h-[60vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-zinc-900/95 p-3 shadow-2xl"
+                                        onClick={event => event.stopPropagation()}
+                                    >
+                                        <div className="px-1 pb-2 text-[12px] text-white/55">
+                                            把「{addTrack.title}」加进
+                                        </div>
+                                        {playlists.length ? playlists.map(playlist => (
+                                            <button
+                                                key={`add-${playlist.id}`}
+                                                type="button"
+                                                onClick={() => void addTo(playlist)}
+                                                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-white/[0.06] active:opacity-80"
+                                            >
+                                                {playlist.cover ? (
+                                                    <img src={playlist.cover} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
+                                                ) : (
+                                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/40">
+                                                        <ListMusic size={15} />
+                                                    </span>
+                                                )}
+                                                <span className="min-w-0 flex-1 truncate text-[13px] text-white">{playlist.name}</span>
+                                                <span className="shrink-0 text-[10.5px] text-white/40">{playlist.trackCount || 0} 首</span>
+                                            </button>
+                                        )) : (
+                                            <div className="px-1 py-6 text-center text-[12px] text-white/40">还没有可以加的单</div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </div>
