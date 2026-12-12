@@ -87,16 +87,12 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
         disabled: !songGuid,
     };
 
+    // 只留四格：封面、歌词、音乐库、设置。AI/模组/关于都收起来了——这块东西已经够多。
     const tabs = [
         { id: 'cover' as const, label: t('panel.cover'), icon: Disc },
-        { id: 'ai' as const, label: 'AI', icon: Sparkles },
-        { id: 'settings' as const, label: '设置', icon: Settings },
         { id: 'lyrics' as const, label: t('localMusic.lyrics'), icon: FileText },
-        // 这一格以前是「队列」（原生那套系统媒体的推断队列）。现在听的是 NAS 上的歌，
-        // 队列就是飞牛的歌单，直接把这页给飞牛用。
-        { id: 'library' as const, label: '歌单', icon: Library },
-        { id: 'about' as const, label: '关于', icon: Info },
-        { id: 'mods' as const, label: '模组', icon: Boxes },
+        { id: 'library' as const, label: '音乐库', icon: Library },
+        { id: 'settings' as const, label: '设置', icon: Settings },
     ];
 
     return (
@@ -142,7 +138,7 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                     />
                 )}
             >
-                {tab === 'ai' && <LiteAiTab controller={model.themeController} model={model} />}
+
                 {tab === 'settings' && (
                     <LiteErrorBoundary>
                         <LiteSettingsTab
@@ -157,10 +153,10 @@ export default function LitePanel({ model, isOpen, onToggle, onOpenSubtitleSetti
                 )}
                 {tab === 'lyrics' && <LiteLyricsTab model={model} />}
                 {tab === 'library' && (
-                    <LiteFeiniuSheet embedded onClose={() => {}} onPlayed={onFeiniuPlayed} />
+                    <LiteFeiniuSheet embedded onPlayed={() => setTab('cover')} />
                 )}
-                {tab === 'about' && <LiteAboutTab model={model} />}
-                {tab === 'mods' && <LiteModsTab />}
+
+
             </PanelShell>
         </div>
     );

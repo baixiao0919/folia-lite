@@ -287,7 +287,8 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     onOpenSleepTimer={() => setSleepOpen(true)}
                     onClosePanel={() => setPanelOpen(false)}
                     hidePanelHandle={lockMode}
-                    onFeiniuPlayed={() => setPanelOpen(false)}
+                    // 点了歌就放，面板留着并自动切到「封面」，跟 Folia 本体的行为一致
+                    onFeiniuPlayed={undefined}
                 />
             )}
             {subtitleOpen && !hudActive && (
