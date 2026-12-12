@@ -21,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 鏈湴榛樿锛汣I 鐢?-PversionName=... -PversionCode=... 浠?release tag 娉ㄥ叆銆?
-        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 156
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.5.6-fn"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 157
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.5.7-fn"
         buildConfigField(
             "String",
             "UPDATE_REPO",

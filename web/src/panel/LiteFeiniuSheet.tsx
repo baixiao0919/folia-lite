@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, Play, Plus, RefreshCw, Search, Server, Shuffle, X } from 'lucide-react';
 import '@/components/login/login.css';
 import './feiniu-login.css';
@@ -125,6 +125,8 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
     const [playlistName, setPlaylistName] = useState('');
     const [tracks, setTracks] = useState<FeiniuTrack[]>([]);
     const [playingIndex, setPlayingIndex] = useState(-1);
+    // 曲目页的排序：只在显示上排，播放队列仍然按 NAS 给的顺序
+    const [sort, setSort] = useState<'default' | 'title' | 'artist' | 'album' | 'added'>('default');
     // 登录成功那一下：先给一个对勾，再把界面交出去。
     const [signedIn, setSignedIn] = useState(false);
     // 局域网里扫到的 NAS：点一条就把地址填上去
@@ -157,6 +159,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
     const openPlaylist = async (id: string, name: string) => {
         setPlaylistId(id);
         setPlaylistName(name);
+        setSort('default');
         setView('tracks');
         setTracks([]);
         setBusy('tracks');
@@ -204,6 +207,26 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
         setTracks([]);
         setView('login');
     };
+
+    /** 按当前选择排一下显示顺序。 */
+    const sortedTracks = useMemo(() => {
+        if (sort === 'default') return tracks;
+        const by = (a: FeiniuTrack, b: FeiniuTrack): number => {
+            switch (sort) {
+                case 'title':
+                    return a.title.localeCompare(b.title, 'zh');
+                case 'artist':
+                    return a.artist.localeCompare(b.artist, 'zh') || a.title.localeCompare(b.title, 'zh');
+                case 'album':
+                    return a.album.localeCompare(b.album, 'zh') || a.index - b.index;
+                case 'added':
+                    return (b.addedAt ?? 0) - (a.addedAt ?? 0) || a.index - b.index;
+                default:
+                    return 0;
+            }
+        };
+        return [...tracks].sort(by);
+    }, [tracks, sort]);
 
     /** 从第 index 首开始放；不可用的（NAS 上文件删了）跳过。 */
     const playFrom = async (index: number) => {
@@ -760,6 +783,30 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 )}
                             </div>
 
+                            {/* 排序：只影响显示顺序，播放队列还是 NAS 给的顺序 */}
+                            {tracks.length > 1 && (
+                                <div className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-2 [scrollbar-width:none]">
+                                    {([
+                                        ['default', '默认'],
+                                        ['added', '最近添加'],
+                                        ['title', '标题'],
+                                        ['artist', '歌手'],
+                                        ['album', '专辑'],
+                                    ] as const).map(([key, label]) => (
+                                        <button
+                                            key={`sort-${key}`}
+                                            type="button"
+                                            onClick={() => setSort(key)}
+                                            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] transition-colors${
+                                                sort === key ? ' bg-white/[0.14] text-white' : ' text-white/45 hover:text-white/75'
+                                            }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
                             {error && (
                                 <div className="mb-2 flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-500/[0.08] px-3 py-2">
                                     <span className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-red-300/90">{error}</span>
@@ -774,7 +821,7 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                             )}
                             {addedTip && <div className="pb-2 text-[12px] text-emerald-400">{addedTip}</div>}
 
-                            {tracks.map(track => {
+                            {sortedTracks.map(track => {
                                 const playing = track.index === playingIndex;
                                 return (
                                     <div

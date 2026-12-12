@@ -845,6 +845,7 @@ class NativeBridge(private val activity: MainActivity) {
                     put("duration", track.durationMs)
                     put("unavailable", track.unavailable)
                     put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(track.coverId, 240))
+                    put("addedAt", track.addedAt)
                 },
             )
         }

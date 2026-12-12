@@ -61,6 +61,8 @@ object FeiniuApi {
         val coverId: String,
         val durationMs: Long,
         val unavailable: Boolean,
+        /** 加入曲库的时间（「最近添加」排序用）。飞牛不同版本字段名不一样，取不到就是 0。 */
+        val addedAt: Long = 0L,
     )
 
     class ApiException(message: String) : Exception(message)
@@ -483,7 +485,17 @@ object FeiniuApi {
             coverId = coverIdOf(item).ifBlank { coverIdOf(album) },
             durationMs = item.optLong("duration", 0L),
             unavailable = item.optInt("accessStatus", 0) == 3 || item.optBoolean("isAudioFileDeleted", false),
+            addedAt = longOf(item, "createdAt", "addedAt", "addTime", "createTime", "fileCreatedAt"),
         )
+    }
+
+    /** 一串候选字段名里取第一个非 0 的时间戳；毫秒/秒都认。 */
+    private fun longOf(item: JSONObject, vararg keys: String): Long {
+        for (key in keys) {
+            val value = item.optLong(key, 0L)
+            if (value > 0L) return if (value < 100000000000L) value * 1000 else value
+        }
+        return 0L
     }
 
     private fun deviceId(): String = try {

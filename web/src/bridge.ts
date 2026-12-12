@@ -1332,6 +1332,8 @@ export type FeiniuTrack = {
     duration: number;
     unavailable: boolean;
     cover: string;
+    /** 加入曲库时间（毫秒）；飞牛某些版本不给，就是 0 */
+    addedAt?: number;
 };
 
 export type FeiniuArtist = {
