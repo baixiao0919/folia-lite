@@ -26,6 +26,8 @@ object FeiniuApi {
     private const val FNID_HOST_SUFFIX = "fnos.net"
     private const val CODE_INVALID_CREDENTIALS = 120001
     private const val MAX_PAGE_SIZE = 300
+    /** WebView 的资源域（见 MainActivity 的 WebViewAssetLoader）。 */
+    const val ASSET_ORIGIN = "https://appassets.androidplatform.net"
 
     /** 歌单 id → 补出来的封面 id（内存缓存，进程重启就重来）。 */
     private val playlistCoverCache = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -278,6 +280,29 @@ object FeiniuApi {
     /** 曲目流地址（真实 NAS 地址，交给 LoopbackProxy 补 Cookie）。 */
     fun streamUrl(guid: String): String =
         "${assetBase()}$API_PREFIX/track/stream?guid=${enc(guid)}"
+
+    /**
+     * WebView 里用的封面地址。
+     *
+     * 页面是从 `https://appassets.androidplatform.net` 加载的，直接写 `http://NAS:5666/...`
+     * 会被当成混合内容拦掉（图全空），所以走本地 https 网关 `/fncover/`，
+     * 由 FeiniuCoverHandler 带着 Cookie 去 NAS 取图。
+     */
+    fun webCoverUrl(coverId: String, size: Int = 480): String {
+        if (coverId.isBlank()) return ""
+        return "$ASSET_ORIGIN/fncover/?coverId=${enc(coverId)}&size=$size"
+    }
+
+    /** 取封面字节。给本地网关用，失败返回 null。 */
+    fun fetchCover(coverId: String, size: Int): ByteArray? {
+        if (coverId.isBlank()) return null
+        val base = assetBase()
+        if (base.isEmpty()) return null
+        val url = "$base$API_PREFIX/static/cover?coverId=${enc(coverId)}&size=$size"
+        val headers = mutableMapOf<String, String>()
+        cookieHeader().takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+        return Http.bytes(url, headers, 15000)
+    }
 
     /** 封面地址（同样要带 Cookie，所以要过代理）。 */
     fun coverUrl(coverId: String, size: Int = 480): String {

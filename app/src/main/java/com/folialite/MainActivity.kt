@@ -137,6 +137,8 @@ class MainActivity : AppCompatActivity() {
             )
             .addPathHandler("/spectrum/", WebViewAssetLoader.InternalStoragePathHandler(this, SpectrumStore.root(this)))
             .addPathHandler("/mods/", ModAssetHandler(ModStore.root(this)))
+            // 飞牛封面：同一 https 域下补 Cookie 取图，绕开混合内容拦截
+            .addPathHandler("/fncover/", com.folialite.feiniu.FeiniuCoverHandler())
             .build()
     }
 

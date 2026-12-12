@@ -90,7 +90,8 @@ class FeiniuPlayerService : MediaSessionService() {
             positionMs = exo.currentPosition.coerceAtLeast(0L),
             playing = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED,
             buffering = exo.playbackState == Player.STATE_BUFFERING,
-            cover = (known?.coverId ?: "").let { if (it.isBlank()) "" else LoopbackProxy.wrap(FeiniuApi.coverUrl(it)) },
+            // 给页面看的大封面：走本地 https 网关（http 直链会被混合内容拦掉）
+            cover = FeiniuApi.webCoverUrl(known?.coverId ?: "", 640),
         )
     }
 

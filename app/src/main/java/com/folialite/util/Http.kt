@@ -59,6 +59,28 @@ object Http {
         }
     }
 
+    /** 直接取二进制（封面图之类），失败返回 null。 */
+    fun bytes(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 15000): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", UA)
+                setRequestProperty("Accept", "image/*,*/*")
+                headers.forEach { (key, value) -> setRequestProperty(key, value) }
+            }
+            if (conn.responseCode !in 200..299) return null
+            conn.inputStream.use { it.readBytes() }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     /** 酷狗的 krc 是 zlib 压过的，歌词接口偶尔也直接给 deflate。 */
     fun inflate(bytes: ByteArray): ByteArray? = try {
         val out = ByteArrayOutputStream()

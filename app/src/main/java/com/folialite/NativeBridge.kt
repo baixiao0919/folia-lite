@@ -717,7 +717,7 @@ class NativeBridge(private val activity: MainActivity) {
                         put("id", playlist.id)
                         put("name", playlist.name)
                         put("trackCount", playlist.trackCount)
-                        put("cover", com.folialite.feiniu.FeiniuApi.coverUrl(playlist.coverId, 240))
+                        put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(playlist.coverId, 240))
                     },
                 )
             }
@@ -765,7 +765,7 @@ class NativeBridge(private val activity: MainActivity) {
                         put("name", album.name)
                         put("artist", album.artist)
                         put("trackCount", album.trackCount)
-                        put("cover", com.folialite.feiniu.FeiniuApi.coverUrl(album.coverId, 240))
+                        put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(album.coverId, 240))
                     },
                 )
             }
@@ -827,7 +827,7 @@ class NativeBridge(private val activity: MainActivity) {
                     put("album", track.album)
                     put("duration", track.durationMs)
                     put("unavailable", track.unavailable)
-                    put("cover", com.folialite.feiniu.FeiniuApi.coverUrl(track.coverId, 240))
+                    put("cover", com.folialite.feiniu.FeiniuApi.webCoverUrl(track.coverId, 240))
                 },
             )
         }

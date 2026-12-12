@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, Plus, RefreshCw, Search, Server, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Disc3, Heart, ListMusic, Loader2, LogOut, Play, Plus, RefreshCw, Search, Server, Shuffle, X } from 'lucide-react';
 import '@/components/login/login.css';
 import './feiniu-login.css';
 import {
@@ -37,6 +37,27 @@ const ALL_TRACKS = 'all-tracks';
 
 const inputClass =
     'h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-sky-400/70';
+
+/**
+ * 封面图：加载失败就退回占位。
+ * 飞牛偶尔会给出一个 coverId 但图其实取不到（文件删了、转码没跑完），
+ * 直接 <img> 的话页面上就是一个破图标，很难看。
+ */
+const Cover = ({
+    src,
+    alt = '',
+    className,
+    fallback,
+}: {
+    src?: string;
+    alt?: string;
+    className: string;
+    fallback: React.ReactNode;
+}) => {
+    const [bad, setBad] = useState(false);
+    if (!src || bad) return <>{fallback}</>;
+    return <img src={src} alt={alt} className={className} loading="lazy" onError={() => setBad(true)} />;
+};
 
 /** 没有封面时的底色：按名字散一个稳定的渐变，同一个歌单每次都是同一个色。 */
 const gradientOf = (name: string): string => {
@@ -166,6 +187,17 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
         setAlbums([]);
         setTracks([]);
         setView('login');
+    };
+
+    /** 从第 index 首开始放；不可用的（NAS 上文件删了）跳过。 */
+    const playFrom = async (index: number) => {
+        const ordered = [...tracks.slice(index), ...tracks.slice(0, index)];
+        const target = ordered.find(track => !track.unavailable);
+        if (!target) {
+            setError('这个歌单里的歌都放不了');
+            return;
+        }
+        await pickTrack(target);
     };
 
     const pickTrack = async (track: FeiniuTrack) => {
@@ -456,13 +488,15 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                                 className="w-[104px] shrink-0 text-left active:opacity-80 disabled:opacity-40"
                                             >
                                                 <span className="relative block aspect-square overflow-hidden rounded-xl bg-white/[0.06]">
-                                                    {track.cover ? (
-                                                        <img src={track.cover} alt="" className="h-full w-full object-cover" />
-                                                    ) : (
-                                                        <span className="grid h-full w-full place-items-center text-white/25">
-                                                            <Disc3 size={24} />
-                                                        </span>
-                                                    )}
+                                                    <Cover
+                                                        src={track.cover}
+                                                        className="h-full w-full object-cover"
+                                                        fallback={(
+                                                            <span className="grid h-full w-full place-items-center text-white/25">
+                                                                <Disc3 size={24} />
+                                                            </span>
+                                                        )}
+                                                    />
                                                     {playingIndex === track.index && playlistId === 'recent' && (
                                                         <span className="absolute inset-0 grid place-items-center bg-black/40 text-white">
                                                             <ListMusic size={18} />
@@ -490,13 +524,15 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                                 className="w-[112px] shrink-0 text-left active:opacity-80"
                                             >
                                                 <span className="relative block aspect-square overflow-hidden rounded-xl bg-white/[0.06]">
-                                                    {album.cover ? (
-                                                        <img src={album.cover} alt="" className="h-full w-full object-cover" />
-                                                    ) : (
+                                                    <Cover
+                                                        src={album.cover}
+                                                        className="h-full w-full object-cover"
+                                                        fallback={(
                                                         <span className="grid h-full w-full place-items-center text-white/25">
-                                                            <Disc3 size={26} />
-                                                        </span>
-                                                    )}
+                                                                <Disc3 size={26} />
+                                                            </span>
+                                                        )}
+                                                    />
                                                 </span>
                                                 <span className="mt-1.5 block truncate text-[12px] text-white/90">{album.name}</span>
                                                 <span className="block truncate text-[10.5px] text-white/45">{album.artist}</span>
@@ -536,17 +572,19 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                         onClick={() => void openPlaylist(playlist.id, playlist.name)}
                                         className="relative aspect-square overflow-hidden rounded-2xl bg-white/[0.06] text-left active:opacity-90"
                                     >
-                                        {playlist.cover ? (
-                                            <img src={playlist.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                                        ) : (
-                                            // NAS 上确实没有可用的封面：按歌单名散一个色，别留一块死黑
-                                            <span
-                                                className="absolute inset-0 grid place-items-center text-[34px] font-semibold text-white/45"
-                                                style={{ background: gradientOf(playlist.name) }}
-                                            >
-                                                {(playlist.name || '歌').slice(0, 1)}
-                                            </span>
-                                        )}
+                                        <Cover
+                                            src={playlist.cover}
+                                            className="absolute inset-0 h-full w-full object-cover"
+                                            fallback={(
+                                                // NAS 上确实没有可用的封面：按歌单名散一个色，别留一块死黑
+                                                <span
+                                                    className="absolute inset-0 grid place-items-center text-[34px] font-semibold text-white/45"
+                                                    style={{ background: gradientOf(playlist.name) }}
+                                                >
+                                                    {(playlist.name || '歌').slice(0, 1)}
+                                                </span>
+                                            )}
+                                        />
                                         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2.5 pt-8">
                                             <span className="block truncate text-[13.5px] font-medium text-white">{playlist.name}</span>
                                             <span className="block truncate text-[10.5px] text-white/55">
@@ -570,6 +608,36 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                 <ChevronLeft size={14} />歌单
                             </button>
 
+                            {/* 这一页的头：歌单名 + 几首 + 总时长，右边两个直接开播 */}
+                            <div className="mb-1 flex items-end gap-3 px-1">
+                                <div className="min-w-0 flex-1">
+                                    <div className="truncate text-[17px] font-semibold text-white">{playlistName}</div>
+                                    <div className="mt-0.5 text-[11px] text-white/45">
+                                        {tracks.length ? `${tracks.length} 首 · ${mmss(tracks.reduce((sum, track) => sum + (track.duration || 0), 0))}` : '还没有歌'}
+                                    </div>
+                                </div>
+                                {tracks.length > 0 && (
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            aria-label="全部播放"
+                                            onClick={() => void playFrom(0)}
+                                            className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white active:scale-95"
+                                        >
+                                            <Play size={15} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label="随机播放"
+                                            onClick={() => void playFrom(Math.floor(Math.random() * tracks.length))}
+                                            className="grid h-9 w-9 place-items-center rounded-full bg-white/[0.07] text-white/70 active:scale-95"
+                                        >
+                                            <Shuffle size={15} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
                             {error && <div className="pb-2 text-[12px] text-red-400">{error}</div>}
                             {addedTip && <div className="pb-2 text-[12px] text-emerald-400">{addedTip}</div>}
 
@@ -588,13 +656,15 @@ export default function LiteFeiniuSheet({ onClose, onPlayed, home = false, embed
                                             playing ? ' bg-white/[0.08]' : ''
                                         }${track.unavailable ? ' opacity-45' : ' hover:bg-white/[0.06]'}`}
                                     >
-                                        {track.cover ? (
-                                            <img src={track.cover} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-                                        ) : (
-                                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
-                                                <ListMusic size={16} />
-                                            </span>
-                                        )}
+                                        <Cover
+                                            src={track.cover}
+                                            className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                                            fallback={(
+                                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/60">
+                                                    <ListMusic size={16} />
+                                                </span>
+                                            )}
+                                        />
                                         <span className="min-w-0 flex-1">
                                             <span
                                                 className={`block truncate text-[14px]${playing ? ' text-sky-300' : ' text-white'}`}
