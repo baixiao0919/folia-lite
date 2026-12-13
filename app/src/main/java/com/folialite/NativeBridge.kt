@@ -40,6 +40,20 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun lyric(): String = LyricRepo.docJson()
 
+    /**
+     * 打开 MV：标题/歌手优先用网页传来的（网页那边的曲目可能刚切、还没同步到原生），
+     * 空着就退回系统正在播的那首。
+     */
+    @JavascriptInterface
+    fun openMv(title: String, artist: String) {
+        runCatching {
+            val current = MediaRepo.current
+            val name = title.ifBlank { current?.title.orEmpty() }
+            val who = artist.ifBlank { current?.artist.orEmpty() }
+            activity.startActivity(com.folialite.mv.MvActivity.intent(activity, name, who))
+        }
+    }
+
     @JavascriptInterface
     fun control(action: String, position: Long) {
         MediaRepo.control(action, position)

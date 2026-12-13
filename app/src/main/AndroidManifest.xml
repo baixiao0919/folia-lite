@@ -61,6 +61,19 @@
             android:theme="@style/Theme.FoliaLite"
             android:windowLayoutInDisplayCutoutMode="shortEdges" />
 
+        <activity
+            android:name=".mv.MvActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.FoliaLite"
+            android:windowLayoutInDisplayCutoutMode="shortEdges" />
+
+        <activity
+            android:name=".mv.MvLoginActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

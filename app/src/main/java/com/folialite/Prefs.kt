@@ -18,6 +18,11 @@ object Prefs {
         sp = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     }
 
+    /** MV 的画面比例（0 适应 / 1 拉伸 / 2 裁切），下次打开沿用。 */
+    var mvResizeMode: Int
+        get() = sp.getInt("mv_resize", 0)
+        set(value) = sp.edit().putInt("mv_resize", value.coerceIn(0, 2)).apply()
+
     var lyricOffsetMs: Int
         get() = sp.getInt("lyric_offset", 0)
         set(value) = sp.edit().putInt("lyric_offset", value.coerceIn(-15000, 15000)).apply()

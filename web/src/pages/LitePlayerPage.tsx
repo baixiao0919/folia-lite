@@ -11,9 +11,9 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
 import { usePlayerBottomBarLayoutStore } from '@/stores/usePlayerBottomBarLayoutStore';
 import { audioBands, audioPower } from '@/stores/motionSignals';
-import { ChevronLeft, Timer, Projector } from 'lucide-react';
+import { ChevronLeft, Film, Timer, Projector } from 'lucide-react';
 import type { Line } from '@/types';
-import { control, setHudMode, setLockScreenChromeVisible } from '../bridge';
+import { control, openMv, setHudMode, setLockScreenChromeVisible } from '../bridge';
 import type { LiteModel } from '../app/useLiteModel';
 import { useLiteFloatingControls } from '../app/useLiteFloatingControls';
 import { usePlayerBottomBarOffset } from '@/hooks/usePlayerBottomBarOffset';
@@ -252,6 +252,17 @@ export default function LitePlayerPage({ model, onBackToWall, lockMode = false }
                     style={{ top: 'calc(var(--lite-safe-top, 0px) + 12px)' }}
                 >
                     <Projector size={18} />
+                </button>
+            )}
+            {!uiHidden && !hudActive && (
+                <button
+                    type="button"
+                    aria-label="看这支 MV"
+                    onClick={() => openMv(model.song?.name ?? '', model.song?.artists?.[0]?.name ?? '')}
+                    className="lite-ui-zoom absolute right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white/60 backdrop-blur-md transition-colors hover:bg-black/50 hover:text-white active:scale-95"
+                    style={{ top: 'calc(var(--lite-safe-top, 0px) + 60px)' }}
+                >
+                    <Film size={18} />
                 </button>
             )}
             {!uiHidden && !hudActive && floating && (

@@ -220,6 +220,8 @@ type NativeBridge = {
     removeMod?: (id: string) => void;
     installMarketMod?: (url: string, sha256: string) => string;
     setModEnabled?: (id: string, enabled: boolean) => void;
+    /** 全屏 MV：四家片源在原生里搜、原生里播，网页只负责把歌名歌手递过去。 */
+    openMv?: (title: string, artist: string) => void;
     /** 模组 folium.storage：整包读回 / 单键写 / 删 / 列键 / 清空（原生存 files/moddata/<modId>.json）。 */
     modStorageAll?: (modId: string) => string;
     modStorageSet?: (modId: string, key: string, valueJson: string) => boolean;
@@ -1182,6 +1184,14 @@ export function setModEnabled(id: string, enabled: boolean) {
 export function removeMod(id: string) {
     try {
         bridge?.removeMod?.(id);
+    } catch (_) {
+        // ignore
+    }
+}
+
+export function openMv(title = '', artist = '') {
+    try {
+        bridge?.openMv?.(title, artist);
     } catch (_) {
         // ignore
     }
