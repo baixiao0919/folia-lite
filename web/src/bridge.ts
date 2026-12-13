@@ -220,6 +220,12 @@ type NativeBridge = {
     removeMod?: (id: string) => void;
     installMarketMod?: (url: string, sha256: string) => string;
     setModEnabled?: (id: string, enabled: boolean) => void;
+    /** 模组 folium.storage：整包读回 / 单键写 / 删 / 列键 / 清空（原生存 files/moddata/<modId>.json）。 */
+    modStorageAll?: (modId: string) => string;
+    modStorageSet?: (modId: string, key: string, valueJson: string) => boolean;
+    modStorageDelete?: (modId: string, key: string) => boolean;
+    modStorageKeys?: (modId: string) => string;
+    modStorageClear?: (modId: string) => boolean;
     listApps?: () => string;
     getAppFilter?: (kind: string) => string;
     setAppFilter?: (kind: string, enabled: boolean, packages: string) => void;
@@ -1178,6 +1184,46 @@ export function removeMod(id: string) {
         bridge?.removeMod?.(id);
     } catch (_) {
         // ignore
+    }
+}
+
+export function modStorageAll(modId: string): string {
+    try {
+        return bridge?.modStorageAll?.(modId) ?? '{}';
+    } catch (_) {
+        return '{}';
+    }
+}
+
+export function modStorageSet(modId: string, key: string, valueJson: string): boolean {
+    try {
+        return bridge?.modStorageSet?.(modId, key, valueJson) ?? false;
+    } catch (_) {
+        return false;
+    }
+}
+
+export function modStorageDelete(modId: string, key: string): boolean {
+    try {
+        return bridge?.modStorageDelete?.(modId, key) ?? false;
+    } catch (_) {
+        return false;
+    }
+}
+
+export function modStorageKeys(modId: string): string {
+    try {
+        return bridge?.modStorageKeys?.(modId) ?? '[]';
+    } catch (_) {
+        return '[]';
+    }
+}
+
+export function modStorageClear(modId: string): boolean {
+    try {
+        return bridge?.modStorageClear?.(modId) ?? false;
+    } catch (_) {
+        return false;
     }
 }
 

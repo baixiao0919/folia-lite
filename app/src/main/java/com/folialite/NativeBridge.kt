@@ -635,6 +635,62 @@ class NativeBridge(private val activity: MainActivity) {
         ModStore.setEnabled(activity, id, enabled)
     }
 
+    /** 模组 folium.storage 的落盘位置：files/moddata/<modId>.json，单模组 1 MB（跟 folium 的约定一致）。 */
+    private fun modStoreFile(modId: String): java.io.File {
+        val dir = java.io.File(activity.filesDir, "moddata").apply { mkdirs() }
+        val safe = modId.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "mod" }
+        return java.io.File(dir, "$safe.json")
+    }
+
+    private fun readModStore(modId: String): JSONObject {
+        val file = modStoreFile(modId)
+        if (!file.isFile) return JSONObject()
+        return runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
+    }
+
+    private fun writeModStore(modId: String, json: JSONObject): Boolean {
+        val text = json.toString()
+        if (text.toByteArray().size > 1048576) return false
+        return runCatching {
+            modStoreFile(modId).writeText(text)
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun modStorageAll(modId: String): String = readModStore(modId).toString()
+
+    @JavascriptInterface
+    fun modStorageSet(modId: String, key: String, valueJson: String): Boolean {
+        if (key.isBlank()) return false
+        val store = readModStore(modId)
+        runCatching { store.put(key, org.json.JSONTokener(valueJson).nextValue()) }
+            .onFailure { return false }
+        return writeModStore(modId, store)
+    }
+
+    @JavascriptInterface
+    fun modStorageDelete(modId: String, key: String): Boolean {
+        val store = readModStore(modId)
+        store.remove(key)
+        return writeModStore(modId, store)
+    }
+
+    @JavascriptInterface
+    fun modStorageKeys(modId: String): String {
+        val array = JSONArray()
+        val store = readModStore(modId)
+        val keys = store.keys()
+        while (keys.hasNext()) array.put(keys.next())
+        return array.toString()
+    }
+
+    @JavascriptInterface
+    fun modStorageClear(modId: String): Boolean = runCatching {
+        modStoreFile(modId).delete()
+        true
+    }.getOrDefault(false)
+
     @JavascriptInterface
     fun modsPath(): String = ModStore.displayPath(activity)
 

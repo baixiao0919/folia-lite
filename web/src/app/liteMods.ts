@@ -5,6 +5,7 @@ import { getLineRenderEndTime } from '@/utils/lyrics/renderHints';
 import { segmentLyricWords } from '@/utils/lyrics/wordSegmentation';
 import { isPureMusicLyricText } from '@/utils/lyrics/pureMusic';
 import { importModModule } from './nodeShim';
+import { createModStorage } from './modStorage';
 import { resolveThemeFontStack, resolveThemeFontWeight, resolveThemeTranslationFontStack } from '@/utils/fontStacks';
 
 /** The parts of a host Line the Folium lyrics helpers read; everything else passes through. */
@@ -173,7 +174,8 @@ const makeFolium = (modId: string) => {
         },
         ui: new Proxy({}, { get: deny('folium.ui') }),
         net: new Proxy({}, { get: deny('folium.net') }),
-        storage: new Proxy({}, { get: deny('folium.storage') }),
+        // 真实持久化：模组的勾选项、每首歌的工程都存在宿主侧（files/moddata/<mod>.json）
+        storage: createModStorage(modId),
         secrets: new Proxy({}, { get: deny('folium.secrets') }),
         account: new Proxy({}, { get: deny('folium.account') }),
         omni: new Proxy({}, { get: deny('folium.omni') }),
