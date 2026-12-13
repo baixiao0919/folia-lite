@@ -62,10 +62,10 @@ export default function LiteModsTab() {
             </div>
             {notice && <div className="mb-2 rounded-lg bg-[var(--st-fill)] px-3 py-2 text-[10px] text-[color:var(--st-t2)]">{notice}</div>}
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
-                {installed.filter(mod => !mod.hasMain).length === 0 && (
+                {installed.length === 0 && (
                     <div className="rounded-xl bg-[var(--st-fill)] px-3 py-4 text-[11px] text-[color:var(--st-t2)]">尚未安装模组</div>
                 )}
-                {installed.filter(mod => !mod.hasMain).map(mod => (
+                {installed.map(mod => (
                     <div key={mod.id} className="rounded-xl border border-[var(--st-line)] bg-[var(--st-fill)] p-3">
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">

@@ -4,6 +4,7 @@ import { buildWordColorRanges, resolveWordColor } from '@/components/visualizer/
 import { getLineRenderEndTime } from '@/utils/lyrics/renderHints';
 import { segmentLyricWords } from '@/utils/lyrics/wordSegmentation';
 import { isPureMusicLyricText } from '@/utils/lyrics/pureMusic';
+import { importModModule } from './nodeShim';
 import { resolveThemeFontStack, resolveThemeFontWeight, resolveThemeTranslationFontStack } from '@/utils/fontStacks';
 
 /** The parts of a host Line the Folium lyrics helpers read; everything else passes through. */
@@ -228,11 +229,14 @@ export async function loadLiteMods(force = false): Promise<void> {
     }
     if (loaded && !force) return;
     loading = (async () => {
-        const mods = listMods().filter((mod: InstalledMod) => !mod.hasMain && mod.client && mod.enabled !== false);
+        // 很多歌词动画模组同时带一个 Node 入口（main）和一个 web 入口（client）：
+        // 以前只要 hasMain 就整包跳过，文字 PV 这类模组装上了却永远注册不上。
+        const mods = listMods().filter((mod: InstalledMod) => !!mod.client && mod.enabled !== false);
         for (const mod of mods) {
             try {
                 const url = new URL(`/mods/${encodeURIComponent(mod.dir)}/${mod.client!.replace(/^\/+/, '')}`, window.location.origin).href;
-                const module = await import(/* @vite-ignore */ url) as {
+                // 带 node 标签的模组会 import 'node:fs' 这类内置模块，走兼容层加载
+                const module = await importModModule(url) as {
                     default?: (folium: unknown) => void | (() => void);
                 };
                 if (typeof module.default === 'function') {

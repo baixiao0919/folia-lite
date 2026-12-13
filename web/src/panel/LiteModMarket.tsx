@@ -46,8 +46,9 @@ const isNewerVersion = (candidate: string, current: string): boolean => {
     return false;
 };
 
+// 带 Node 入口（main）的模组现在也能加载了（见 app/nodeShim.ts），不再因为 hasMain 直接挡掉；
+// 仍然靠 tag / category 白名单收窄，免得桌面端的 taskbar、menubar 之类混进来。
 const isWanted = (mod: MarketMod) => {
-    if (mod.hasMain) return false;
     const tags = (mod.tags ?? []).map(tag => tag.trim().toLowerCase());
     const category = (mod.category ?? '').trim().toLowerCase();
     return tags.some(tag => WANTED.has(tag)) || WANTED.has(category);
@@ -94,7 +95,7 @@ export default function LiteModMarket({ onClose }: Props) {
     const visible = useMemo(() => {
         const wanted = mods.filter(isWanted);
         if (wanted.length > 0) return wanted;
-        return mods.filter(mod => !mod.hasMain);
+        return mods;
     }, [mods]);
     const selectedInstalled = selected ? installed.find(item => item.id === selected.id) : undefined;
     const selectedCanUpdate = Boolean(selected && selectedInstalled && isNewerVersion(selected.version, selectedInstalled.version));
